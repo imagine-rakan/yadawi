@@ -46,20 +46,44 @@ export function simplify(p, level, closed) {
   return { p: curve(nodes, closed), knots: nodes.length, nodes };
 }
 
-// Nodes [x, y, f, corner] -> dense points: centripetal Catmull-Rom, broken at corners.
-export function curve(N, closed) {
-  const n = N.length, dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), out = [N[0].slice(0, 3)];
-  for (let i = 0; i < n - 1; i++) {
-    const b = N[i], c = N[i + 1], a = (!b[3] && (N[i - 1] || (closed && N[n - 2]))) || [2 * b[0] - c[0], 2 * b[1] - c[1]], d = (!c[3] && (N[i + 2] || (closed && N[1]))) || [2 * c[0] - b[0], 2 * c[1] - b[1]];
+// A node is [x, y, f, corner, inX, inY, outX, outY]. The last four are its handles, relative to the point;
+// null or missing means automatic: straight at corners, a smooth centripetal curve elsewhere.
+export function handles(N, i, closed) {
+  const n = N.length, b = N[i], prev = N[i - 1] || (closed && N[n - 2]), next = N[i + 1] || (closed && N[1]), d = (a, c) => Math.sqrt(Math.hypot(a[0] - c[0], a[1] - c[1])) || .1;
+  let v = [0, 1].map(() => [0, 0]);
+  if (b[3] || !prev || !next) v = [prev, next].map(o => o ? [(o[0] - b[0]) / 3, (o[1] - b[1]) / 3] : [0, 0]);
+  else { const p = d(prev, b), q = d(b, next), t = [0, 1].map(k => (b[k] - prev[k]) / p - (next[k] - prev[k]) / (p + q) + (next[k] - b[k]) / q); v = [t.map(u => -u * p / 3), t.map(u => u * q / 3)]; }
+  return [b[4] ?? v[0][0], b[5] ?? v[0][1], b[6] ?? v[1][0], b[7] ?? v[1][1]];
+}
+export function segment(N, i, closed) {                     // the four Bezier points from node i to the next
+  const b = N[i], c = N[i + 1], h = handles(N, i, closed), k = handles(N, i + 1, closed); return [[b[0], b[1]], [b[0] + h[2], b[1] + h[3]], [c[0] + k[0], c[1] + k[1]], [c[0], c[1]]];
+}
+export const bezier = (P, t) => { const m = 1 - t; return [0, 1].map(k => m * m * m * P[0][k] + 3 * m * m * t * P[1][k] + 3 * m * t * t * P[2][k] + t * t * t * P[3][k]); };
+export function curve(N, closed) {                          // nodes -> dense points for painting
+  const out = [N[0].slice(0, 3)];
+  for (let i = 0; i < N.length - 1; i++) {
+    const b = N[i], c = N[i + 1], P = segment(N, i, closed), l = [0, 1, 2].reduce((s, k) => s + Math.hypot(P[k + 1][0] - P[k][0], P[k + 1][1] - P[k][1]), 0), q = Math.max(1, Math.round(l / (closed ? .6 : 1.3)));
     if (i && b[3]) out.push(b.slice(0, 3));                 // a repeated point keeps the corner sharp when painted
-    const t1 = Math.sqrt(dist(a, b)) || .1, t2 = t1 + (Math.sqrt(dist(b, c)) || .1), t3 = t2 + (Math.sqrt(dist(c, d)) || .1), q = Math.max(1, Math.round(dist(b, c) / (closed ? .6 : 1.3)));
-    for (let k = 1; k <= q; k++) {
-      const t = t1 + (t2 - t1) * k / q, mix = (u, v, x, y) => [0, 1].map(z => (u[z] * (y - t) + v[z] * (t - x)) / (y - x));
-      const a1 = mix(a, b, 0, t1), a2 = mix(b, c, t1, t2), a3 = mix(c, d, t2, t3), b1 = mix(a1, a2, 0, t2), b2 = mix(a2, a3, t1, t3), r = mix(b1, b2, t1, t2);
-      out.push([r[0], r[1], b[2] + (c[2] - b[2]) * k / q]);
-    }
+    for (let k = 1; k <= q; k++) out.push([...bezier(P, k / q), b[2] + (c[2] - b[2]) * k / q]);
   }
   return out.flat();
+}
+
+// Smooth a run of dense points [x, y, f] and lay new, fewer nodes on it. The ends stay put; ring: there are no ends.
+export function relax(pts, sigma, tol, ring) {
+  const at = [0]; for (let i = 1; i < pts.length; i++) at.push(at[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const L = at.at(-1), n = Math.max(6, Math.round(L / .6)), S = []; let j = 1;
+  for (let i = 0; i <= n; i++) { const s = L * i / n; while (j < pts.length - 1 && at[j] < s) j++; const t = at[j] > at[j - 1] ? (s - at[j - 1]) / (at[j] - at[j - 1]) : 0; S.push([0, 1, 2].map(k => pts[j - 1][k] + (pts[j][k] - pts[j - 1][k]) * t)); }
+  const g = sigma / (L / n), R = Math.ceil(g * 2.5), soft = S.map((q, i) => {
+    const r = ring ? Math.min(R, n >> 1) : Math.min(R, i, n - i); if (!r) return q; const o = [0, 0, 0]; let w = 0;
+    for (let k = -r; k <= r; k++) { const v = Math.exp(-k * k / (2 * g * g)), u = S[ring ? (((i + k) % n) + n) % n : i + k]; w += v; for (let c = 0; c < 3; c++) o[c] += u[c] * v; } return o.map(v => v / w);
+  });
+  const keep = [0], split = (a, b) => {
+    const dx = soft[b][0] - soft[a][0], dy = soft[b][1] - soft[a][1], l = Math.hypot(dx, dy); let far = 0, k = -1;
+    for (let i = a + 1; i < b; i++) { const d = l > .01 ? Math.abs((soft[i][0] - soft[a][0]) * dy - (soft[i][1] - soft[a][1]) * dx) / l : Math.hypot(soft[i][0] - soft[a][0], soft[i][1] - soft[a][1]); if (d > far) { far = d; k = i; } }
+    if (far > tol && b - a > 5) { split(a, k); split(k, b); } else keep.push(b);
+  };
+  if (ring) { split(0, n >> 1); split(n >> 1, n); } else split(0, n); return keep.map(i => [...soft[i], 0]);
 }
 
 // The same idea for ink that came from a photo or an upload: smooth the edge of the shape itself.

@@ -52,7 +52,12 @@ progress{width:100%;height:8px;accent-color:var(--sun)}
 #nodes label{flex:1 1 100%}
 #nodes input{flex:1}
 #note button,#nodes button{min-height:44px;padding:4px 12px;font-size:14px;background:#fff}
+#nodes #nsmooth:enabled{background:var(--blue);color:#fff}
 #nodes button[aria-pressed=true]{background:var(--ink);color:#fff}
+#nodes button{flex:1 1 auto}
+#nodes details{flex:1 1 100%}
+#nodes summary{cursor:pointer;min-height:36px;display:list-item;line-height:36px;font-weight:600}
+#nodes ul{margin:0;padding-inline-start:18px}
 #warn{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 14px;background:#fff3c4;border-radius:12px;font-size:14px;line-height:1.6}
 #warn span{flex:1 1 100%}
 #warn button{min-height:44px;padding:4px 14px;font-size:14px;background:#fff}

@@ -2,7 +2,7 @@ import T from './template.json';
 import { Q, traceCell, outlines, joinWidths } from './trace.js';
 import { buildFont } from './font.js';
 import { Reader } from './read.js';
-import { simplify, curve, soften, tolerance } from './simplify.js';
+import { simplify, curve, handles, segment, bezier, relax, soften, tolerance } from './simplify.js';
 
 const $ = id => document.getElementById(id), on = (e, t, f, o) => e.addEventListener(t, f, o);
 const el = (tag, p = {}, ...kids) => { const e = Object.assign(document.createElement(tag), p); e.append(...kids); return e; };
@@ -344,7 +344,7 @@ function entries(w) {
   return out;
 }
 function shifted(to, s, x, y) {                             // s moved by x, y, written into to
-  to.p = s.p.map((v, i) => i % 3 === 0 ? v + x : i % 3 === 1 ? v + y : v); if (s.nodes) to.nodes = s.nodes.map(q => [q[0] + x, q[1] + y, q[2], q[3]]); return to;
+  to.p = s.p.map((v, i) => i % 3 === 0 ? v + x : i % 3 === 1 ? v + y : v); if (s.nodes) to.nodes = s.nodes.map(q => [q[0] + x, q[1] + y, ...q.slice(2)]); return to;
 }
 const nodeCache = new WeakMap();
 function nodesOf(s, level) {                                // the points simplify leaves; with simplify off, a light thinning so they can be grabbed
@@ -363,50 +363,135 @@ function editable(w, ids) {                                     // a copy of the
 function commit(prev, t) {                                  // one step in undo, whatever changed
   const snap = { m: 'snap', prev: { strokes: prev.strokes, mask: prev.mask } }; t.strokes.push(snap); snap.next = { strokes: t.strokes, mask: t.mask }; work.set(cur.id, { ...t, redo: [] }); changed();
 }
-let sel = null;                                             // {e, i}: the chosen point
+// Chosen points are kept as "piece:point" so several can be handled at once.
+const sel = new Set(), at = (e, i) => `${e}:${i}`, chosen = () => { const m = new Map(); for (const k of sel) { const [e, i] = k.split(':').map(Number); if (!m.has(e)) m.set(e, []); m.get(e).push(i); } return m; };
 const cssPt = () => scale / Math.min(3, devicePixelRatio || 1);                       // screen pixels per sheet point
+const level = () => work.get(cur.id)?.simp || 0, count1 = (N, closed) => N.length - (closed ? 1 : 0);
+const len = v => Math.hypot(v[0], v[1]);
+const showHandles = (q, i, N, closed) => [q[4] != null || (!q[3] && (closed || i)), q[6] != null || (!q[3] && (closed || i < N.length - 1))];
 function redraw() {
   const w = work.get(cur.id); paintInk(gI, scale, w); if (tool !== 'edit' || !w) return;
-  const g = gI, u = 1 / cssPt(); g.setTransform(scale, 0, 0, scale, 0, 0);
-  entries(w).forEach((e, k) => {
-    const N = nodesOf(e.s, w.simp || 0), p = e.s.nodes && e.s.nl === (w.simp || 0) ? e.s.p : curve(N, e.s.closed); g.save(); g.translate(e.x, e.y);
-    g.strokeStyle = '#4da3ff'; g.lineWidth = 1.5 * u; g.beginPath(); for (let i = 0; i < p.length; i += 3) g.lineTo(p[i], p[i + 1]); g.stroke();
-    N.forEach((q, i) => {
-      if (e.s.closed && i === N.length - 1) return; const on = sel && sel.e === k && sel.i === i, r = (on ? 6.5 : 4.5) * u;
-      g.beginPath(); if (q[3]) g.rect(q[0] - r, q[1] - r, 2 * r, 2 * r); else g.arc(q[0], q[1], r, 0, 7); g.fillStyle = on ? '#ffd21e' : '#fff'; g.fill(); g.strokeStyle = '#1558e0'; g.lineWidth = 1.6 * u; g.stroke();
-    });
+  const g = gI, u = 1 / cssPt(), few = sel.size <= 8; g.setTransform(scale, 0, 0, scale, 0, 0);
+  const all = entries(w).map(e => [e, nodesOf(e.s, level())]);
+  for (const [e, N] of all) {
+    const p = e.s.nodes && e.s.nl === level() ? e.s.p : curve(N, e.s.closed); g.save(); g.translate(e.x, e.y); g.beginPath(); for (let i = 0; i < p.length; i += 3) g.lineTo(p[i], p[i + 1]);
+    g.strokeStyle = '#fff'; g.lineWidth = 3 * u; g.stroke(); g.strokeStyle = '#1f7bff'; g.lineWidth = 1.5 * u; g.stroke(); g.restore();
+  }
+  all.forEach(([e, N], k) => {
+    g.save(); g.translate(e.x, e.y); g.lineWidth = 1.5 * u;
+    for (let i = 0; i < count1(N, e.s.closed); i++) {
+      const q = N[i], on = sel.has(at(k, i)), r = (on ? 6 : 4.5) * u;
+      if (on && few && N.length > 1) { const h = handles(N, i, e.s.closed), vis = showHandles(q, i, N, e.s.closed); [0, 1].forEach(d => { if (!vis[d]) return; const x = q[0] + h[d * 2], y = q[1] + h[d * 2 + 1]; g.strokeStyle = '#f04438'; g.beginPath(); g.moveTo(q[0], q[1]); g.lineTo(x, y); g.stroke(); g.beginPath(); g.arc(x, y, 5 * u, 0, 7); g.fillStyle = '#f04438'; g.fill(); g.strokeStyle = '#fff'; g.stroke(); }); }
+      g.beginPath(); if (q[3]) g.rect(q[0] - r, q[1] - r, 2 * r, 2 * r); else g.arc(q[0], q[1], r, 0, 7); g.fillStyle = on ? '#1f7bff' : '#fff'; g.fill(); g.strokeStyle = on ? '#fff' : '#1f7bff'; g.stroke();
+    }
     g.restore();
   });
+  if (live?.box) { const [x0, y0, x1, y1] = live.box; g.fillStyle = '#1f7bff22'; g.strokeStyle = '#1f7bff'; g.lineWidth = u; g.setLineDash([4 * u, 3 * u]); g.beginPath(); g.rect(x0, y0, x1 - x0, y1 - y0); g.fill(); g.stroke(); g.setLineDash([]); }
 }
-function nodeAt(a, reach) {
-  const w = work.get(cur.id); let best = null, d = reach / cssPt();
-  entries(w).forEach((e, k) => nodesOf(e.s, w.simp || 0).forEach((q, i, N) => { if (e.s.closed && i === N.length - 1) return; const t = Math.hypot(q[0] + e.x - a[0], q[1] + e.y - a[1]); if (t < d) { d = t; best = { e: k, i }; } }));
-  return best;
+function under(a, finger) {                                 // what the pointer is on: a handle, a point or the line between two points
+  const w = work.get(cur.id), z = 1 / cssPt(), all = entries(w); let best = null, d;
+  if (sel.size <= 8) { d = (finger ? 20 : 11) * z; for (const [k, l] of chosen()) { const e = all[k], N = e && nodesOf(e.s, level()); if (N?.length > 1) for (const i of l) { const h = handles(N, i, e.s.closed), vis = showHandles(N[i], i, N, e.s.closed); [0, 1].forEach(s => { const t = Math.hypot(N[i][0] + h[s * 2] + e.x - a[0], N[i][1] + h[s * 2 + 1] + e.y - a[1]); if (vis[s] && t < d) { d = t; best = { kind: 'handle', e: k, i, side: s, d: t }; } }); } } }
+  const grip = best; best = null; d = (finger ? 22 : 11) * z; all.forEach((e, k) => { const N = nodesOf(e.s, level()); for (let i = 0; i < count1(N, e.s.closed); i++) { const t = Math.hypot(N[i][0] + e.x - a[0], N[i][1] + e.y - a[1]); if (t < d) { d = t; best = { kind: 'node', e: k, i }; } } }); if (grip && (!best || grip.d < d * .8)) return grip; if (best) return best;       // the nearer of the two
+  d = (finger ? 18 : 9) * z; all.forEach((e, k) => { const N = nodesOf(e.s, level()); for (let i = 0; i < N.length - 1; i++) { const P = segment(N, i, e.s.closed); for (let t = 1; t < 24; t++) { const q = bezier(P, t / 24), f = Math.hypot(q[0] + e.x - a[0], q[1] + e.y - a[1]); if (f < d) { d = f; best = { kind: 'line', e: k, i, t: t / 24 }; } } } }); return best;
 }
-function bend(o, N, i, dx, dy, level) {                     // pull node i; neighbours within reach follow softly
-  const n = N.length; if (n < 2) { shifted(o, { p: live.p0 }, dx, dy); o.nodes = N.map(q => [q[0] + dx, q[1] + dy, q[2], q[3]]); o.nl = level; return; }
-  const at = [0]; for (let k = 1; k < n; k++) at.push(at[k - 1] + Math.hypot(N[k][0] - N[k - 1][0], N[k][1] - N[k - 1][1]));
-  const L = at[n - 1], R = +$('reach').value * 3.2;
-  o.nodes = N.map((q, k) => { let d = Math.abs(at[k] - at[i]); if (o.closed) d = Math.min(d, L - d); const f = k === i || d < .001 ? 1 : d < R ? (1 + Math.cos(Math.PI * d / R)) / 2 : 0; return [q[0] + dx * f, q[1] + dy * f, q[2], q[3]]; });
-  o.nl = level; o.p = curve(o.nodes, o.closed);
+const full = q => [...q, ...Array(Math.max(0, 8 - q.length)).fill(null)];
+function bake(o, N) { if (o.closed) N[N.length - 1] = [...N[0]]; o.nodes = N; o.nl = level(); o.p = curve(N, o.closed); }
+function setHandle(N, i, side, v, closed, free) {           // a smooth point keeps its two handles in one line
+  const q = N[i], h = handles(N, i, closed), other = 1 - side; q[4 + side * 2] = v[0]; q[5 + side * 2] = v[1]; if (free) q[3] = 1;
+  const l = len([h[other * 2], h[other * 2 + 1]]), m = len(v); if (!q[3] && l && m) { q[4 + other * 2] = -v[0] / m * l; q[5 + other * 2] = -v[1] / m * l; }
 }
-function changeNode(f) {                                    // f gets the node list and index, returns the new list
-  const w = work.get(cur.id); if (!sel || !w) return; const level = w.simp || 0, { t, own: [o] } = editable(w, [sel.e]), N = f(nodesOf(o, level).map(q => [...q]), sel.i, o.closed); if (!N) return;
-  if (o.closed) N[N.length - 1] = [...N[0]]; o.nodes = N; o.nl = level; o.p = curve(N, o.closed); commit(w, t); nodeBar();
+/** change(node lists by piece number) edits copies of the chosen pieces; one undo step */
+function editNodes(ids, change) {
+  const w = work.get(cur.id), { t, own } = editable(w, ids), m = new Map(ids.map((k, n) => [k, { o: own[n], N: nodesOf(own[n], level()).map(full) }]));
+  if (change(m) === false) return; for (const { o, N } of m.values()) bake(o, N); commit(w, t);
+}
+function dropNodes() {
+  const m = chosen(), w = work.get(cur.id); if (!m.size) return; const ids = [...m.keys()], { t, own } = editable(w, ids), gone = new Set();
+  ids.forEach((k, n) => { const o = own[n], cut = new Set(m.get(k)), N = nodesOf(o, level()).map(full), rest = N.slice(0, count1(N, o.closed)).filter((_, i) => !cut.has(i)); if (rest.length < (o.closed ? 3 : 2)) return gone.add(o); if (o.closed) rest.push([...rest[0]]); else rest[0][3] = rest.at(-1)[3] = 1; bake(o, rest); });
+  (function sweep(h, list) { for (let i = list.length - 1; i >= 0; i--) { const s = list[i]; if (s.items) sweep(s, s.items); if (s.loops) s.loops = s.loops.filter(l => !gone.has(l)); if (gone.has(s) || (s.loops && !s.loops.length)) list.splice(i, 1); } })(t, t.strokes);
+  sel.clear(); commit(w, t);
+}
+function toggleCurve(list) {                                // corner <-> curve with handles; an end point gets a handle to bend its line
+  editNodes([...list.keys()], m => {
+    for (const [k, l] of list) { const { o, N } = m.get(k), n = N.length; if (n < 2) continue;
+      for (const i of l) { const q = N[i], a = N[i - 1] || (o.closed && N[n - 2]), b = N[i + 1] || (o.closed && N[1]);
+        if (!a || !b) { const c = a || b, s = a ? 0 : 1; if (q[4 + s * 2] != null) q[4] = q[5] = q[6] = q[7] = null; else { const x = (c[0] - q[0]) / 3, y = (c[1] - q[1]) / 3; q[4 + s * 2] = x * .87 - y * .5; q[5 + s * 2] = x * .5 + y * .87; } }
+        else if (q[3]) { const v = [b[0] - a[0], b[1] - a[1]], z = len(v) || 1, p = Math.hypot(a[0] - q[0], a[1] - q[1]) / 3, r = Math.hypot(b[0] - q[0], b[1] - q[1]) / 3; q[3] = 0; q[4] = -v[0] / z * p; q[5] = -v[1] / z * p; q[6] = v[0] / z * r; q[7] = v[1] / z * r; }
+        else { q[3] = 1; q[4] = q[5] = q[6] = q[7] = null; } }
+      if (o.closed) N[n - 1] = [...N[0]]; }
+  });
+}
+function addNode(k, i, t) {
+  editNodes([k], m => { const { o, N } = m.get(k), P = segment(N, i, o.closed), mix = (a, b) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], a = mix(P[0], P[1]), b = mix(P[1], P[2]), c = mix(P[2], P[3]), d = mix(a, b), e = mix(b, c), q = mix(d, e), B = N[i], C = N[i + 1];
+    B[6] = a[0] - B[0]; B[7] = a[1] - B[1]; C[4] = c[0] - C[0]; C[5] = c[1] - C[1]; N.splice(i + 1, 0, [...q, B[2] + (C[2] - B[2]) * t, 0, d[0] - q[0], d[1] - q[1], e[0] - q[0], e[1] - q[1]]); if (o.closed) { if (i + 2 === N.length - 1) { N[0][4] = C[4]; N[0][5] = C[5]; } } });
+  sel.clear(); sel.add(at(k, i + 1));
+}
+function selectAll() { sel.clear(); entries(work.get(cur.id)).forEach((e, k) => { for (let i = 0, n = count1(nodesOf(e.s, level()), e.s.closed); i < n; i++) sel.add(at(k, i)); }); }
+function smoothChosen() {                                   // evens out the curve through the chosen points and leaves fewer of them; again for more
+  const m = chosen(), next = []; if (!m.size) return;
+  editNodes([...m.keys()], l => {
+    for (const [k, v] of m) {
+      const it = l.get(k), { o } = it, c = count1(it.N, o.closed), on = new Set(v); let N = it.N; if (N.length < 3) { v.forEach(i => next.push(at(k, i))); continue; }
+      const dense = (A, a, b) => { const p = curve(A.slice(a, b + 1), false), r = []; for (let i = 0; i < p.length; i += 3) r.push([p[i], p[i + 1], p[i + 2]]); return r; }, SIG = 3.2, TOL = .25;
+      if (o.closed && on.size === c) { const p = curve(N, true), r = []; for (let i = 0; i < p.length; i += 3) r.push([p[i], p[i + 1], p[i + 2]]); const A = relax(r, SIG, TOL, true).map(full); it.N = A; for (let i = 0; i < A.length - 1; i++) next.push(at(k, i)); continue; }
+      let mark = N.map((_, i) => on.has(i)); if (o.closed) { const u = mark.slice(0, c).indexOf(false); N = [...N.slice(u, c), ...N.slice(0, u)]; mark = [...mark.slice(u, c), ...mark.slice(0, u), false]; N.push([...N[0]]); }       // begin a ring at a point that stays
+      const A = []; for (let i = 0; i < N.length; i++) {
+        if (!mark[i]) { A.push(N[i]); continue; } let b = i; while (b + 1 < N.length && mark[b + 1]) b++;
+        const a = i ? i - 1 : 0, z = b + 1 < N.length ? b + 1 : b, r = relax(dense(N, a, z), SIG, TOL).map(full); if (i) { r.shift(); A.at(-1)[6] = A.at(-1)[7] = null; } else r[0][3] = 1;
+        if (z > b) { r.pop(); N[z][4] = N[z][5] = null; } else r.at(-1)[3] = 1; for (const q of r) { next.push(at(k, A.length)); A.push(q); } i = b;
+      }
+      it.N = A;
+    }
+  });
+  sel.clear(); next.forEach(q => sel.add(q)); nodeBar(); redraw();
+}
+let tap = null;
+function editDown(e, start) {
+  const a = pos(e), finger = e.pointerType !== 'mouse', hit = has(cur.id) ? under(a, finger) : null, again = tap && e.timeStamp - tap.t < 380 && Math.hypot(a[0] - tap.a[0], a[1] - tap.a[1]) * cssPt() < (finger ? 22 : 8); tap = again ? null : { t: e.timeStamp, a };
+  if (again && hit?.kind === 'node') { sel.clear(); sel.add(at(hit.e, hit.i)); toggleCurve(chosen()); return; }
+  if (again && hit?.kind === 'line') return addNode(hit.e, hit.i, hit.t);
+  if (hit?.kind === 'node') { const k = at(hit.e, hit.i); if (e.shiftKey || multi) { if (sel.has(k)) sel.delete(k); else sel.add(k); } else if (!sel.has(k)) { sel.clear(); sel.add(k); } }
+  else if (!hit && !e.shiftKey && !multi) sel.clear();
+  live = { ...start, from0: a, prev: work.get(cur.id), edit: hit || { kind: 'box' }, keep: new Set(sel) };
+}
+function editMove(e, dx, dy) {
+  const h = live.edit, a = pos(e);
+  if (h.kind === 'box') {
+    const [x0, x1] = [live.from0[0], a[0]].sort((p, q) => p - q), [y0, y1] = [live.from0[1], a[1]].sort((p, q) => p - q); live.box = [x0, y0, x1, y1]; sel.clear(); for (const k of live.keep) sel.add(k);
+    entries(live.prev || null).forEach((s, k) => { const N = nodesOf(s.s, level()); for (let i = 0; i < count1(N, s.s.closed); i++) { const x = N[i][0] + s.x, y = N[i][1] + s.y; if (x >= x0 && x <= x1 && y >= y0 && y <= y1) sel.add(at(k, i)); } }); return;
+  }
+  if (!live.t) {
+    if (h.kind === 'node' && !sel.has(at(h.e, h.i))) sel.add(at(h.e, h.i)); live.pick = chosen(); const ids = h.kind === 'node' ? [...live.pick.keys()] : [h.e], r = editable(live.prev, ids); live.t = r.t; live.ids = ids; live.own = r.own; live.N = r.own.map(o => nodesOf(o, level()).map(full)); work.set(cur.id, r.t);
+  }
+  live.own.forEach((o, n) => {
+    const B = live.N[n], N = B.map(q => [...q]);
+    if (h.kind === 'handle') { const v = handles(B, h.i, o.closed); setHandle(N, h.i, h.side, [v[h.side * 2] + dx, v[h.side * 2 + 1] + dy], o.closed, e.altKey); }
+    else if (h.kind === 'line') {                           // pull the line itself: both handles share the bend
+      const t = h.t, p = 3 * t * (1 - t) ** 2, q = 3 * t * t * (1 - t), z = p * p + q * q, i = h.i, j = i + 1, u = handles(B, i, o.closed), v = handles(B, j, o.closed); setHandle(N, i, 1, [u[2] + dx * p / z, u[3] + dy * p / z], o.closed); const J = o.closed && j === N.length - 1 ? 0 : j; setHandle(N, J, 0, [v[0] + dx * q / z, v[1] + dy * q / z], o.closed);
+    } else {
+      const on = new Set(live.pick.get(live.ids[n])), R = +$('reach').value * 3.2, c = [0]; for (let k = 1; k < B.length; k++) c.push(c[k - 1] + Math.hypot(B[k][0] - B[k - 1][0], B[k][1] - B[k - 1][1])); const L = c.at(-1);
+      N.forEach((q, k) => { let d = 1e9; for (const i of on) { let g = Math.abs(c[k] - c[i]); if (o.closed) g = Math.min(g, L - g); d = Math.min(d, g); } const f = on.has(k) ? 1 : R && d < R ? (1 + Math.cos(Math.PI * d / R)) / 2 : 0; q[0] += dx * f; q[1] += dy * f; });
+    }
+    bake(o, N);
+  });
+}
+function editUp(e) {
+  const { prev, t, edit, box } = live; live = null; if (t) return commit(prev, t);
+  if (!box && edit.kind === 'line' && has(cur.id)) { const all = entries(work.get(cur.id))[edit.e], n = all ? count1(nodesOf(all.s, level()), all.s.closed) : 0; if (!e.shiftKey && !multi) sel.clear(); sel.add(at(edit.e, edit.i)); sel.add(at(edit.e, (edit.i + 1) % n)); }
+  nodeBar(); redraw();
 }
 function nodeBar() {
   const w = work.get(cur.id), open = tool === 'edit'; $('nodes').hidden = !open; if (!open) return;
-  const all = entries(w), n = all.reduce((c, e) => c + nodesOf(e.s, w.simp || 0).length - (e.s.closed ? 1 : 0), 0), q = sel && all[sel.e] && nodesOf(all[sel.e].s, w.simp || 0); if (!q?.[sel?.i]) sel = null;
-  $('nodetext').textContent = !n ? 'ارسم حرفًا أولًا، ثم عدّل نقاطه هنا.' : `${n} نقطة. اسحب أي نقطة لتغيير الشكل، وارفع التبسيط لتقليل العدد.`;
-  $('ndel').disabled = $('nadd').disabled = $('ncorner').disabled = !sel || q.length < 2; if (sel && !all[sel.e].s.closed && (sel.i === 0 || sel.i === q.length - 1)) $('ncorner').disabled = true;
-  $('ncorner').setAttribute('aria-pressed', !!(sel && q[sel.i][3]));
+  const all = entries(w).map(e => [nodesOf(e.s, level()), e.s.closed]), n = all.reduce((c, [N, o]) => c + count1(N, o), 0); for (const k of [...sel]) { const [e, i] = k.split(':'); if (!all[e] || +i >= count1(...all[e])) sel.delete(k); }
+  $('nodetext').textContent = !n ? 'ارسم حرفًا أولًا، ثم عدّل نقاطه هنا.' : sel.size ? `المحدد ${sel.size} من ${n} نقطة.` : `${n} نقطة. اسحب نقطة لتحريكها، أو اسحب الخط نفسه لثنيه، أو ارسم مربعًا حول عدة نقاط لتحديدها.`;
+  $('ndel').disabled = $('ncorner').disabled = $('nsmooth').disabled = !sel.size; $('nall').disabled = !n; $('nall').textContent = n && sel.size === n ? 'إلغاء التحديد' : 'تحديد الكل'; $('nadd').disabled = !sel.size;
 }
-on($('ndel'), 'click', () => changeNode((N, i, closed) => { if (N.length <= (closed ? 5 : 2)) return null; N.splice(i, 1); if (closed && i === 0) N[N.length - 1] = [...N[0]]; sel.i = Math.max(0, i - 1); return N; }));
-on($('nadd'), 'click', () => changeNode((N, i, closed) => {
-  if (i === N.length - 1) i--; const b = N[i], c = N[i + 1], a = (!b[3] && (N[i - 1] || (closed && N.at(-2)))) || b, d = (!c[3] && (N[i + 2] || (closed && N[1]))) || c;
-  N.splice(i + 1, 0, [...[0, 1].map(k => (9 * b[k] + 9 * c[k] - a[k] - d[k]) / 16), (b[2] + c[2]) / 2, 0]); sel.i = i + 1; return N;
-}));
-on($('ncorner'), 'click', () => changeNode((N, i) => { N[i][3] = N[i][3] ? 0 : 1; return N; }));
+let multi = false;                                          // the on-screen Shift, for touch
+on($('nmulti'), 'click', () => { multi = !multi; $('nmulti').setAttribute('aria-pressed', multi); });
+on($('nall'), 'click', () => { if ($('nall').textContent === 'إلغاء التحديد') sel.clear(); else selectAll(); nodeBar(); redraw(); });
+on($('ndel'), 'click', dropNodes); on($('nsmooth'), 'click', smoothChosen); on($('ncorner'), 'click', () => toggleCurve(chosen()));
+on($('nadd'), 'click', () => { const [k, l] = [...chosen()][0] || []; if (l) { const e = entries(work.get(cur.id))[k], n = nodesOf(e.s, level()).length; if (n > 1) addNode(k, Math.min(l[0], n - 2), .5); } });
+function nudge(dx, dy) { const m = chosen(); editNodes([...m.keys()], l => { for (const [k, v] of m) for (const i of v) { const q = l.get(k).N[i]; q[0] += dx; q[1] += dy; } }); }
 
 // ---------- moving one piece ----------
 function inside(p, x, y) { let c = false; for (let i = 0, j = p.length - 3; i < p.length; j = i, i += 3) if ((p[i + 1] > y) !== (p[j + 1] > y) && x < (p[j] - p[i]) * (y - p[i + 1]) / (p[j + 1] - p[i + 1]) + p[i]) c = !c; return c; }
@@ -438,7 +523,7 @@ function buttons() {
   if (odd && !work.get(cur.id)?.strokes.includes(odd.s)) warn(null);                // the stroke was undone or cleared
   nodeBar(); const w = work.get(cur.id); $('cform').textContent = pending(cur) ? sub(cur) + '، ارسم النقاط لإكماله' : sub(cur); $('undo').disabled = !w?.strokes.length; $('redo').disabled = !w?.redo.length; $('clear').disabled = !w || (!w.strokes.length && !w.mask); simpInfo(); joinInfo(); sources(); }
 function show(c, focus) {
-  if (c !== cur) { warn(null); sel = null; }
+  if (c !== cur) { warn(null); sel.clear(); }
   cur = c; $('cname').textContent = title(c);
   if (group !== c.k) { group = c.k; tabs(); tiles(); } else document.querySelectorAll('.tile').forEach(t => t.setAttribute('aria-current', t.dataset.id === c.id));
   fit(); if (focus) document.querySelector('.studio').scrollIntoView({ block: 'start' });
@@ -483,7 +568,7 @@ on($('ink'), 'pointerdown', e => {
   e.preventDefault(); $('ink').focus({ preventScroll: true }); try { $('ink').setPointerCapture(e.pointerId); } catch { /* synthetic event */ }
   const w = work.get(cur.id), start = { id: e.pointerId, touch: e.pointerType === 'touch' };
   if (tool === 'edit') {
-    const a = pos(e); sel = has(cur.id) ? nodeAt(a, e.pointerType === 'mouse' ? 12 : 24) : null; if (sel) live = { ...start, from0: a, prev: w, edit: sel }; nodeBar(); redraw(); return;
+    editDown(e, start); nodeBar(); redraw(); return;
   }
   if (tool === 'move') {
     if (!has(cur.id)) return; const piece = pieceAt(pos(e)), all = entries(w);
@@ -496,10 +581,11 @@ on($('ink'), 'pointerdown', e => {
 on($('ink'), 'pointermove', e => {
   if (!live || e.pointerId !== live.id) return;
   if (live.prev) {                                          // dragging a point or one piece
-    const a = pos(e); let dx = a[0] - live.from0[0], dy = a[1] - live.from0[1]; if (!live.t && Math.hypot(dx, dy) * cssPt() < 3) return;
-    if (e.shiftKey || ruler) { if (Math.abs(dx) > Math.abs(dy)) dy = 0; else dx = 0; }
-    if (!live.t) { const r = editable(live.prev, live.edit ? [live.edit.e] : live.piece); live.t = r.t; live.own = r.own; live.base = r.own.map(o => ({ ...o })); live.p0 = r.own[0].p; if (live.edit) live.N = nodesOf(r.own[0], live.prev.simp || 0); work.set(cur.id, r.t); }
-    if (live.edit) bend(live.own[0], live.N, live.edit.i, dx, dy, live.prev.simp || 0); else live.own.forEach((o, i) => shifted(o, live.base[i], dx, dy));
+    const a = pos(e); let dx = a[0] - live.from0[0], dy = a[1] - live.from0[1]; if (!live.t && !live.box && Math.hypot(dx, dy) * cssPt() < 3) return; tap = null;
+    if ((e.shiftKey || ruler) && live.edit?.kind !== 'box') { if (Math.abs(dx) > Math.abs(dy)) dy = 0; else dx = 0; }
+    if (live.edit) { editMove(e, dx, dy); if (live.box) nodeBar(); redraw(); return; }
+    if (!live.t) { const r = editable(live.prev, live.piece); live.t = r.t; live.own = r.own; live.base = r.own.map(o => ({ ...o })); work.set(cur.id, r.t); }
+    live.own.forEach((o, i) => shifted(o, live.base[i], dx, dy));
     redraw(); return;
   }
   if (live.at) {                                            // moving: Shift keeps it level or upright
@@ -511,6 +597,7 @@ on($('ink'), 'pointermove', e => {
   redraw();
 });
 for (const t of ['pointerup', 'pointercancel']) on($('ink'), t, e => { if (!live || e.pointerId !== live.id) return; const s = live.s;
+  if (live.edit) return editUp(e);
   if (live.prev) { const { prev, t } = live; live = null; if (t) commit(prev, t); return; }
   if (s.p && live.raw && live.from == null && pen.steady) for (const b of steady(live.raw, true)) extend(b, false);   // let the ink catch up with the hand
   live = null; if (s.m === 'move' && !s.x && !s.y) { get(cur.id).strokes.pop(); return; } get(cur.id).redo = []; changed(); if (s.m === 'pen' || s.m === 'reed') checkWidth(s); });
@@ -518,17 +605,19 @@ const undo = () => { const w = work.get(cur.id); if (!w?.strokes.length) return;
 const redo = () => { const w = work.get(cur.id); if (!w?.redo.length) return; const s = w.redo.pop(); if (s.m === 'snap') Object.assign(w, s.next); else w.strokes.push(s); changed(); };
 on($('undo'), 'click', undo); on($('redo'), 'click', redo); on($('prev'), 'click', () => step(-1)); on($('full'), 'click', () => fullscreen(!document.body.classList.contains('full'))); on($('next'), 'click', () => step(1));
 on($('clear'), 'click', () => { work.delete(cur.id); changed(); });
-on($('tool'), 'click', e => { if (!e.target.dataset.t) return; tool = e.target.dataset.t; sel = null; $('ink').style.cursor = { move: 'move', edit: 'default' }[tool] || ''; if (tool === 'edit' && !pen.open) { pen.open = true; panel(); } buttons(); redraw(); for (const b of $('tool').children) b.setAttribute('aria-pressed', b === e.target); });
+on($('tool'), 'click', e => { if (!e.target.dataset.t) return; tool = e.target.dataset.t; sel.clear(); $('ink').style.cursor = { move: 'move', edit: 'default' }[tool] || ''; if (tool === 'edit' && !pen.open) { pen.open = true; panel(); } buttons(); redraw(); for (const b of $('tool').children) b.setAttribute('aria-pressed', b === e.target); });
 for (const t of ['keydown', 'keyup']) on(document, t, e => {                         // Shift pressed or released while the pointer rests
   if (e.key === 'Shift' && live?.last && !e.repeat && !ruler) { extend(live.last, t === 'keydown'); redraw(); }
 });
 on($('ruler'), 'click', () => { ruler = !ruler; $('ruler').setAttribute('aria-pressed', ruler); });
 on(document, 'keydown', e => {
   if (/INPUT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'range') return;
-  const mod = e.ctrlKey || e.metaKey; if (e.key === 'Escape') fullscreen(false);
+  const mod = e.ctrlKey || e.metaKey; if (e.key === 'Escape') { if (sel.size) { sel.clear(); nodeBar(); redraw(); } else fullscreen(false); }
   if (mod && e.code === 'KeyZ') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
   else if (mod && e.code === 'KeyY') { e.preventDefault(); redo(); }
-  else if (sel && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); $('ndel').click(); }
+  else if (tool === 'edit' && mod && e.code === 'KeyA') { e.preventDefault(); selectAll(); nodeBar(); redraw(); }
+  else if (sel.size && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); dropNodes(); }
+  else if (sel.size && /^Arrow/.test(e.key)) { e.preventDefault(); const d = (e.shiftKey ? 8 : 1) / cssPt() * 1.5; nudge(e.key === 'ArrowLeft' ? -d : e.key === 'ArrowRight' ? d : 0, e.key === 'ArrowUp' ? -d : e.key === 'ArrowDown' ? d : 0); }
   else if (e.target === $('ink') && e.key === 'ArrowLeft') step(1);
   else if (e.target === $('ink') && e.key === 'ArrowRight') step(-1);
 });
