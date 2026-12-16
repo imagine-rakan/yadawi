@@ -127,9 +127,10 @@ function stroke(g, s) {
   }
   g.globalCompositeOperation = 'source-over';
 }
-function paintInk(g, k, w) {                                // k: pixels per point
+const still = { x: 0, y: 0 };                               // where the sheet's corner sits on the canvas; moves only when the board is zoomed
+function paintInk(g, k, w, o = still) {                                // k: pixels per point
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, g.canvas.width, g.canvas.height); if (!w) return;
-  g.setTransform(k, 0, 0, k, 0, 0);
+  g.setTransform(k, 0, 0, k, o.x, o.y);
   paintItems(g, w.strokes, w.mask, w.simp || 0);
 }
 // a 'move' shifts everything drawn before it; a 'copy' holds the whole drawing of another cell
@@ -148,10 +149,10 @@ function paintItems(g, items, mask, level) {
   g.restore();
 }
 const paths = new Map(), P = d => { if (!paths.has(d)) paths.set(d, new Path2D(d)); return paths.get(d); };
-function paintGuide(g, k, c, small) {
+function paintGuide(g, k, c, small, o = still) {
   const jy = c.base - T.join * T.S, e = 90 * T.S;
   const ln = (y, col, w, dash) => { g.strokeStyle = col; g.lineWidth = w; g.setLineDash(dash || []); g.beginPath(); g.moveTo(0, y); g.lineTo(c.w, y); g.stroke(); g.setLineDash([]); };
-  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, g.canvas.width, g.canvas.height); g.setTransform(k, 0, 0, k, 0, 0);
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, g.canvas.width, g.canvas.height); g.setTransform(k, 0, 0, k, o.x, o.y);
   if (!small) { ln(c.base - 300 * T.S, K.dash, .5, [2.5, 2.5]); ln(c.base, K.rule, .6); }
   g.fillStyle = K.ext; if (c.circle) g.fill(P(c.circle));
   if (c.jr != null) g.fillRect(c.r0 - 2, c.base - e, c.jr - c.r0 + 2, e);
@@ -370,7 +371,7 @@ function measureSoon() {                                    // a few cells at a 
 }
 function joinInfo() {
   const w = joinWidth(), own = joins(cur) && ready(cur) && measure(cur); $('joinon').checked = join.on; $('joinset').hidden = !join.on; $('joinw').value = w; $('joinv').textContent = join.w ? w : `${w}، تلقائي`;
-  $('jointake').disabled = !own?.length; $('joinauto').disabled = !join.w; if (shownJoin !== (join.on ? w : 0)) { shownJoin = join.on ? w : 0; paintGuide(gG, scale, cur); redraw(); }
+  $('jointake').disabled = !own?.length; $('joinauto').disabled = !join.w; if (shownJoin !== (join.on ? w : 0)) { shownJoin = join.on ? w : 0; paintGuide(gG, scale, cur, false, view); redraw(); }
   const l = join.on && joins(cur) && has(cur.id) ? shapeOf(cur) : [], lost = l.some(s => s.off == null), far = l.some(s => s.off > 5);
   $('jointip').textContent = !join.on ? 'متوقفة: كل حرف يتصل بوصلته كما رسمتها.' : !joins(cur) ? 'هذا الشكل لا يتصل بغيره. اختر حرفًا في أول الكلمة أو وسطها أو آخرها لترى الوصلة.' : !has(cur.id) ? 'ارسم جسم الحرف فقط، وسأضيف الوصلة الزرقاء بنفسي.' : lost ? 'الحرف لا يلمس الخط الأزرق، فلا أستطيع وصله. اضغط الزر لأضعه عليه.' : far ? 'وصلتك بعيدة عن الخط الأزرق. اضغط الزر لأضع الحرف عليه حتى لا تنكسر الوصلة.' : 'تم. الجزء الأزرق هو الوصلة نفسها في كل حروفك.'; $('jointip').hidden = lost || far; $('joinwarn').firstElementChild.textContent = $('jointip').textContent;
   $('joinwarn').hidden = !(lost || far); if (lost && tool !== 'edit') $('cform').textContent = sub(cur) + '، لا يلمس الخط الأزرق'; joinSample();
@@ -433,8 +434,8 @@ const level = () => work.get(cur.id)?.simp || 0, count1 = (N, closed) => N.lengt
 const len = v => Math.hypot(v[0], v[1]), points = n => n === 1 ? 'نقطة واحدة' : n === 2 ? 'نقطتان' : n % 100 > 2 && n % 100 < 11 ? `${n} نقاط` : `${n} نقطة`;
 const showHandles = (q, i, N, closed) => [q[4] != null || (!q[3] && (closed || i)), q[6] != null || (!q[3] && (closed || i < N.length - 1))];
 function redraw() {
-  const w = work.get(cur.id); paintInk(gI, scale, w); if (tool !== 'edit' && !live && join.on && joins(cur) && has(cur.id)) paintJoin(gI, cur); if (tool !== 'edit' || !w) return;
-  const g = gI, u = 1 / cssPt(), few = sel.size <= 8; g.setTransform(scale, 0, 0, scale, 0, 0);
+  const w = work.get(cur.id); paintInk(gI, scale, w, view); if (tool !== 'edit' && !live && join.on && joins(cur) && has(cur.id)) paintJoin(gI, cur); if (tool !== 'edit' || !w) return;
+  const g = gI, u = 1 / cssPt(), few = sel.size <= 8; g.setTransform(scale, 0, 0, scale, view.x, view.y);
   const all = entries(w).map(e => [e, nodesOf(e.s, level())]);
   for (const [e, N] of all) {
     const p = e.s.nodes && e.s.nl === level() ? e.s.p : curve(N, e.s.closed); g.save(); g.translate(e.x, e.y); g.beginPath(); for (let i = 0; i < p.length; i += 3) g.lineTo(p[i], p[i + 1]);
@@ -584,17 +585,26 @@ function pieceAt(a) {                                       // the stroke, dot o
 // ---------- drawing board ----------
 let cur = T.cells.find(c => c.t === 'ب'), group = 'letter', scale = 1, tool = 'pen', live = null;
 const gG = $('guide').getContext('2d'), gI = $('ink').getContext('2d');
+// Zoom of the board itself: redrawn sharp at every size, so fine points can be placed exactly
+const view = { z: 1, x: 0, y: 0 }; let base = 1, zoomFrame = 0;
+function zoomTo(z, px, py, qx = px, qy = py, from = view) { // the spot of the sheet at (px, py) in the 'from' view goes to (qx, qy); all in canvas pixels
+  z = Math.max(1, Math.min(8, z)); const c = $('ink'), k = z / from.z; view.x = Math.min(0, Math.max(c.width * (1 - z), qx - (px - from.x) * k)); view.y = Math.min(0, Math.max(c.height * (1 - z), qy - (py - from.y) * k)); view.z = z; scale = base * z;
+  $('zoom').hidden = z < 1.01; $('zoom').firstChild.textContent = Math.round(z * 100) + '%'; if (!zoomFrame) zoomFrame = requestAnimationFrame(() => { zoomFrame = 0; paintGuide(gG, scale, cur, false, view); redraw(); });
+}
+function onCanvas(x, y) { const r = $('ink').getBoundingClientRect(), k = $('ink').width / r.width; return [(x - r.left) * k, (y - r.top) * k]; }
+on($('zoom'), 'click', () => zoomTo(1, 0, 0));
+on($('paper'), 'wheel', e => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); const [x, y] = onCanvas(e.clientX, e.clientY); zoomTo(view.z * Math.exp(-e.deltaY * (e.deltaMode ? .05 : .01)), x, y); }, { passive: false });      // trackpad pinch, or Ctrl and the wheel
 function fit() {
   const b = $('paper'); b.style.aspectRatio = `${cur.w}/${T.h}`;
-  const r = b.getBoundingClientRect(), css = Math.min(r.width / cur.w, r.height / T.h); scale = css * Math.min(3, devicePixelRatio || 1);
-  for (const c of [$('guide'), $('ink')]) { c.width = Math.round(cur.w * scale); c.height = Math.round(T.h * scale); c.style.width = cur.w * css + 'px'; c.style.height = T.h * css + 'px'; }
-  paintGuide(gG, scale, cur); redraw(); buttons();
+  const r = b.getBoundingClientRect(), css = Math.min(r.width / cur.w, r.height / T.h); base = css * Math.min(3, devicePixelRatio || 1); view.x *= base * view.z / scale || 1; view.y *= base * view.z / scale || 1; scale = base * view.z;
+  for (const c of [$('guide'), $('ink')]) { c.width = Math.round(cur.w * base); c.height = Math.round(T.h * base); c.style.width = cur.w * css + 'px'; c.style.height = T.h * css + 'px'; }
+  paintGuide(gG, scale, cur, false, view); redraw(); buttons();
 }
 function buttons() {
   if (odd && !work.get(cur.id)?.strokes.includes(odd.s)) warn(null);                // the stroke was undone or cleared
   nodeBar(); const w = work.get(cur.id); $('cform').textContent = pending(cur) ? sub(cur) + '، ارسم النقاط لإكماله' : sub(cur); $('undo').disabled = !w?.strokes.length; $('redo').disabled = !w?.redo.length; $('clear').disabled = !w || (!w.strokes.length && !w.mask); simpInfo(); joinInfo(); sources(); ownBar(); }
 function show(c, focus) {
-  $('fewtext').hidden = true; if (c !== cur) { warn(null); sel.clear(); }
+  $('fewtext').hidden = true; if (c !== cur && view.z > 1) { view.z = 1; view.x = view.y = 0; $('zoom').hidden = true; } if (c !== cur) { warn(null); sel.clear(); }
   cur = c; $('cname').textContent = title(c);
   if (group !== c.k) { group = c.k; tabs(); tiles(); } else document.querySelectorAll('.tile').forEach(t => t.setAttribute('aria-current', t.dataset.id === c.id));
   fit(); if (focus) document.querySelector('.studio').scrollIntoView({ block: 'start' });
@@ -605,7 +615,7 @@ function touched(id) { const t = document.querySelector(`.tile[data-id="${CSS.es
 function changed() { touched(cur.id); redraw(); buttons(); count(); }
 const pos = e => {
   const r = $('ink').getBoundingClientRect(); let f = pen.pressure && e.pointerType === 'pen' ? .35 + 1.1 * Math.max(.05, e.pressure) : 1;
-  return [+((e.clientX - r.left) / r.width * cur.w).toFixed(2), +((e.clientY - r.top) / r.height * T.h).toFixed(2), +f.toFixed(2)];
+  return [+(((e.clientX - r.left) * $('ink').width / r.width - view.x) / scale).toFixed(2), +(((e.clientY - r.top) * $('ink').height / r.height - view.y) / scale).toFixed(2), +f.toFixed(2)];
 };
 // Pen options. Pressure only comes from real pens (Apple Pencil, Wacom, S Pen); mouse and finger report none.
 const pen = { v: 2, few: true, pressure: true, tilt: true, angle: 60, steady: 2, only: null, open: innerWidth > 700 && innerHeight > 940 };      // only: draw with the pen alone; null until a pen is seen
@@ -688,12 +698,19 @@ function dropStroke() { if (!live) return; if (live.s) { const l = get(cur.id).s
 const spot = $('paper').parentElement;
 on(spot, 'pointerdown', e => {
   if (e.pointerType !== 'touch' || e.target.closest('button')) return; if (!fingers.size) gesture = { t: performance.now(), most: 0, moved: false };
-  fingers.set(e.pointerId, [e.clientX, e.clientY]); gesture.most = Math.max(gesture.most, fingers.size); if (fingers.size > 1 && live?.touch) dropStroke();       // the first finger had begun a line
+  fingers.set(e.pointerId, [e.clientX, e.clientY, e.clientX, e.clientY]); gesture.pinch = null; gesture.most = Math.max(gesture.most, fingers.size); if (fingers.size > 1 && live?.touch) dropStroke();       // the first finger had begun a line
 }, true);
-on(document, 'pointermove', e => { const a = fingers.get(e.pointerId); if (a && Math.hypot(e.clientX - a[0], e.clientY - a[1]) > 18) gesture.moved = true; }, { passive: true });
+on(document, 'pointermove', e => { const a = fingers.get(e.pointerId); if (!a) return; a[2] = e.clientX; a[3] = e.clientY;
+  if (fingers.size === 2 && gesture.most === 2) {           // two fingers: spread to zoom, slide to move
+    const [p, q] = [...fingers.values()], d = Math.hypot(p[2] - q[2], p[3] - q[3]), m = [(p[2] + q[2]) / 2, (p[3] + q[3]) / 2], s = gesture.pinch ||= { d, m, go: false };
+    if (!s.go && (Math.abs(d - s.d) > 12 || Math.hypot(m[0] - s.m[0], m[1] - s.m[1]) > 14)) { s.go = gesture.moved = true; s.d = d; s.m = m; s.view = { ...view }; }
+    if (s.go) zoomTo(s.view.z * d / s.d, ...onCanvas(...s.m), ...onCanvas(...m), s.view); return;
+  }
+  if (Math.hypot(e.clientX - a[0], e.clientY - a[1]) > 18) gesture.moved = true;
+}, { passive: true });
 for (const t of ['pointerup', 'pointercancel']) on(document, t, e => {
   if (!fingers.delete(e.pointerId) || fingers.size) return; const g = gesture, now = performance.now(), quick = t === 'pointerup' && !g.moved && now - g.t < 450; gesture = null;
-  if (!quick) { if (pen.only && g.most === 1 && g.moved) say1('الإصبع لا يرسم الآن. تغيّره من «خيارات القلم».'); lastTap = 0; return; }
+  if (!quick) { if (pen.only && g.most === 1 && g.moved && view.z === 1) say1('الإصبع لا يرسم الآن. تغيّره من «خيارات القلم».'); lastTap = 0; return; }
   if (g.most === 2) act(undo, 'undo'); else if (g.most === 3) act(redo, 'redo'); else if (pen.only && now - lastTap < 350) { lastTap = 0; act(undo, 'undo'); } else lastTap = now;
 }, true);
 function act(f, id) { const can = !$(id).disabled; if (can) f(); say1(can ? (id === 'undo' ? 'تراجعت خطوة.' : 'أعدت الخطوة.') : id === 'undo' ? 'لا شيء لأتراجع عنه.' : 'لا شيء لأعيده.'); }
