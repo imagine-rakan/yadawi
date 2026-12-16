@@ -32,7 +32,8 @@ function despeckle(a, W, H) {
 function followJoin(a, W, H, jy, side, from, limit) {
   const dir = side === 'r' ? -1 : 1, band = 8 * Q, pre = []; let runs = [];
   // a ragged tip (split, blob, taper) is skipped: the stroke counts once it has run evenly for a while
-  const ragged = x => { if (runs.length > 2.5 * Q) return false; pre.push(...runs.map(r => r.x), x); runs = []; started = false; th0 = 0; cy = jy; return true; };
+  let tip = null, body = false;                                                      // ink that stays uneven past the tip is the letter itself, not a joining stroke
+  const ragged = x => { if (runs.length > 2.5 * Q) return false; if (Math.abs(x - tip) > 4 * Q) { body = true; return false; } pre.push(...runs.map(r => r.x), x); runs = []; started = false; th0 = 0; cy = jy; return true; };
   let cy = jy, th0 = 0, started = false;
   for (let x = from, miss = 0; x >= 0 && x < W; x += dir) {
     if ((limit - x) * dir < 0) break;                           // do not eat into the letter's own body
@@ -47,7 +48,7 @@ function followJoin(a, W, H, jy, side, from, limit) {
       y = u;
     }
     if (!best) { if (started && !ragged(x)) break; if (++miss > 70 * Q) break; continue; }
-    const c = (best.t + best.u) / 2, th = best.u - best.t + 1;
+    tip ??= x; const c = (best.t + best.u) / 2, th = best.u - best.t + 1;
     if (!started) { started = true; cy = c; }
     let above = false;                                                              // the letter itself hangs over this column
     for (let y = best.t - 3; y >= Math.max(0, best.t - 30 * Q); y--) if (a[y * W + x] >= 128) { above = true; break; }
@@ -57,7 +58,7 @@ function followJoin(a, W, H, jy, side, from, limit) {
     if (th > 16 * Q || Math.abs(c - cy) > .6 * Q + 1 || (th0 && th > th0 * 1.35 + 2)) { runs.pop(); if (ragged(x)) continue; break; }
     cy = c;
   }
-  return { runs, pre };
+  return body ? { runs: [], pre: [] } : { runs, pre };
 }
 
 const START = (W, side, yellow) => Math.min(W - 1, Math.max(0, Math.round(yellow + (side === 'r' ? 6 : -6) * Q)));
@@ -71,6 +72,29 @@ export function joinWidths(T, cell, alpha) {
     const t = runs.map(r => r.th).sort((p, q) => p - q); out.push(t[t.length >> 1] / Q);
   }
   return out;
+}
+
+/** What the shared join looks like on the sheet, in points: ink to hide, then the join itself out to the yellow dot.
+ *  off: how far the drawn stroke sits from the line; null when the letter never reaches it. */
+export function joinShapes(T, cell, alpha, th) {
+  const W = Math.round(cell.w * Q), H = Math.round(T.h * Q), jy = (cell.base - T.join * T.S) * Q, h = th * Q / 2, out = [];
+  for (const [side, dot, edge] of [['r', cell.jr, cell.r0], ['l', cell.jl, cell.l0]]) if (dot != null) {
+    const dir = side === 'r' ? 1 : -1, end = dot * Q, a = alpha, { runs, pre } = followJoin(a, W, H, jy, side, START(W, side, end), LIMIT(side, edge * Q)), top = [], bot = [], cut = [];
+    if (runs.length >= 4) {
+      const iB = runs.length - 1 - Math.min(runs.length - 1, 5 * Q), n = runs.length - 1 - iB, flat = Q * 1.5; let off = 0;
+      for (const x of pre) cut.push([x, jy - 9 * Q, jy + 9 * Q]); for (let i = 0; i < runs.length - 1; i++) cut.push([runs[i].x, runs[i].t - 1.5, runs[i].u + 2.5]);
+      for (let i = runs.length - 1; i >= iB; i--) { const r = runs[i], s = Math.max(0, Math.min(1, (i - iB - flat) / Math.max(1, n - flat))), k = s * s * (3 - 2 * s); top.push([r.x + .5, (jy - h) * (1 - k) + r.t * k]); bot.push([r.x + .5, (jy + h) * (1 - k) + (r.u + 1) * k]); off = Math.abs(r.c - jy); }
+      top[0][0] -= dir * 2; bot[0][0] -= dir * 2; const far = dir > 0 ? Math.max(end, top.at(-1)[0]) : Math.min(end, top.at(-1)[0]); top.push([far, jy - h]); bot.push([far, jy + h]); out.push({ side, top, bot, cut, off: Math.abs(runs[iB].c - jy) / Q, dy: (jy - runs[iB].c) / Q, made: false });
+    } else {
+      let x0 = -1; for (let x = dir > 0 ? W - 1 : 0; x >= 0 && x < W && x0 < 0; x -= dir) for (let y = Math.max(0, Math.round(jy - h)); y <= Math.min(H - 1, jy + h); y++) if (a[y * W + x] >= 128) { x0 = x; break; }
+      if (x0 < 0) {                                         // how far to move it: the outermost ink on this side should meet the line
+        let dy = 0; for (let x = dir > 0 ? W - 1 : 0; x >= 0 && x < W && !dy; x -= dir) { let t = -1, u = -1; for (let y = 0; y < H; y++) if (a[y * W + x] >= 128) { if (t < 0) t = y; u = y; } if (t >= 0) { let k = x; for (let n = 0; n < 2 * Q; n++) { k -= dir; for (let y = 0; y < H; y++) if (k >= 0 && k < W && a[y * W + k] >= 128) { t = Math.min(t, y); u = Math.max(u, y); } } const low = u - h; dy = (jy - Math.max((t + u) / 2, low)) / Q; } }
+        out.push({ side, top, bot, cut, off: null, dy }); continue;
+      }
+      const s = x0 - dir * 3 * Q, e = dir > 0 ? Math.max(end, x0 + 5 * Q) : Math.min(end, x0 - 5 * Q); top.push([s, jy - h], [e, jy - h]); bot.push([s, jy + h], [e, jy + h]); out.push({ side, top, bot, cut, off: 0, dy: 0, made: true });
+    }
+  }
+  const pt = l => l.map(p => [p[0] / Q, p[1] / Q]); return out.map(s => ({ ...s, top: pt(s.top), bot: pt(s.bot), cut: s.cut.map(c => c.map(v => v / Q)) }));
 }
 
 // One column of ink between two edges, with soft ends.
@@ -92,7 +116,7 @@ function addEnd(a, W, H, jy, th, side) {
   const out = side === 'r' ? 1 : -1; let x0 = -1;
   for (let x = side === 'r' ? W - 1 : 0; x >= 0 && x < W && x0 < 0; x -= out) for (let y = Math.max(0, Math.round(jy - th / 2)); y <= Math.min(H - 1, jy + th / 2); y++) if (a[y * W + x] >= 128) { x0 = x; break; }
   if (x0 < 0) return null; const bx = x0 + out * 5 * Q;
-  for (let x = x0 - out * Q; x !== bx + out * (Q + 1); x += out) if (x >= 0 && x < W) column(a, W, H, x, jy - th / 2, jy + th / 2);
+  for (let x = x0 - out * 3 * Q; x !== bx + out * (Q + 1); x += out) if (x >= 0 && x < W) column(a, W, H, x, jy - th / 2, jy + th / 2);
   return bx + .5;
 }
 
@@ -104,7 +128,7 @@ function trimJoin(a, W, H, jy, side, yellow, edge, th) {
   const iB = runs.length - 1 - keep, bx = runs[iB].x;
   const wipe = r => { for (let y = Math.max(0, r.t - 2); y <= Math.min(H - 1, r.u + 2); y++) a[y * W + r.x] = 0; };
   for (let i = 0; i < iB; i++) wipe(runs[i]);
-  for (const x of pre) for (let y = Math.max(0, Math.round(jy - 12 * Q)); y <= Math.min(H - 1, jy + 12 * Q); y++) a[y * W + x] = 0;
+  for (const x of pre) for (let y = Math.max(0, Math.round(jy - 9 * Q)); y <= Math.min(H - 1, jy + 9 * Q); y++) a[y * W + x] = 0;
   if (th) { standardEnd(a, W, H, jy, th, runs, iB, out, wipe); return bx + .5; }
   const shift = jy - runs[iB].c;
   for (let i = iB; i < runs.length; i++) {                                          // ramp the end onto the line

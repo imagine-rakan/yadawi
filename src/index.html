@@ -37,6 +37,7 @@
       <div class="seg" id="tool" role="toolbar" aria-label="أدوات الرسم"><button data-t="pen" aria-pressed="true" title="قلم مدوّر"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4a2.1 2.1 0 0 1 3 0l1 1a2.1 2.1 0 0 1 0 3L9 19z M14 6l4 4"/></svg><span>قلم</span></button><button data-t="reed" aria-pressed="false" title="قصبة خط"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19l3-9L17 3l4 4-7 9z M5 19l6-6 M12.500 8l3.500 3.500"/></svg><span>قصبة</span></button><button data-t="erase" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 20l-5-5a1.800 1.800 0 0 1 0-2.500L12.500 4a1.800 1.800 0 0 1 2.500 0l5 5a1.800 1.800 0 0 1 0 2.500L11.500 20z M8 8.500l7.500 7.500 M9 20h11"/></svg><span>ممحاة</span></button><button data-t="move" aria-pressed="false" title="اسحب خطًا أو نقطة لتحريكها وحدها، أو اسحب من مكان فارغ لتحريك الحرف كله"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg><span>تحريك</span></button><button data-t="edit" aria-pressed="false" title="تعديل نقاط رسم الشكل"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17C6 7 18 7 20 17 M2.500 15.500h3v3h-3z M18.500 15.500h3v3h-3z M10.500 8h3v3h-3z"/></svg><span>نقاط</span></button></div>
       <div id="warn" role="status" hidden><span id="warntext"></span><button id="same">وحّد السمك</button><button id="keep">إبقاء</button></div>
       <div id="note" role="status" hidden><span id="notetext"></span><button id="unfill">تراجع</button></div>
+      <div id="joinwarn" role="status" hidden><span></span><button id="joinfix">ضعه على الخط الأزرق</button></div>
       <div class="panes" id="panes" role="tablist"><button role="tab" data-p="tool" aria-selected="true">الأداة</button><button role="tab" data-p="copy" aria-selected="false">نسخ الهيكل</button><button role="tab" data-p="join" aria-selected="false">الوصلة</button></div>
       <div class="pane" id="p-tool">
         <p id="movehint" hidden>اسحب خطًا أو نقطة لتحريكها وحدها. اسحب من مكان فارغ ليتحرك الحرف كله.</p>
@@ -55,6 +56,8 @@
       <div class="pane" id="p-copy" hidden><div id="from" hidden></div><p id="fromhint">ارسم حرفًا أولًا، ثم انسخ هيكله من هنا إلى كل الحروف التي تشبهه.</p></div>
       <div class="pane" id="p-join" hidden><div id="joinbox">
         <label class="chk" title="كل وصلة تنتهي بنفس الارتفاع والسمك والزاوية، فتلتقي الحروف بلا درجات"><input id="joinon" type="checkbox"> وصلة موحّدة لكل الحروف</label>
+        <p id="jointip" role="status"></p>
+        <figure id="samplebox" hidden><canvas id="sample" width="600" height="300" role="img" aria-label="الحرف متصلًا بجيرانه"></canvas><figcaption>هكذا يتصل هذا الحرف في الكلمة. الرمادي حروف لم ترسمها بعد.</figcaption></figure>
         <div id="joinset"><label>سُمكها <input id="joinw" type="range" min="2" max="16" step=".1"> <output id="joinv" for="joinw"></output></label><button id="jointake" title="يأخذ سمك الوصلة المرسومة في هذه الخانة">خذها من هذا الحرف</button><button id="joinauto">تلقائي</button></div>
       </div></div>
       <div class="acts"><button id="clear">مسح الخانة</button><button id="wipe">حذف كل الرسومات</button></div>
@@ -88,7 +91,7 @@
   <div><h2>القلم والضغط</h2><p>على الآيباد بقلم آبل، فعّل «حساسية الضغط» ليتغير سُمك الخط مع ضغطك، أو أوقفها لسُمك ثابت. وفعّل «ميلان القلم» ليعرض القلم المدوّر خطه عند إمالته، ولتدور قصبة الخط مع دوران القلم في يدك. بعد أول لمسة بالقلم يتجاهل الموقع لمس راحة اليد على اللوحة.</p></div>
   <div><h2>التثبيت والتبسيط</h2><p>التثبيت يعمل أثناء الرسم ويقلل اهتزاز يدك. التبسيط يعمل بعد الرسم: ينعّم الحرف ويقلل نقاطه مع إبقاء الزوايا، ويمكنك إرجاعه إلى الصفر في أي وقت.</p></div>
   <div><h2>التحريك والنقاط</h2><p>بأداة «تحريك» اسحب أي خط أو نقطة وحدها، أو اسحب من مكان فارغ ليتحرك الحرف كله. بأداة «نقاط» اسحب النقاط أو اسحب الخط لثنيه، واضغط نقطة مرتين لتظهر ذراعا التحكم في الميلان. يعمل ذلك على الحروف المرفوعة أيضًا.</p></div>
-  <div><h2>الوصلة الموحّدة</h2><p>يجعل الموقع طرف كل وصلة متطابقًا في كل الحروف: نفس الارتفاع والسُّمك والزاوية، ثم يدمجه بنعومة مع رسمك. تراها شريطًا أزرق على اللوحة. أوقفها إن أردت تفاوتًا يدويًا حرًا.</p></div>
+  <div><h2>الوصلة الموحّدة</h2><p>يجعل الموقع طرف كل وصلة متطابقًا في كل الحروف: نفس الارتفاع والسُّمك والزاوية، ثم يدمجه بنعومة مع رسمك. ارسم جسم الحرف فقط وستظهر الوصلة بالأزرق فور رفع القلم. وفي قسم «الوصلة» ترى الحرف متصلًا بجيرانه. أوقفها إن أردت تفاوتًا يدويًا حرًا.</p></div>
   <div><h2>ما الذي يدخل في الخط</h2><p>كل خانة فيها رسم تدخل، والفارغة تُترك. الحرف المرسوم بشكل واحد يُستعمل في كل مواضعه إلى أن ترسم بقية أشكاله. وإذا نسخت هيكلًا إلى حرف منقوط، فلن يدخل الخط حتى ترسم نقاطه. صفحات الكلمات في آخر الورقة للتدريب فقط ولا يقرؤها الموقع.</p></div>
   <div><h2>تثبيت الخط</h2><p>في ويندوز: افتح الملف واضغط «تثبيت». في ماك: افتحه واضغط «Install Font». بعدها أعد تشغيل Word أو برنامج التصميم. السواش يظهر في البرامج التي تدعم ميزات OpenType.</p></div>
   <div><h2>خصوصية رسوماتك</h2><p>كل شيء يحدث داخل متصفحك. لا تُرفع رسوماتك ولا ملفاتك إلى أي خادم، ولا يحتاج الموقع حسابًا ولا إنترنت بعد فتحه.</p></div>

@@ -1,5 +1,5 @@
 import T from './template.json';
-import { Q, traceCell, outlines, joinWidths } from './trace.js';
+import { Q, traceCell, outlines, joinWidths, joinShapes } from './trace.js';
 import { buildFont } from './font.js';
 import { Reader } from './read.js';
 import { simplify, fewer, thin, curve, handles, segment, bezier, relax, soften, tolerance } from './simplify.js';
@@ -309,6 +309,30 @@ function joinWidth() {
   if (join.w) return join.w; const all = [...widths.values()].flat().sort((a, b) => a - b);
   return all.length ? Math.round((all[all.length >> 1] + all[(all.length - 1) >> 1]) * 5) / 10 : 7.5;
 }
+const shapes = new Map();
+function shapeOf(c) {                                       // the shared join as it will be in the font, for showing on the sheet
+  const th = joinWidth(), o = shapes.get(c.id); if (o?.th === th) return o.l; const l = joinShapes(T, c, alphaOf(c, g => paintInk(g, Q, work.get(c.id)))[0], th); shapes.set(c.id, { th, l }); return l;
+}
+function paintJoin(g, c) {                                  // replaces the drawn ends with the shared join, in blue
+  for (const s of shapeOf(c)) {
+    if (!s.top.length) continue; g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000'; for (const [x, t, u] of s.cut) g.fillRect(x - .03, t, 1 / Q + .06, u - t); g.globalCompositeOperation = 'source-over';
+    const p = new Path2D(), x = s.top[0][0], e = s.top.at(-1)[0], k = g.createLinearGradient(x, 0, x + (e - x) * .45, 0); k.addColorStop(0, '#12141a'); k.addColorStop(1, '#1558e0');
+    s.top.forEach((q, i) => i ? p.lineTo(...q) : p.moveTo(...q)); [...s.bot].reverse().forEach(q => p.lineTo(...q)); p.closePath(); g.fillStyle = k; g.fill(p);
+  }
+}
+const glyphPath = t => { const p = new Path2D(); for (const c of t.contours) { const n = c.length, mid = (a, b) => [(a.x + b.x) / 2, (a.y + b.y) / 2], s = c.findIndex(q => q.on), o = i => c[(s + i) % n]; p.moveTo(o(0).x, o(0).y); for (let i = 1; i <= n; i++) { const q = o(i); if (q.on) p.lineTo(q.x, q.y); else { const z = o(i + 1); p.quadraticCurveTo(q.x, q.y, ...(z.on ? [z.x, z.y] : mid(q, z))); if (z.on) i++; } } p.closePath(); } return p; };
+const grey = new Map();
+function greyGlyph(c) {                                     // a stand-in neighbour made from the model letter, until one is drawn
+  const th = joinWidth(); if (grey.get(c.id)?.th !== th) grey.set(c.id, { th, g: traceCell(T, c, alphaOf(c, g => { g.setTransform(Q, 0, 0, Q, 0, 0); g.fill(P(c.path)); const y = c.base - 90 * T.S; if (c.jr != null) g.fillRect(c.r0 - 2, y, c.jr - c.r0 + 2, 90 * T.S); if (c.jl != null) g.fillRect(c.jl, y, c.l0 + 2 - c.jl, 90 * T.S); })[0], 2.6, th) }); return grey.get(c.id).g;
+}
+function joinSample() {                                     // this letter between neighbours, exactly as the font will set it
+  const box = $('sample'), g = box.getContext('2d'), show = join.on && joins(cur) && !$('p-join').hidden; $('samplebox').hidden = !show; if (!show) return;
+  const near = f => { const l = T.cells.filter(c => c.k === 'letter' && c.f === f && c !== cur); return l.find(c => c.t === cur.t && ready(c)) || l.find(ready) || l.find(c => c.t === (f === 'fin' ? 'ن' : 'س')); };
+  const one = c => { const t = c && ready(c) ? glyph(c) : null; return t ? { t, col: c === cur ? '#12141a' : '#4a5264' } : { t: greyGlyph(c), col: '#b9bfca' }; }, mine = one(cur), row = cur.f === 'ini' ? [mine, one(near('med')), one(near('fin'))] : cur.f === 'fin' ? [one(near('ini')), one(near('med')), mine] : [one(near('ini')), mine, one(near('fin'))];
+  const W = row.reduce((n, r) => n + r.t.adv, 0), y1 = Math.max(...row.map(r => r.t.box[3]), 400) + 60, y0 = Math.min(...row.map(r => r.t.box[1]), -150) - 60, k = Math.min((box.width - 40) / (W + 120), box.height / (y1 - y0)); let x = box.width / 2 + W * k / 2;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, box.width, box.height); const base = (box.height + (y1 + y0) * k) / 2; g.strokeStyle = '#8db8ff'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, base - T.join * k); g.lineTo(box.width, base - T.join * k); g.stroke();
+  for (const r of row) { x -= r.t.adv * k; g.setTransform(k, 0, 0, -k, x, base); g.fillStyle = r.col; g.fill(glyphPath(r.t)); }
+}
 let measuring = 0, shownJoin = 0;
 function measureSoon() {                                    // a few cells at a time, so drawing never waits
   if (measuring) return; measuring = setTimeout(function next() {
@@ -319,12 +343,16 @@ function measureSoon() {                                    // a few cells at a 
 }
 function joinInfo() {
   const w = joinWidth(), own = joins(cur) && ready(cur) && measure(cur); $('joinon').checked = join.on; $('joinset').hidden = !join.on; $('joinw').value = w; $('joinv').textContent = join.w ? w : `${w}، تلقائي`;
-  $('jointake').disabled = !own?.length; $('joinauto').disabled = !join.w; if (shownJoin !== (join.on ? w : 0)) { shownJoin = join.on ? w : 0; paintGuide(gG, scale, cur); }
+  $('jointake').disabled = !own?.length; $('joinauto').disabled = !join.w; if (shownJoin !== (join.on ? w : 0)) { shownJoin = join.on ? w : 0; paintGuide(gG, scale, cur); redraw(); }
+  const l = join.on && joins(cur) && has(cur.id) ? shapeOf(cur) : [], lost = l.some(s => s.off == null), far = l.some(s => s.off > 5);
+  $('jointip').textContent = !join.on ? 'متوقفة: كل حرف يتصل بوصلته كما رسمتها.' : !joins(cur) ? 'هذا الشكل لا يتصل بغيره. اختر حرفًا في أول الكلمة أو وسطها أو آخرها لترى الوصلة.' : !has(cur.id) ? 'ارسم جسم الحرف فقط، وسأضيف الوصلة الزرقاء بنفسي.' : lost ? 'الحرف لا يلمس الخط الأزرق، فلا أستطيع وصله. اضغط الزر لأضعه عليه.' : far ? 'وصلتك بعيدة عن الخط الأزرق. اضغط الزر لأضع الحرف عليه حتى لا تنكسر الوصلة.' : 'تم. الجزء الأزرق هو الوصلة نفسها في كل حروفك.'; $('jointip').hidden = lost || far; $('joinwarn').firstElementChild.textContent = $('jointip').textContent;
+  $('joinwarn').hidden = !(lost || far); if (lost && tool !== 'edit') $('cform').textContent = sub(cur) + '، لا يلمس الخط الأزرق'; joinSample();
 }
 let joinTimer = 0;
 function joinChanged() { try { localStorage.setItem('khat-join', JSON.stringify(join)); } catch { /* storage is off */ } joinInfo(); clearTimeout(joinTimer); if (!$('result').hidden) joinTimer = setTimeout(() => make(true), 400); }
 on($('joinon'), 'change', () => { join.on = $('joinon').checked; joinChanged(); });
 on($('joinw'), 'input', () => { join.w = +$('joinw').value; joinChanged(); });
+on($('joinfix'), 'click', () => { const l = shapeOf(cur).filter(s => s.off == null || s.off > 5); if (!l.length) return; const w = get(cur.id); w.strokes.push({ m: 'move', x: 0, y: +(l.reduce((n, s) => n + s.dy, 0) / l.length).toFixed(2) }); w.redo = []; changed(); });
 on($('joinauto'), 'click', () => { join.w = null; joinChanged(); });
 on($('jointake'), 'click', () => { const l = measure(cur); if (l.length) { join.w = Math.round(l.reduce((a, b) => a + b) / l.length * 10) / 10; joinChanged(); } });
 
@@ -378,7 +406,7 @@ const level = () => work.get(cur.id)?.simp || 0, count1 = (N, closed) => N.lengt
 const len = v => Math.hypot(v[0], v[1]), points = n => n === 1 ? 'نقطة واحدة' : n === 2 ? 'نقطتان' : n % 100 > 2 && n % 100 < 11 ? `${n} نقاط` : `${n} نقطة`;
 const showHandles = (q, i, N, closed) => [q[4] != null || (!q[3] && (closed || i)), q[6] != null || (!q[3] && (closed || i < N.length - 1))];
 function redraw() {
-  const w = work.get(cur.id); paintInk(gI, scale, w); if (tool !== 'edit' || !w) return;
+  const w = work.get(cur.id); paintInk(gI, scale, w); if (tool !== 'edit' && !live && join.on && joins(cur) && has(cur.id)) paintJoin(gI, cur); if (tool !== 'edit' || !w) return;
   const g = gI, u = 1 / cssPt(), few = sel.size <= 8; g.setTransform(scale, 0, 0, scale, 0, 0);
   const all = entries(w).map(e => [e, nodesOf(e.s, level())]);
   for (const [e, N] of all) {
@@ -546,7 +574,7 @@ function show(c, focus) {
 }
 function fullscreen(v) { document.body.classList.toggle('full', v); $('full').setAttribute('aria-pressed', v); fit(); }
 const step = d => { const c = T.cells[T.cells.indexOf(cur) + d]; if (c) show(c); };
-function touched(id) { const t = document.querySelector(`.tile[data-id="${CSS.escape(id)}"]`); traced.delete(id); widths.delete(id); store.put(id); if (t) thumb(t); measureSoon(); }
+function touched(id) { const t = document.querySelector(`.tile[data-id="${CSS.escape(id)}"]`); traced.delete(id); widths.delete(id); shapes.delete(id); store.put(id); if (t) thumb(t); measureSoon(); }
 function changed() { touched(cur.id); redraw(); buttons(); count(); }
 const pos = e => {
   const r = $('ink').getBoundingClientRect(); let f = pen.pressure && e.pointerType === 'pen' ? .35 + 1.1 * Math.max(.05, e.pressure) : 1;
@@ -576,7 +604,7 @@ function turnNib(e) {                                       // turning the pen i
   const d = Math.atan2(Math.sin(h - live.hold), Math.cos(h - live.hold)); live.hold = h; live.nib -= d * 180 / Math.PI; let L = 0; for (let i = 3; i < p.length; i += 3) L += Math.hypot(p[i] - p[i - 3], p[i + 1] - p[i - 2]);
   if (L > s.turn.at(-2) + .8) s.turn.push(+L.toFixed(1), +live.nib.toFixed(1)); else if (s.turn.length > 2) s.turn[s.turn.length - 1] = +live.nib.toFixed(1);
 }
-function pane(k) { for (const b of $('panes').children) { const on = b.dataset.p === k; b.setAttribute('aria-selected', on); $('p-' + b.dataset.p).hidden = !on; } }
+function pane(k) { for (const b of $('panes').children) { const on = b.dataset.p === k; b.setAttribute('aria-selected', on); $('p-' + b.dataset.p).hidden = !on; } if (k === 'join') joinInfo(); }
 on($('panes'), 'click', e => { if (e.target.dataset.p) pane(e.target.dataset.p); });
 function nibInfo() {
   const draws = ['pen', 'reed', 'erase'].includes(tool); $('size').parentElement.hidden = $('ruler').hidden = !draws; $('options').hidden = !draws; $('more').hidden = !draws || !pen.open; $('movehint').hidden = tool !== 'move'; $('fewbox').hidden = tool === 'move' || tool === 'erase';
@@ -684,10 +712,11 @@ function count() {
   $('fill').style.width = n / T.cells.length * 100 + '%'; if (!making) $('make').disabled = !n; tabs();
 }
 // Nuqta, the dot that lives on the bar: says one short thing at a time
-let said = -1; const CHEERS = [[0, 'أهلًا! أنا نقطة. ابدأ بأي حرف تحبه.'], [1, 'أول حرف! بداية حلوة.'], [3, 'يدك بدأت تأخذ أسلوبها.'], [8, 'جرّب «أنشئ الخط» وشوف حروفك تتكلم.'], [15, 'انسخ الهياكل ووفّر على يدك نصف الطريق.'], [28, 'ثمانية وعشرون! كأنها أبجدية كاملة.'], [60, 'هذا صار خطًا له شخصية.'], [117, 'ما شاء الله، همّة خطّاط.'], [200, 'بقي القليل. أنا فخورة بك.'], [291, 'اكتملت كلها! هذا خطك أنت.']];
+let said = -1, taught = false; const CHEERS = [[0, 'أهلًا! أنا نقطة. ابدأ بأي حرف تحبه.'], [1, 'أول حرف! بداية حلوة.'], [3, 'يدك بدأت تأخذ أسلوبها.'], [8, 'جرّب «أنشئ الخط» وشوف حروفك تتكلم.'], [15, 'انسخ الهياكل ووفّر على يدك نصف الطريق.'], [28, 'ثمانية وعشرون! كأنها أبجدية كاملة.'], [60, 'هذا صار خطًا له شخصية.'], [117, 'ما شاء الله، همّة خطّاط.'], [200, 'بقي القليل. أنا فخورة بك.'], [291, 'اكتملت كلها! هذا خطك أنت.']];
 function hop() { const q = $('nuqta'); q.classList.remove('hop'); q.getBoundingClientRect(); q.classList.add('hop'); }
 function cheer(n) {
   const k = CHEERS.filter(c => n >= c[0]).length - 1, wait = T.cells.find(c => has(c.id) && pending(c)); if (n > said && said >= 0) hop(); said = n;
+  if (!taught && join.on && joins(cur) && has(cur.id)) { taught = true; $('cheer').textContent = 'الجزء الأزرق هو الوصلة، أرسمه عنك في كل حرف.'; return; }
   $('cheer').textContent = wait && n ? `${wait.k === 'lig' ? wait.t : title(wait)} ينتظر نقاطه، لا تنسني!` : CHEERS[k][1];
 }
 on(document, 'pointermove', e => { const r = $('nuqta').getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2, l = Math.hypot(x, y) || 1; $('nuqta').style.setProperty('--x', (x / l * 3).toFixed(1) + 'px'); $('nuqta').style.setProperty('--y', (y / l * 3).toFixed(1) + 'px'); }, { passive: true });
