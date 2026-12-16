@@ -120,6 +120,9 @@ function contours(f, w, h) {
   return out;
 }
 
+/** outline of a mask as closed loops of pixel positions */
+export const outlines = (a, W, H) => contours(blur(a, W, H), W, H);
+
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1]], len = v => Math.hypot(v[0], v[1]), unit = v => { const l = len(v) || 1; return [v[0] / l, v[1] / l]; };
 
 // Closed polyline -> quadratic outline [{x, y, on}]

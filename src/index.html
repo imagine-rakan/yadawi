@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>خط يدي</title>
+<title>يدوي</title>
 <meta name="description" content="ارسم الحروف العربية أونلاين أو على ورقة PDF، واحصل على ملف خط جاهز للاستخدام.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231558e0'/%3E%3Cpath d='M6 12c0 9 20 9 20 0' fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='25.5' r='2.6' fill='%23ffd21e'/%3E%3C/svg%3E">
 <style>/*CSS*/</style>
 </head>
 <body>
 <header>
-  <a class="brand" href="#draw">خط يدي</a>
+  <a class="brand" href="#draw">يدوي</a>
   <nav><a href="#draw">ارسم</a><a href="#board">الخانات</a><a href="#help">طريقة العمل</a></nav>
 </header>
 
@@ -29,19 +29,21 @@
 
   <div class="studio">
     <div class="sheet">
-      <div class="cap"><b id="cname"></b><span id="cform"></span><div class="move"><button id="prev">السابق</button><button id="next">التالي</button></div></div>
+      <div class="cap"><b id="cname"></b><span id="cform"></span><div class="move"><button id="full" aria-pressed="false" title="لوحة رسم بملء الشاشة">تكبير</button><button id="prev">السابق</button><button id="next">التالي</button></div></div>
       <div id="paper"><canvas id="guide"></canvas><canvas id="ink" tabindex="0" aria-label="لوحة رسم الحرف"></canvas></div>
-      <div id="warn" role="status" hidden><span id="warntext"></span><button id="same">وحّد السمك</button><button id="keep">إبقاء</button></div>
-      <div id="from" hidden></div>
     </div>
     <div class="tools" role="toolbar" aria-label="أدوات الرسم">
       <div class="seg" id="tool">
-        <button data-t="pen" aria-pressed="true">قلم مدوّر</button><button data-t="reed" aria-pressed="false">قصبة خط</button><button data-t="erase" aria-pressed="false">ممحاة</button><button data-t="move" aria-pressed="false">تحريك</button>
+        <button data-t="pen" aria-pressed="true">قلم مدوّر</button><button data-t="reed" aria-pressed="false">قصبة خط</button><button data-t="erase" aria-pressed="false">ممحاة</button><button data-t="move" aria-pressed="false" title="اسحب خطًا أو نقطة لتحريكها وحدها، أو اسحب من مكان فارغ لتحريك الحرف كله">تحريك</button><button data-t="edit" aria-pressed="false" title="تحريك نقاط رسم الشكل">نقاط الشكل</button>
       </div>
-      <button id="ruler" aria-pressed="false" title="أو اضغط Shift أثناء الرسم">خط مستقيم <kbd>Shift</kbd></button>
+      <div id="nodes" hidden><span id="nodetext"></span><label title="كم تتبع النقاط المجاورة النقطة التي تسحبها">نعومة السحب <input id="reach" type="range" min="0" max="10" step="1" value="3"></label><button id="nadd">أضف نقطة</button><button id="ndel">احذف النقطة</button><button id="ncorner" aria-pressed="false">زاوية حادّة</button></div>
+      <div id="warn" role="status" hidden><span id="warntext"></span><button id="same">وحّد السمك</button><button id="keep">إبقاء</button></div>
+      <div id="note" role="status" hidden><span id="notetext"></span><button id="unfill">تراجع</button></div>
       <label class="size">السُّمك <output id="sizev" for="size">7.5</output> <input id="size" type="range" min="2" max="16" step=".5" value="7.5"></label>
-      <button id="options" aria-expanded="false" aria-controls="more">خيارات القلم</button>
+      <button id="ruler" aria-pressed="false" title="أو اضغط Shift أثناء الرسم">خط مستقيم <kbd>Shift</kbd></button>
       <div class="acts"><button id="undo">تراجع</button><button id="redo">إعادة</button><button id="clear">مسح الخانة</button></div>
+      <div id="from" hidden></div>
+      <button id="options" aria-expanded="false" aria-controls="more">خيارات القلم</button>
       <div id="more" hidden>
         <label class="chk" title="يعمل مع قلم آبل والأقلام التي تدعم الضغط. لا أثر له مع الماوس أو الإصبع."><input id="pressure" type="checkbox"> حساسية الضغط</label>
         <label title="يقلل اهتزاز اليد أثناء الرسم">التثبيت <input id="steady" type="range" min="0" max="10" step="1"> <output id="steadyv" for="steady"></output></label>
@@ -75,6 +77,7 @@
   <div><h2>الورقة والقلم</h2><p>استخدم قلمًا أسود واضحًا، وارسم فوق الحرف الرمادي أو بجانبه بنفس الحجم. مرّر الوصلات على الخط الأزرق حتى النقطة الصفراء. اطبع بخيار «ملاءمة الصفحة»، وأظهر المربعات السوداء الأربعة كلها عند التصوير.</p></div>
   <div><h2>القلم والضغط</h2><p>على الآيباد بقلم آبل، فعّل «حساسية الضغط» ليتغير سُمك الخط مع ضغطك، أو أوقفها لسُمك ثابت. بعد أول لمسة بالقلم يتجاهل الموقع لمس راحة اليد على اللوحة.</p></div>
   <div><h2>التثبيت والتبسيط</h2><p>التثبيت يعمل أثناء الرسم ويقلل اهتزاز يدك. التبسيط يعمل بعد الرسم: ينعّم الحرف ويقلل نقاطه مع إبقاء الزوايا، ويمكنك إرجاعه إلى الصفر في أي وقت.</p></div>
+  <div><h2>التحريك ونقاط الشكل</h2><p>بأداة «تحريك» اسحب أي خط أو نقطة وحدها، أو اسحب من مكان فارغ ليتحرك الحرف كله. بأداة «نقاط الشكل» اسحب نقاط الرسم نفسها لتعديل انحناءاته، ويعمل ذلك على الحروف المرفوعة أيضًا.</p></div>
   <div><h2>ما الذي يدخل في الخط</h2><p>كل خانة فيها رسم تدخل، والفارغة تُترك. الحرف المرسوم بشكل واحد يُستعمل في كل مواضعه إلى أن ترسم بقية أشكاله. وإذا نسخت هيكلًا إلى حرف منقوط، فلن يدخل الخط حتى ترسم نقاطه. صفحات الكلمات في آخر الورقة للتدريب فقط ولا يقرؤها الموقع.</p></div>
   <div><h2>تثبيت الخط</h2><p>في ويندوز: افتح الملف واضغط «تثبيت». في ماك: افتحه واضغط «Install Font». بعدها أعد تشغيل Word أو برنامج التصميم. السواش يظهر في البرامج التي تدعم ميزات OpenType.</p></div>
   <div><h2>خصوصية رسوماتك</h2><p>كل شيء يحدث داخل متصفحك. لا تُرفع رسوماتك ولا ملفاتك إلى أي خادم، ولا يحتاج الموقع حسابًا ولا إنترنت بعد فتحه.</p></div>
