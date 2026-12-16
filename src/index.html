@@ -29,7 +29,7 @@
 
   <div class="studio">
     <div class="sheet">
-      <div class="cap"><b id="cname"></b><span id="cform"></span></div>
+      <div class="cap"><b id="cname"></b><span id="cform"></span><div class="move"><button id="prev">السابق</button><button id="next">التالي</button></div></div>
       <div id="paper"><canvas id="guide"></canvas><canvas id="ink" tabindex="0" aria-label="لوحة رسم الحرف"></canvas></div>
       <div id="warn" role="status" hidden><span id="warntext"></span><button id="same">وحّد السمك</button><button id="keep">إبقاء</button></div>
       <div id="from" hidden></div>
@@ -40,8 +40,14 @@
       </div>
       <button id="ruler" aria-pressed="false" title="أو اضغط Shift أثناء الرسم">خط مستقيم <kbd>Shift</kbd></button>
       <label class="size">السُّمك <output id="sizev" for="size">7.5</output> <input id="size" type="range" min="2" max="16" step=".5" value="7.5"></label>
+      <button id="options" aria-expanded="false" aria-controls="more">خيارات القلم</button>
       <div class="acts"><button id="undo">تراجع</button><button id="redo">إعادة</button><button id="clear">مسح الخانة</button></div>
-      <div class="move"><button id="prev">السابق</button><button id="next">التالي</button></div>
+      <div id="more" hidden>
+        <label class="chk" title="يعمل مع قلم آبل والأقلام التي تدعم الضغط. لا أثر له مع الماوس أو الإصبع."><input id="pressure" type="checkbox"> حساسية الضغط</label>
+        <label title="يقلل اهتزاز اليد أثناء الرسم">التثبيت <input id="steady" type="range" min="0" max="10" step="1"> <output id="steadyv" for="steady"></output></label>
+        <label title="ينعّم الخط المرسوم ويقلل نقاطه. أرجعه إلى الصفر ليعود رسمك كما كان.">التبسيط <input id="simp" type="range" min="0" max="10" step="1" value="0"> <output id="simpv" for="simp"></output></label>
+        <button id="simpall">طبّق التبسيط على كل الحروف</button>
+      </div>
     </div>
   </div>
 </section>
@@ -67,6 +73,8 @@
 
 <section id="help">
   <div><h2>الورقة والقلم</h2><p>استخدم قلمًا أسود واضحًا، وارسم فوق الحرف الرمادي أو بجانبه بنفس الحجم. مرّر الوصلات على الخط الأزرق حتى النقطة الصفراء. اطبع بخيار «ملاءمة الصفحة»، وأظهر المربعات السوداء الأربعة كلها عند التصوير.</p></div>
+  <div><h2>القلم والضغط</h2><p>على الآيباد بقلم آبل، فعّل «حساسية الضغط» ليتغير سُمك الخط مع ضغطك، أو أوقفها لسُمك ثابت. بعد أول لمسة بالقلم يتجاهل الموقع لمس راحة اليد على اللوحة.</p></div>
+  <div><h2>التثبيت والتبسيط</h2><p>التثبيت يعمل أثناء الرسم ويقلل اهتزاز يدك. التبسيط يعمل بعد الرسم: ينعّم الحرف ويقلل نقاطه مع إبقاء الزوايا، ويمكنك إرجاعه إلى الصفر في أي وقت.</p></div>
   <div><h2>ما الذي يدخل في الخط</h2><p>كل خانة فيها رسم تدخل، والفارغة تُترك. الحرف المرسوم بشكل واحد يُستعمل في كل مواضعه إلى أن ترسم بقية أشكاله. وإذا نسخت هيكلًا إلى حرف منقوط، فلن يدخل الخط حتى ترسم نقاطه. صفحات الكلمات في آخر الورقة للتدريب فقط ولا يقرؤها الموقع.</p></div>
   <div><h2>تثبيت الخط</h2><p>في ويندوز: افتح الملف واضغط «تثبيت». في ماك: افتحه واضغط «Install Font». بعدها أعد تشغيل Word أو برنامج التصميم. السواش يظهر في البرامج التي تدعم ميزات OpenType.</p></div>
   <div><h2>خصوصية رسوماتك</h2><p>كل شيء يحدث داخل متصفحك. لا تُرفع رسوماتك ولا ملفاتك إلى أي خادم، ولا يحتاج الموقع حسابًا ولا إنترنت بعد فتحه.</p></div>

@@ -2,6 +2,7 @@ import T from './template.json';
 import { Q, traceCell } from './trace.js';
 import { buildFont } from './font.js';
 import { Reader } from './read.js';
+import { simplify, soften, tolerance } from './simplify.js';
 
 const $ = id => document.getElementById(id), on = (e, t, f, o) => e.addEventListener(t, f, o);
 const el = (tag, p = {}, ...kids) => { const e = Object.assign(document.createElement(tag), p); e.append(...kids); return e; };
@@ -17,7 +18,19 @@ const get = id => { if (!work.has(id)) work.set(id, { strokes: [], redo: [], mas
 const has = id => { const w = work.get(id); return !!w && (w.strokes.some(s => s.m !== 'erase' && s.m !== 'move') || !!w.mask); };
 
 const masks = new WeakMap();
-function maskCanvas(m) {                                    // cropped alpha -> small canvas, made when first painted
+const softs = new WeakMap(), lines = new WeakMap();
+function softMask(m, level) {                               // a little room around the crop, then a smoother edge
+  let o = softs.get(m); if (o?.level === level) return o.m;
+  const r = tolerance(level) * Q * .55, b = Math.ceil(r * 2), w = m.w + 2 * b, h = m.h + 2 * b, a = new Uint8Array(w * h); for (let y = 0; y < m.h; y++) a.set(m.a.subarray(y * m.w, (y + 1) * m.w), (y + b) * w + b);
+  o = { level, m: { x: m.x - b, y: m.y - b, w, h, a: soften(a, w, h, r) } }; softs.set(m, o); return o.m;
+}
+function simpler(s, level) {
+  if (!level || s.m === 'erase' || s === live?.s) return s;
+  const o = lines.get(s); if (o?.level === level && o.n === s.p.length && o.s.w === s.w) return o.s;
+  const r = simplify(s.p, level), q = { ...s, p: r.p }; lines.set(s, { level, n: s.p.length, s: q, knots: r.knots }); return q;
+}
+function maskCanvas(m, level) {                             // cropped alpha -> small canvas, made when first painted
+  if (level) return maskCanvas(softMask(m, level));
   if (masks.has(m)) return masks.get(m);
   const c = el('canvas', { width: m.w, height: m.h }), x = c.getContext('2d'), d = x.createImageData(m.w, m.h);
   for (let i = 0; i < m.a.length; i++) d.data.set([18, 20, 26, m.a[i]], i * 4);
@@ -43,14 +56,14 @@ const store = (() => {
   return {
     put: id => tx(s => {
       const w = work.get(id), m = w?.mask;
-      if (!w || (!w.strokes.length && !m)) s.delete(id); else s.put({ strokes: w.strokes, mask: m && { x: m.x, y: m.y, w: m.w, h: m.h, a: m.a } }, id);
+      if (!w || (!w.strokes.length && !m)) s.delete(id); else s.put({ strokes: w.strokes, simp: w.simp || 0, mask: m && { x: m.x, y: m.y, w: m.w, h: m.h, a: m.a } }, id);
     }),
     clear: () => tx(s => s.clear()),
     load: async () => {
       const d = await open; if (!d) return;
       await new Promise(r => {
         const q = d.transaction('cells').objectStore('cells').openCursor(); q.onerror = r;
-        q.onsuccess = () => { const c = q.result; if (!c) return r(); if (byId.has(c.key) && !work.has(c.key)) work.set(c.key, { strokes: c.value.strokes || [], redo: [], mask: c.value.mask || null }); c.continue(); };
+        q.onsuccess = () => { const c = q.result; if (!c) return r(); if (byId.has(c.key) && !work.has(c.key)) work.set(c.key, { strokes: c.value.strokes || [], simp: c.value.simp || 0, redo: [], mask: c.value.mask || null }); c.continue(); };
       });
     },
   };
@@ -86,16 +99,16 @@ function stroke(g, s) {
 function paintInk(g, k, w) {                                // k: pixels per point
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, g.canvas.width, g.canvas.height); if (!w) return;
   g.setTransform(k, 0, 0, k, 0, 0);
-  paintItems(g, w.strokes, w.mask);
+  paintItems(g, w.strokes, w.mask, w.simp || 0);
 }
 // a 'move' shifts everything drawn before it; a 'copy' holds the whole drawing of another cell
-function paintItems(g, items, mask) {
+function paintItems(g, items, mask, level) {
   let x = 0, y = 0; for (const s of items) if (s.m === 'move') { x += s.x; y += s.y; }
-  g.save(); g.translate(x, y); if (mask) g.drawImage(maskCanvas(mask), mask.x / Q, mask.y / Q, mask.w / Q, mask.h / Q);
+  g.save(); g.translate(x, y); if (mask) { const m = level ? softMask(mask, level) : mask; g.drawImage(maskCanvas(m), m.x / Q, m.y / Q, m.w / Q, m.h / Q); }
   for (const s of items) {
     if (s.m === 'move') g.translate(-s.x, -s.y);
-    else if (s.m === 'copy') { g.save(); g.translate(s.x, s.y); paintItems(g, s.items, s.mask); g.restore(); }
-    else stroke(g, s);
+    else if (s.m === 'copy') { g.save(); g.translate(s.x, s.y); paintItems(g, s.items, s.mask, level); g.restore(); }
+    else stroke(g, simpler(s, level));
   }
   g.restore();
 }
@@ -181,7 +194,7 @@ function copyItem(c, to, mask) {                            // to a sister lette
   if (c.t !== to.t && kin(c, to)) return { ...o, items: [], mask: mask || bodyOf(c), body: 1 };
   const w = work.get(c.id); return { ...o, items: structuredClone(w.strokes), mask: w.mask };
 }
-function copyFrom(c) { const w = get(cur.id); w.strokes.push(copyItem(c, cur)); w.redo = []; changed(); }
+function copyFrom(c) { const w = get(cur.id); if (c.t === cur.t || !kin(c, cur)) w.simp = Math.max(w.simp || 0, work.get(c.id).simp || 0); w.strokes.push(copyItem(c, cur)); w.redo = []; changed(); }
 const targets = c => ready(c) ? siblings(c).filter(o => !has(o.id) || copied(o.id)) : [];
 function spread() {
   const list = targets(cur), m = bodyOf(cur); if (!m) return;
@@ -227,6 +240,23 @@ on($('same'), 'click', () => {
 });
 on($('keep'), 'click', () => { if (odd) accepted.add(odd.s.w); warn(null); });
 on($('size'), 'input', () => setSize($('size').value));
+function panel() {
+  $('more').hidden = !pen.open; $('options').setAttribute('aria-expanded', pen.open); $('pressure').checked = pen.pressure; $('steady').value = pen.steady; $('steadyv').textContent = pen.steady || 'متوقف';
+}
+on($('options'), 'click', () => { pen.open = !pen.open; panel(); savePen(); });
+on($('pressure'), 'change', () => { pen.pressure = $('pressure').checked; savePen(); });
+on($('steady'), 'input', () => { pen.steady = +$('steady').value; panel(); savePen(); });
+function simpInfo() {                                       // how much lighter the stroke got
+  const w = work.get(cur.id), v = w?.simp || 0, all = []; (function walk(l) { for (const s of l) if (s.items) walk(s.items); else if (s.p && s.m !== 'erase') all.push(s); })(w?.strokes || []);
+  const was = all.reduce((n, s) => n + s.p.length / 3, 0), now = all.reduce((n, s) => n + (v ? lines.get(s)?.knots ?? s.p.length / 3 : s.p.length / 3), 0);
+  $('simp').value = v; $('simp').disabled = $('simpall').disabled = !has(cur.id); $('simpv').textContent = v ? (was ? `${v}، النقاط ${was} ← ${now}` : v) : 'متوقف';
+}
+on($('simp'), 'input', () => { get(cur.id).simp = +$('simp').value; changed(); });
+let simpTimer = 0;
+on($('simpall'), 'click', () => {
+  const v = +$('simp').value; for (const c of T.cells) if (has(c.id)) { work.get(c.id).simp = v; touched(c.id); }
+  fit(); count(); $('simpall').textContent = 'تم على كل الحروف'; clearTimeout(simpTimer); simpTimer = setTimeout(() => { $('simpall').textContent = 'طبّق التبسيط على كل الحروف'; }, 2000);
+});
 
 // ---------- drawing board ----------
 let cur = T.cells.find(c => c.t === 'ب'), group = 'letter', scale = 1, tool = 'pen', live = null;
@@ -239,7 +269,7 @@ function fit() {
 }
 function buttons() {
   if (odd && !work.get(cur.id)?.strokes.includes(odd.s)) warn(null);                // the stroke was undone or cleared
-  const w = work.get(cur.id); $('cform').textContent = pending(cur) ? sub(cur) + '، ارسم النقاط لإكماله' : sub(cur); $('undo').disabled = !w?.strokes.length; $('redo').disabled = !w?.redo.length; $('clear').disabled = !w || (!w.strokes.length && !w.mask); sources(); }
+  const w = work.get(cur.id); $('cform').textContent = pending(cur) ? sub(cur) + '، ارسم النقاط لإكماله' : sub(cur); $('undo').disabled = !w?.strokes.length; $('redo').disabled = !w?.redo.length; $('clear').disabled = !w || (!w.strokes.length && !w.mask); simpInfo(); sources(); }
 function show(c, focus) {
   if (c !== cur) warn(null);
   cur = c; $('cname').textContent = title(c);
@@ -250,9 +280,21 @@ const step = d => { const c = T.cells[T.cells.indexOf(cur) + d]; if (c) show(c);
 function touched(id) { const t = document.querySelector(`.tile[data-id="${CSS.escape(id)}"]`); traced.delete(id); store.put(id); if (t) thumb(t); }
 function changed() { touched(cur.id); paintInk(gI, scale, work.get(cur.id)); buttons(); count(); }
 const pos = e => {
-  const r = $('ink').getBoundingClientRect(), f = e.pointerType === 'pen' && e.pressure ? .55 + .7 * e.pressure : 1;
+  const r = $('ink').getBoundingClientRect(), f = pen.pressure && e.pointerType === 'pen' ? .35 + 1.1 * Math.max(.05, e.pressure) : 1;
   return [+((e.clientX - r.left) / r.width * cur.w).toFixed(2), +((e.clientY - r.top) / r.height * T.h).toFixed(2), +f.toFixed(2)];
 };
+// Pen options. Pressure only comes from real pens (Apple Pencil, Wacom, S Pen); mouse and finger report none.
+const pen = { pressure: true, steady: 2, open: innerWidth > 700 && innerHeight > 940 }; let stylus = false;
+try { Object.assign(pen, JSON.parse(localStorage.getItem('khat-pen') || '{}')); } catch { /* storage is off */ }
+const savePen = () => { try { localStorage.setItem('khat-pen', JSON.stringify(pen)); } catch { /* storage is off */ } };
+// Stabiliser: the ink is pulled by a short string, so tremor inside its length never shows, then eased a little.
+function steady(a, end) {
+  const o = live.soft, L = pen.steady * .5, R = pen.steady * .28; if (!o || !L) { live.soft = { at: a, raw: a }; return [a]; }
+  const pull = k => { o.at = o.at.map((v, i) => v + (a[i] - v) * k); return o.at.map(v => +v.toFixed(2)); };
+  if (end) { const left = Math.hypot(a[0] - o.at[0], a[1] - o.at[1]), n = Math.ceil(left / .8); return Array.from({ length: n }, (_, i) => pull(1 / (n - i))); }
+  const d = Math.hypot(a[0] - o.raw[0], a[1] - o.raw[1]), far = Math.hypot(a[0] - o.at[0], a[1] - o.at[1]); o.raw = a;
+  return far <= R ? [] : [pull((far - R) / far * (1 - Math.exp(-d / L)))];
+}
 let ruler = false;                                          // the on-screen switch, for touch; Shift does the same
 function extend(a, straight) {                              // add a point, or pull a straight line from where Shift went down
   const p = live.s.p, n = p.length; live.last = a;
@@ -267,12 +309,14 @@ function extend(a, straight) {                              // add a point, or p
   if (dx + dy > .7) p.push(...o, x, y, o[2]);
 }
 on($('ink'), 'pointerdown', e => {
-  if (e.button || live) return;
+  if (e.pointerType === 'pen') stylus = true;
+  if (live && live.touch && e.pointerType === 'pen') { if (live.s.m !== 'move') get(cur.id).strokes.pop(); live = null; }      // the palm landed first
+  if (e.button || live || (stylus && e.pointerType === 'touch')) return;                                                // with a pen in use, touches are a resting hand
   e.preventDefault(); $('ink').focus({ preventScroll: true }); try { $('ink').setPointerCapture(e.pointerId); } catch { /* synthetic event */ }
   if (tool === 'move') {
-    if (!has(cur.id)) return; live = { id: e.pointerId, at: pos(e), s: { m: 'move', x: 0, y: 0 } }; get(cur.id).strokes.push(live.s); return;
+    if (!has(cur.id)) return; live = { id: e.pointerId, touch: e.pointerType === 'touch', at: pos(e), s: { m: 'move', x: 0, y: 0 } }; get(cur.id).strokes.push(live.s); return;
   }
-  const size = +$('size').value; live = { id: e.pointerId, s: { m: tool, w: tool === 'erase' ? size * 2 : size, p: pos(e) } };
+  const size = +$('size').value; const a = pos(e); live = { id: e.pointerId, touch: e.pointerType === 'touch', soft: { at: a, raw: a }, s: { m: tool, w: tool === 'erase' ? size * 2 : size, p: [...a] } };
   get(cur.id).strokes.push(live.s); paintInk(gI, scale, work.get(cur.id));
 });
 on($('ink'), 'pointermove', e => {
@@ -282,10 +326,12 @@ on($('ink'), 'pointermove', e => {
     live.s.x = +x.toFixed(2); live.s.y = +y.toFixed(2); paintInk(gI, scale, work.get(cur.id)); return;
   }
   const all = e.getCoalescedEvents?.() || [], straight = ruler || e.shiftKey;
-  for (const q of all.length && !straight ? all : [e]) extend(pos(q), straight);
+  for (const q of all.length && !straight ? all : [e]) { const a = pos(q); live.raw = a; if (straight) { live.soft = { at: a, raw: a }; extend(a, true); } else for (const b of steady(a)) extend(b, false); }
   paintInk(gI, scale, work.get(cur.id));
 });
-for (const t of ['pointerup', 'pointercancel']) on($('ink'), t, e => { if (!live || e.pointerId !== live.id) return; const s = live.s; live = null; if (s.m === 'move' && !s.x && !s.y) { get(cur.id).strokes.pop(); return; } get(cur.id).redo = []; changed(); if (s.m === 'pen' || s.m === 'reed') checkWidth(s); });
+for (const t of ['pointerup', 'pointercancel']) on($('ink'), t, e => { if (!live || e.pointerId !== live.id) return; const s = live.s;
+  if (s.p && live.raw && live.from == null && pen.steady) for (const b of steady(live.raw, true)) extend(b, false);   // let the ink catch up with the hand
+  live = null; if (s.m === 'move' && !s.x && !s.y) { get(cur.id).strokes.pop(); return; } get(cur.id).redo = []; changed(); if (s.m === 'pen' || s.m === 'reed') checkWidth(s); });
 const undo = () => { const w = work.get(cur.id); if (w?.strokes.length) { w.redo.push(w.strokes.pop()); changed(); } };
 const redo = () => { const w = work.get(cur.id); if (w?.redo.length) { w.strokes.push(w.redo.pop()); changed(); } };
 on($('undo'), 'click', undo); on($('redo'), 'click', redo); on($('prev'), 'click', () => step(-1)); on($('next'), 'click', () => step(1));
@@ -376,7 +422,7 @@ const PRE = {
 let font = null, face = null, seq = 0;
 function glyph(c) {
   if (!traced.has(c.id)) {
-    traced.set(c.id, traceCell(T, c, alphaOf(c, g => paintInk(g, Q, work.get(c.id)))[0]));
+    traced.set(c.id, traceCell(T, c, alphaOf(c, g => paintInk(g, Q, work.get(c.id)))[0], 2.6 + .45 * (work.get(c.id).simp || 0)));
   }
   return traced.get(c.id);
 }
@@ -422,6 +468,7 @@ $('family').value = 'خط يدي';
 try { $('family').value = localStorage.getItem('khat-name') || 'خط يدي'; on($('family'), 'change', () => localStorage.setItem('khat-name', $('family').value)); } catch { /* storage is off */ }
 
 // ---------- start ----------
+panel();
 show(cur); tiles(); count();
 let width = 0;
 new ResizeObserver(() => { if (width === innerWidth || live) return; width = innerWidth; fit(); grow(); }).observe(document.body);

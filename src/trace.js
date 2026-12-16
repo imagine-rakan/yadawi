@@ -167,7 +167,7 @@ function fit(P, tol) {
 }
 
 // -> null when the cell is empty, else {contours, adv, box, joinR, joinL} in font units, origin at the glyph's left edge
-export function traceCell(T, cell, alpha) {
+export function traceCell(T, cell, alpha, tol = 2.6) {
   const W = Math.round(cell.w * Q), H = Math.round(T.h * Q), a = Uint8ClampedArray.from(alpha);
   const b = despeckle(a, W, H);
   if (b.ink < 3 * Q * Q) return null;
@@ -181,7 +181,7 @@ export function traceCell(T, cell, alpha) {
   const tatweel = cell.t === '\u0640';
   if (tatweel) { x0 += 3; x1 -= 3; }
   xl ??= tatweel ? x0 : x0 - (left ? 0 : bl); xr ??= tatweel ? x1 : x1 + (right ? 0 : br);
-  cs = cs.map(c => fit(c.map(p => [(p[0] - xl) / u, (base - p[1]) / u]), 2.6)).filter(c => c.length > 2)
+  cs = cs.map(c => fit(c.map(p => [(p[0] - xl) / u, (base - p[1]) / u]), tol)).filter(c => c.length > 2)
     .map(c => c.map(p => ({ x: Math.round(p.x), y: Math.round(p.y), on: p.on })));
   const P = cs.flat(); if (!P.length) return null;
   const box = P.reduce((m, p) => [Math.min(m[0], p.x), Math.min(m[1], p.y), Math.max(m[2], p.x), Math.max(m[3], p.y)], [1e9, 1e9, -1e9, -1e9]);
