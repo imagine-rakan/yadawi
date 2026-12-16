@@ -1,7 +1,7 @@
 :root{color-scheme:light;--blue:#1558e0;--deep:#0b3fae;--sun:#ffd21e;--ink:#12141a;--mute:#5a6272;--line:#d9dee8}
 *{box-sizing:border-box;min-width:0}
 html{scroll-behavior:smooth;scroll-padding-top:16px}
-body{margin:0;background:#fff;color:var(--ink);font:400 16px/1.75 Alexandria,"Segoe UI",Tahoma,sans-serif;overflow-x:clip;padding-bottom:84px}
+body{margin:0;background:#fff;color:var(--ink);font:400 16px/1.75 Alexandria,"Segoe UI",Tahoma,sans-serif;overflow-x:clip;padding-bottom:76px}
 h1,h2,p{margin:0}
 h1{font-weight:800;font-size:clamp(32px,4vw,50px);line-height:1.25;text-wrap:balance}
 h2{font-weight:700;font-size:21px;line-height:1.4}
@@ -100,6 +100,12 @@ kbd{font:600 12px/1.6 Alexandria,sans-serif;border:1px solid currentColor;border
 #wipe{color:#b3261e}
 .tools #wipe:hover{background:#fde7e5}
 .tools #wipe.sure{background:#b3261e;color:#fff}
+#reedbox{display:grid;gap:6px;background:#eef1f7;border-radius:12px;padding:6px 12px 10px}
+#reedbox label{display:flex;align-items:center;gap:8px;min-height:44px}
+#reedbox input{flex:1}
+#reedbox output{min-width:2.8em;font-weight:600}
+#nib{width:100%;background:#fff;border-radius:8px}
+#pressure,#tilt{accent-color:var(--blue)}
 #joinbox{border-top:1px solid var(--line);padding-top:8px;font-size:14px}
 #joinbox label{display:flex;gap:8px;align-items:center;min-height:44px}
 #joinbox .chk{font-weight:600;font-size:15px}
@@ -152,6 +158,10 @@ kbd{font:600 12px/1.6 Alexandria,sans-serif;border:1px solid currentColor;border
 
 #help{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px clamp(24px,5vw,72px);padding-block:clamp(32px,4vw,60px);background:#f3f6fc}
 #help p{color:#39404f;margin-top:6px}
+footer{background:var(--blue);text-align:center;padding:18px 16px}
+footer a{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:6px 16px;border-radius:12px;color:#fff;font-weight:600;text-decoration:none}
+footer a:hover{background:#ffffff22}
+footer svg{width:22px;height:22px;fill:#ff5a6e}
 #bar{position:fixed;inset:auto 0 0;background:var(--ink);color:#fff;display:flex;justify-content:space-between;align-items:center;gap:16px;padding:12px max(16px,calc((100vw - 1240px)/2));z-index:5}
 .count{flex:1;max-width:520px;line-height:1.5}
 .count b{font-size:20px;margin-inline-end:6px}

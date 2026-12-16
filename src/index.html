@@ -41,6 +41,7 @@
       <div id="warn" role="status" hidden><span id="warntext"></span><button id="same">وحّد السمك</button><button id="keep">إبقاء</button></div>
       <div id="note" role="status" hidden><span id="notetext"></span><button id="unfill">تراجع</button></div>
       <label class="size">السُّمك <output id="sizev" for="size">7.5</output> <input id="size" type="range" min="2" max="16" step=".5" value="7.5"></label>
+      <div id="reedbox" hidden><label>دوران القصبة <input id="angle" type="range" min="0" max="175" step="5"> <output id="anglev" for="angle"></output></label><canvas id="nib" width="600" height="270" role="img" aria-label="معاينة شكل القصبة"></canvas></div>
       <button id="ruler" aria-pressed="false" title="أو اضغط Shift أثناء الرسم">خط مستقيم <kbd>Shift</kbd></button>
       <div class="acts"><button id="undo">تراجع</button><button id="redo">إعادة</button><button id="clear">مسح الخانة</button><button id="wipe">حذف كل الرسومات</button></div>
       <div id="from" hidden></div>
@@ -51,6 +52,7 @@
       <button id="options" aria-expanded="false" aria-controls="more">خيارات القلم</button>
       <div id="more" hidden>
         <label class="chk" title="يعمل مع قلم آبل والأقلام التي تدعم الضغط. لا أثر له مع الماوس أو الإصبع."><input id="pressure" type="checkbox"> حساسية الضغط</label>
+        <label class="chk" title="القلم المدوّر يعرض خطه عند إمالته، وقصبة الخط تدور مع دوران القلم في يدك. يعمل مع الأقلام التي تدعم الميلان فقط."><input id="tilt" type="checkbox"> ميلان القلم</label>
         <label title="يقلل اهتزاز اليد أثناء الرسم">التثبيت <input id="steady" type="range" min="0" max="10" step="1"> <output id="steadyv" for="steady"></output></label>
         <label title="ينعّم الخط المرسوم ويقلل نقاطه. أرجعه إلى الصفر ليعود رسمك كما كان.">التبسيط <input id="simp" type="range" min="0" max="10" step="1" value="0"> <output id="simpv" for="simp"></output></label>
         <button id="simpall">طبّق التبسيط على كل الحروف</button>
@@ -80,7 +82,7 @@
 
 <section id="help">
   <div><h2>الورقة والقلم</h2><p>استخدم قلمًا أسود واضحًا، وارسم فوق الحرف الرمادي أو بجانبه بنفس الحجم. مرّر الوصلات على الخط الأزرق حتى النقطة الصفراء. اطبع بخيار «ملاءمة الصفحة»، وأظهر المربعات السوداء الأربعة كلها عند التصوير.</p></div>
-  <div><h2>القلم والضغط</h2><p>على الآيباد بقلم آبل، فعّل «حساسية الضغط» ليتغير سُمك الخط مع ضغطك، أو أوقفها لسُمك ثابت. بعد أول لمسة بالقلم يتجاهل الموقع لمس راحة اليد على اللوحة.</p></div>
+  <div><h2>القلم والضغط</h2><p>على الآيباد بقلم آبل، فعّل «حساسية الضغط» ليتغير سُمك الخط مع ضغطك، أو أوقفها لسُمك ثابت. وفعّل «ميلان القلم» ليعرض القلم المدوّر خطه عند إمالته، ولتدور قصبة الخط مع دوران القلم في يدك. بعد أول لمسة بالقلم يتجاهل الموقع لمس راحة اليد على اللوحة.</p></div>
   <div><h2>التثبيت والتبسيط</h2><p>التثبيت يعمل أثناء الرسم ويقلل اهتزاز يدك. التبسيط يعمل بعد الرسم: ينعّم الحرف ويقلل نقاطه مع إبقاء الزوايا، ويمكنك إرجاعه إلى الصفر في أي وقت.</p></div>
   <div><h2>التحريك ونقاط الشكل</h2><p>بأداة «تحريك» اسحب أي خط أو نقطة وحدها، أو اسحب من مكان فارغ ليتحرك الحرف كله. بأداة «نقاط الشكل» اسحب النقاط أو اسحب الخط لثنيه، واضغط نقطة مرتين لتظهر ذراعا التحكم في الميلان. يعمل ذلك على الحروف المرفوعة أيضًا.</p></div>
   <div><h2>الوصلة الموحّدة</h2><p>يجعل الموقع طرف كل وصلة متطابقًا في كل الحروف: نفس الارتفاع والسُّمك والزاوية، ثم يدمجه بنعومة مع رسمك. تراها شريطًا أزرق على اللوحة. أوقفها إن أردت تفاوتًا يدويًا حرًا.</p></div>
@@ -89,6 +91,8 @@
   <div><h2>خصوصية رسوماتك</h2><p>كل شيء يحدث داخل متصفحك. لا تُرفع رسوماتك ولا ملفاتك إلى أي خادم، ولا يحتاج الموقع حسابًا ولا إنترنت بعد فتحه.</p></div>
 </section>
 </main>
+
+<footer><a href="https://t.me/rakan_world" target="_blank" rel="noopener">صنع بحب بواسطة راكان وكلود <svg viewBox="0 0 24 24" role="img" aria-label="قلب"><path d="M12 21C5 15.500 2 12 2 8a5.200 5.200 0 0 1 10-2 5.200 5.200 0 0 1 10 2c0 4-3 7.500-10 13z"/></svg></a></footer>
 
 <div id="bar"><div class="count"><b id="done">0</b><span id="total"></span><i><u id="fill"></u></i></div><button id="make" class="go" disabled>أرسل رسوماتي وأنشئ الخط</button></div>
 

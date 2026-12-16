@@ -70,21 +70,28 @@ const store = (() => {
 })();
 
 // ---------- painting ----------
+// Nib direction at each point. s.a is the angle chosen before writing; s.turn lists [length so far, angle] when the pen was
+// rotated while writing. Lengths are read as shares of the whole, so the turn survives simplifying and point editing.
+function nibAngles(s) {
+  const unit = d => { const r = d * Math.PI / 180; return [Math.cos(r), -Math.sin(r)]; }, t = s.turn; if (!t || t.length < 4) { const u = unit(s.a ?? 60); return () => u; }
+  const p = s.p, c = [0]; for (let i = 3; i < p.length; i += 3) c.push(c.at(-1) + Math.hypot(p[i] - p[i - 3], p[i + 1] - p[i - 2])); const L = c.at(-1) || 1, T = t.at(-2) || 1;
+  return i => { const d = c[i] / L * T; let k = 2; while (k < t.length - 2 && t[k] < d) k += 2; const z = Math.max(0, Math.min(1, (d - t[k - 2]) / ((t[k] - t[k - 2]) || 1))); return unit(t[k - 1] + (t[k + 1] - t[k - 1]) * z); };
+}
 function stroke(g, s) {
   const p = s.p, n = p.length / 3, X = i => p[i * 3], Y = i => p[i * 3 + 1], F = i => p[i * 3 + 2] * s.w;
   const mid = (i, j) => [(X(i) + X(j)) / 2, (Y(i) + Y(j)) / 2];
   g.globalCompositeOperation = s.m === 'erase' ? 'destination-out' : 'source-over';
   g.fillStyle = g.strokeStyle = '#12141a'; g.lineCap = g.lineJoin = 'round';
-  if (s.m === 'reed') {                                     // flat nib, held at the angle that makes a fatha thin
-    const nx = .5, ny = -.866, q = [];
+  if (s.m === 'reed') {                                     // flat nib at the chosen angle; 60 degrees makes a fatha thin
+    const q = [], dir = nibAngles(s);
     for (let i = 0; i < n; i++) {
       const a = i ? mid(i - 1, i) : [X(0), Y(0)], b = i < n - 1 ? mid(i, i + 1) : [X(i), Y(i)];
-      for (let k = 0; k <= 6; k++) { const t = k / 6, m = 1 - t; q.push([m * m * a[0] + 2 * m * t * X(i) + t * t * b[0], m * m * a[1] + 2 * m * t * Y(i) + t * t * b[1], F(i) / 2]); }
+      for (let k = 0; k <= 6; k++) { const t = k / 6, m = 1 - t; q.push([m * m * a[0] + 2 * m * t * X(i) + t * t * b[0], m * m * a[1] + 2 * m * t * Y(i) + t * t * b[1], F(i) / 2, ...dir(i)]); }
     }
     g.lineWidth = Math.max(1, s.w * .16);
     for (let i = 0; i < q.length; i++) {
       const a = q[Math.max(0, i - 1)], b = q[i]; g.beginPath();
-      g.moveTo(a[0] + nx * a[2], a[1] + ny * a[2]); g.lineTo(b[0] + nx * b[2], b[1] + ny * b[2]); g.lineTo(b[0] - nx * b[2], b[1] - ny * b[2]); g.lineTo(a[0] - nx * a[2], a[1] - ny * a[2]);
+      g.moveTo(a[0] + a[3] * a[2], a[1] + a[4] * a[2]); g.lineTo(b[0] + b[3] * b[2], b[1] + b[4] * b[2]); g.lineTo(b[0] - b[3] * b[2], b[1] - b[4] * b[2]); g.lineTo(a[0] - a[3] * a[2], a[1] - a[4] * a[2]);
       g.closePath(); g.fill(); g.stroke();
     }
   } else if (n === 1) { g.beginPath(); g.arc(X(0), Y(0), F(0) / 2, 0, 7); g.fill(); }
@@ -266,7 +273,7 @@ function checkWidth(s) {
   warn({ s, use, id: cur.id });
 }
 function warn(o) { odd = o; $('warn').hidden = !o; if (o) $('warntext').textContent = `رسمت هذا الخط بسمك ${o.s.w}، وبقية حروفك بسمك ${o.use}. اختلاف السمك يظهر في الخط النهائي.`; }
-const setSize = v => { $('size').value = v; $('sizev').textContent = v; };
+const setSize = v => { $('size').value = v; $('sizev').textContent = v; nibInfo(); };
 on($('same'), 'click', () => {
   if (!odd) return; const { s, use, id } = odd, was = s.w;
   for (const q of work.get(id)?.strokes || []) if (q.w === was && (q.m === 'pen' || q.m === 'reed')) q.w = use;
@@ -275,10 +282,11 @@ on($('same'), 'click', () => {
 on($('keep'), 'click', () => { if (odd) accepted.add(odd.s.w); warn(null); });
 on($('size'), 'input', () => setSize($('size').value));
 function panel() {
-  $('more').hidden = !pen.open; $('options').setAttribute('aria-expanded', pen.open); $('pressure').checked = pen.pressure; $('steady').value = pen.steady; $('steadyv').textContent = pen.steady || 'متوقف';
+  $('more').hidden = !pen.open; $('options').setAttribute('aria-expanded', pen.open); $('pressure').checked = pen.pressure; $('tilt').checked = pen.tilt; $('steady').value = pen.steady; $('steadyv').textContent = pen.steady || 'متوقف';
 }
 on($('options'), 'click', () => { pen.open = !pen.open; panel(); savePen(); });
 on($('pressure'), 'change', () => { pen.pressure = $('pressure').checked; savePen(); });
+on($('tilt'), 'change', () => { pen.tilt = $('tilt').checked; savePen(); });
 on($('steady'), 'input', () => { pen.steady = +$('steady').value; panel(); savePen(); });
 function simpInfo() {                                       // how much lighter the stroke got
   const w = work.get(cur.id), v = w?.simp || 0, all = []; (function walk(l) { for (const s of l) if (s.items) walk(s.items); else if (s.loops) walk(s.loops); else if (s.p && s.m !== 'erase') all.push(s); })(w?.strokes || []);
@@ -533,11 +541,12 @@ const step = d => { const c = T.cells[T.cells.indexOf(cur) + d]; if (c) show(c);
 function touched(id) { const t = document.querySelector(`.tile[data-id="${CSS.escape(id)}"]`); traced.delete(id); widths.delete(id); store.put(id); if (t) thumb(t); measureSoon(); }
 function changed() { touched(cur.id); redraw(); buttons(); count(); }
 const pos = e => {
-  const r = $('ink').getBoundingClientRect(), f = pen.pressure && e.pointerType === 'pen' ? .35 + 1.1 * Math.max(.05, e.pressure) : 1;
+  const r = $('ink').getBoundingClientRect(); let f = pen.pressure && e.pointerType === 'pen' ? .35 + 1.1 * Math.max(.05, e.pressure) : 1;
+  if (pen.tilt && e.pointerType === 'pen' && tool === 'pen') f *= 1 + 1.3 * Math.max(0, 1 - lean(e).up / .85);         // laid down past about 50 degrees, the line broadens
   return [+((e.clientX - r.left) / r.width * cur.w).toFixed(2), +((e.clientY - r.top) / r.height * T.h).toFixed(2), +f.toFixed(2)];
 };
 // Pen options. Pressure only comes from real pens (Apple Pencil, Wacom, S Pen); mouse and finger report none.
-const pen = { pressure: true, steady: 2, open: innerWidth > 700 && innerHeight > 940 }; let stylus = false;
+const pen = { pressure: true, tilt: false, angle: 60, steady: 2, open: innerWidth > 700 && innerHeight > 940 }; let stylus = false;
 try { Object.assign(pen, JSON.parse(localStorage.getItem('khat-pen') || '{}')); } catch { /* storage is off */ }
 const savePen = () => { try { localStorage.setItem('khat-pen', JSON.stringify(pen)); } catch { /* storage is off */ } };
 // Stabiliser: the ink is pulled by a short string, so tremor inside its length never shows, then eased a little.
@@ -548,6 +557,23 @@ function steady(a, end) {
   const d = Math.hypot(a[0] - o.raw[0], a[1] - o.raw[1]), far = Math.hypot(a[0] - o.at[0], a[1] - o.at[1]); o.raw = a;
   return far <= R ? [] : [pull((far - R) / far * (1 - Math.exp(-d / L)))];
 }
+function lean(e) {                                          // how far the pen stands up, where it points and how it is rolled, in radians
+  if (e.altitudeAngle != null && (e.altitudeAngle || e.azimuthAngle)) return { up: e.altitudeAngle, to: e.azimuthAngle || 0, roll: (e.twist || 0) * Math.PI / 180 };
+  const x = Math.tan((e.tiltX || 0) * Math.PI / 180), y = Math.tan((e.tiltY || 0) * Math.PI / 180); return { up: Math.atan(1 / (Math.hypot(x, y) || 1e-9)), to: Math.atan2(y, x), roll: (e.twist || 0) * Math.PI / 180 };
+}
+function turnNib(e) {                                       // turning the pen in the hand turns the nib, starting from the chosen angle
+  const s = live.s; if (!pen.tilt || s.m !== 'reed' || e.pointerType !== 'pen') return; const l = lean(e), h = l.to + l.roll, p = s.p;
+  if (l.up > 1.45 && !l.roll) return;                       // upright: the direction means nothing
+  if (live.hold == null) { live.hold = h; live.nib = s.a; s.turn = [0, s.a]; return; }
+  const d = Math.atan2(Math.sin(h - live.hold), Math.cos(h - live.hold)); live.hold = h; live.nib -= d * 180 / Math.PI; let L = 0; for (let i = 3; i < p.length; i += 3) L += Math.hypot(p[i] - p[i - 3], p[i + 1] - p[i - 2]);
+  if (L > s.turn.at(-2) + .8) s.turn.push(+L.toFixed(1), +live.nib.toFixed(1)); else if (s.turn.length > 2) s.turn[s.turn.length - 1] = +live.nib.toFixed(1);
+}
+function nibInfo() {
+  $('reedbox').hidden = tool !== 'reed'; $('angle').value = pen.angle; $('anglev').textContent = pen.angle + '°'; if (tool !== 'reed') return;
+  const v = $('nib'), g = v.getContext('2d'), w = +$('size').value, s = { m: 'reed', w, a: pen.angle }; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, v.width, v.height); g.setTransform(v.width / 100, 0, 0, v.width / 100, 0, 0);
+  const arc = []; for (let k = 0; k <= 24; k++) { const t = k / 24; arc.push(82 - 50 * t, 12 + 22 * Math.sin(t * Math.PI), 1); } stroke(g, { ...s, p: arc }); stroke(g, { ...s, p: [13, 20, 1] });      // a bowl and the nib itself
+}
+on($('angle'), 'input', () => { pen.angle = +$('angle').value; nibInfo(); savePen(); });
 let ruler = false;                                          // the on-screen switch, for touch; Shift does the same
 function extend(a, straight) {                              // add a point, or pull a straight line from where Shift went down
   const p = live.s.p, n = p.length; live.last = a;
@@ -575,7 +601,7 @@ on($('ink'), 'pointerdown', e => {
     if (piece && piece.length < all.length) { live = { ...start, from0: pos(e), prev: w, piece }; return; }            // one part; elsewhere on the sheet the whole letter moves
     live = { id: e.pointerId, touch: e.pointerType === 'touch', at: pos(e), s: { m: 'move', x: 0, y: 0 } }; get(cur.id).strokes.push(live.s); return;
   }
-  const size = +$('size').value; const a = pos(e); live = { id: e.pointerId, touch: e.pointerType === 'touch', soft: { at: a, raw: a }, s: { m: tool, w: tool === 'erase' ? size * 2 : size, p: [...a] } };
+  const size = +$('size').value; const a = pos(e); live = { id: e.pointerId, touch: e.pointerType === 'touch', soft: { at: a, raw: a }, s: { m: tool, w: tool === 'erase' ? size * 2 : size, p: [...a], ...(tool === 'reed' && { a: pen.angle }) } }; turnNib(e);
   get(cur.id).strokes.push(live.s); redraw();
 });
 on($('ink'), 'pointermove', e => {
@@ -593,7 +619,7 @@ on($('ink'), 'pointermove', e => {
     live.s.x = +x.toFixed(2); live.s.y = +y.toFixed(2); redraw(); return;
   }
   const all = e.getCoalescedEvents?.() || [], straight = ruler || e.shiftKey;
-  for (const q of all.length && !straight ? all : [e]) { const a = pos(q); live.raw = a; if (straight) { live.soft = { at: a, raw: a }; extend(a, true); } else for (const b of steady(a)) extend(b, false); }
+  for (const q of all.length && !straight ? all : [e]) { const a = pos(q); live.raw = a; if (straight) { live.soft = { at: a, raw: a }; extend(a, true); } else for (const b of steady(a)) extend(b, false); if (!straight) turnNib(q); }
   redraw();
 });
 for (const t of ['pointerup', 'pointercancel']) on($('ink'), t, e => { if (!live || e.pointerId !== live.id) return; const s = live.s;
@@ -605,7 +631,7 @@ const undo = () => { const w = work.get(cur.id); if (!w?.strokes.length) return;
 const redo = () => { const w = work.get(cur.id); if (!w?.redo.length) return; const s = w.redo.pop(); if (s.m === 'snap') Object.assign(w, s.next); else w.strokes.push(s); changed(); };
 on($('undo'), 'click', undo); on($('redo'), 'click', redo); on($('prev'), 'click', () => step(-1)); on($('full'), 'click', () => fullscreen(!document.body.classList.contains('full'))); on($('next'), 'click', () => step(1));
 on($('clear'), 'click', () => { work.delete(cur.id); changed(); });
-on($('tool'), 'click', e => { if (!e.target.dataset.t) return; tool = e.target.dataset.t; sel.clear(); $('ink').style.cursor = { move: 'move', edit: 'default' }[tool] || ''; if (tool === 'edit' && !pen.open) { pen.open = true; panel(); } buttons(); redraw(); for (const b of $('tool').children) b.setAttribute('aria-pressed', b === e.target); });
+on($('tool'), 'click', e => { if (!e.target.dataset.t) return; tool = e.target.dataset.t; sel.clear(); $('ink').style.cursor = { move: 'move', edit: 'default' }[tool] || ''; if (tool === 'edit' && !pen.open) { pen.open = true; panel(); } nibInfo(); buttons(); redraw(); for (const b of $('tool').children) b.setAttribute('aria-pressed', b === e.target); });
 for (const t of ['keydown', 'keyup']) on(document, t, e => {                         // Shift pressed or released while the pointer rests
   if (e.key === 'Shift' && live?.last && !e.repeat && !ruler) { extend(live.last, t === 'keydown'); redraw(); }
 });
