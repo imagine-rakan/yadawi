@@ -92,6 +92,18 @@ kbd{font:600 12px/1.6 Alexandria,sans-serif;border:1px solid currentColor;border
 .move button{min-height:44px;font-size:15px;background:var(--blue);color:#fff}
 .move button:hover{background:var(--deep)}
 .size{white-space:nowrap}
+#wipe{color:#b3261e}
+.tools #wipe:hover{background:#fde7e5}
+.tools #wipe.sure{background:#b3261e;color:#fff}
+#joinbox{border-top:1px solid var(--line);padding-top:8px;font-size:14px}
+#joinbox label{display:flex;gap:8px;align-items:center;min-height:44px}
+#joinbox .chk{font-weight:600;font-size:15px}
+#joinbox input[type=range]{flex:1}
+#joinbox input[type=checkbox]{accent-color:var(--blue)}
+#joinbox output{color:var(--mute);font-size:13px;min-width:5.4em}
+#joinset{display:flex;flex-wrap:wrap;gap:6px}
+#joinset label{flex:1 1 100%}
+#joinset button{flex:1 1 auto;font-size:14px}
 #more{display:grid;gap:4px;font-size:14px}
 #more label{display:inline-flex;align-items:center;gap:8px;min-height:44px}
 #more input[type=range]{flex:1;width:60px}

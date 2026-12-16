@@ -1,5 +1,5 @@
 import T from './template.json';
-import { Q, traceCell, outlines } from './trace.js';
+import { Q, traceCell, outlines, joinWidths } from './trace.js';
 import { buildFont } from './font.js';
 import { Reader } from './read.js';
 import { simplify, curve, soften, tolerance } from './simplify.js';
@@ -126,6 +126,10 @@ function paintGuide(g, k, c, small) {
   if (c.jr != null) g.fillRect(c.r0 - 2, c.base - e, c.jr - c.r0 + 2, e);
   if (c.jl != null) g.fillRect(c.jl, c.base - e, c.l0 + 2 - c.jl, e);
   g.fillStyle = '#cfd2d8'; g.fill(P(c.path)); if (small) return;
+  if (join.on) {                                            // the shared join, where this letter will meet its neighbours
+    const h = joinWidth(), band = (x0, x1) => { g.fillStyle = '#bcd5ff'; g.fillRect(x0, jy - h / 2, x1 - x0, h); g.strokeStyle = '#1558e0'; g.lineWidth = .5; g.setLineDash([2, 1.6]); for (const y of [jy - h / 2, jy + h / 2]) { g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke(); } g.setLineDash([]); };
+    if (c.jr != null) band(c.r0, c.jr); if (c.jl != null) band(c.jl, c.l0);
+  }
   ln(jy, '#4a9fe8', .7);
   const dot = (x, y, r, col) => { g.fillStyle = col; g.strokeStyle = '#fff'; g.lineWidth = .5; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.stroke(); };
   for (const [x, y] of c.red) dot(x, y, 1.4, '#e5242a');
@@ -288,6 +292,34 @@ on($('simpall'), 'click', () => {
   fit(); count(); $('simpall').textContent = 'تم على كل الحروف'; clearTimeout(simpTimer); simpTimer = setTimeout(() => { $('simpall').textContent = 'طبّق التبسيط على كل الحروف'; }, 2000);
 });
 
+// ---------- one joining stroke for the whole font ----------
+const join = { on: true, w: null }, widths = new Map();     // w: chosen width, or null for the median of what was drawn
+try { Object.assign(join, JSON.parse(localStorage.getItem('khat-join') || '{}')); } catch { /* storage is off */ }
+const joins = c => c.jr != null || c.jl != null;
+function measure(c) { if (!widths.has(c.id)) widths.set(c.id, joinWidths(T, c, alphaOf(c, g => paintInk(g, Q, work.get(c.id)))[0])); return widths.get(c.id); }
+function joinWidth() {
+  if (join.w) return join.w; const all = [...widths.values()].flat().sort((a, b) => a - b);
+  return all.length ? Math.round((all[all.length >> 1] + all[(all.length - 1) >> 1]) * 5) / 10 : 7.5;
+}
+let measuring = 0, shownJoin = 0;
+function measureSoon() {                                    // a few cells at a time, so drawing never waits
+  if (measuring) return; measuring = setTimeout(function next() {
+    const t = performance.now(), left = live ? [null] : T.cells.filter(c => joins(c) && ready(c) && !widths.has(c.id)); if (live) { measuring = setTimeout(next, 300); return; }
+    while (left.length && performance.now() - t < 24) measure(left.pop()); if (left.length) { measuring = setTimeout(next, 30); return; }
+    measuring = 0; joinInfo();
+  }, 250);
+}
+function joinInfo() {
+  const w = joinWidth(), own = joins(cur) && ready(cur) && measure(cur); $('joinon').checked = join.on; $('joinset').hidden = !join.on; $('joinw').value = w; $('joinv').textContent = join.w ? w : `${w}، تلقائي`;
+  $('jointake').disabled = !own?.length; $('joinauto').disabled = !join.w; if (shownJoin !== (join.on ? w : 0)) { shownJoin = join.on ? w : 0; paintGuide(gG, scale, cur); }
+}
+let joinTimer = 0;
+function joinChanged() { try { localStorage.setItem('khat-join', JSON.stringify(join)); } catch { /* storage is off */ } joinInfo(); clearTimeout(joinTimer); if (!$('result').hidden) joinTimer = setTimeout(() => make(true), 400); }
+on($('joinon'), 'change', () => { join.on = $('joinon').checked; joinChanged(); });
+on($('joinw'), 'input', () => { join.w = +$('joinw').value; joinChanged(); });
+on($('joinauto'), 'click', () => { join.w = null; joinChanged(); });
+on($('jointake'), 'click', () => { const l = measure(cur); if (l.length) { join.w = Math.round(l.reduce((a, b) => a + b) / l.length * 10) / 10; joinChanged(); } });
+
 // ---------- the points of a shape ----------
 // Every stroke, and every outline of an uploaded letter, is listed with the shift that places it on the sheet.
 const loopCache = new WeakMap();
@@ -404,7 +436,7 @@ function fit() {
 }
 function buttons() {
   if (odd && !work.get(cur.id)?.strokes.includes(odd.s)) warn(null);                // the stroke was undone or cleared
-  nodeBar(); const w = work.get(cur.id); $('cform').textContent = pending(cur) ? sub(cur) + '، ارسم النقاط لإكماله' : sub(cur); $('undo').disabled = !w?.strokes.length; $('redo').disabled = !w?.redo.length; $('clear').disabled = !w || (!w.strokes.length && !w.mask); simpInfo(); sources(); }
+  nodeBar(); const w = work.get(cur.id); $('cform').textContent = pending(cur) ? sub(cur) + '، ارسم النقاط لإكماله' : sub(cur); $('undo').disabled = !w?.strokes.length; $('redo').disabled = !w?.redo.length; $('clear').disabled = !w || (!w.strokes.length && !w.mask); simpInfo(); joinInfo(); sources(); }
 function show(c, focus) {
   if (c !== cur) { warn(null); sel = null; }
   cur = c; $('cname').textContent = title(c);
@@ -413,7 +445,7 @@ function show(c, focus) {
 }
 function fullscreen(v) { document.body.classList.toggle('full', v); $('full').setAttribute('aria-pressed', v); $('full').textContent = v ? 'تصغير' : 'تكبير'; fit(); }
 const step = d => { const c = T.cells[T.cells.indexOf(cur) + d]; if (c) show(c); };
-function touched(id) { const t = document.querySelector(`.tile[data-id="${CSS.escape(id)}"]`); traced.delete(id); store.put(id); if (t) thumb(t); }
+function touched(id) { const t = document.querySelector(`.tile[data-id="${CSS.escape(id)}"]`); traced.delete(id); widths.delete(id); store.put(id); if (t) thumb(t); measureSoon(); }
 function changed() { touched(cur.id); redraw(); buttons(); count(); }
 const pos = e => {
   const r = $('ink').getBoundingClientRect(), f = pen.pressure && e.pointerType === 'pen' ? .35 + 1.1 * Math.max(.05, e.pressure) : 1;
@@ -526,9 +558,10 @@ function count() {
 }
 let armed = 0, making = false;
 on($('wipe'), 'click', () => {
-  const reset = () => { clearTimeout(armed); armed = 0; $('wipe').textContent = 'حذف كل رسوماتي'; };
-  if (!armed) { $('wipe').textContent = 'اضغط مرة أخرى لتأكيد الحذف'; armed = setTimeout(reset, 4000); return; }
-  reset(); work.clear(); traced.clear(); store.clear(); $('result').hidden = true; tiles(); fit(); count();
+  const reset = () => { clearTimeout(armed); armed = 0; $('wipe').textContent = 'حذف كل الرسومات'; $('wipe').classList.remove('sure'); };
+  if (!armed) { $('wipe').textContent = 'اضغط مرة أخرى لتأكيد الحذف'; $('wipe').classList.add('sure'); armed = setTimeout(reset, 4000); return; }
+  reset(); before = new Map(work); const n = T.cells.filter(c => has(c.id)).length; work.clear(); traced.clear(); widths.clear(); store.clear(); $('result').hidden = true; tiles(); fit(); count();
+  if (n) { $('notetext').textContent = `حُذفت كل الرسومات (${n}).`; $('note').hidden = false; clearTimeout(noteTimer); noteTimer = setTimeout(() => { $('note').hidden = true; }, 30000); $('note').scrollIntoView({ block: 'nearest' }); }
 });
 
 // ---------- worksheet down and up ----------
@@ -572,16 +605,18 @@ const PRE = {
 };
 let font = null, face = null, seq = 0;
 function glyph(c) {
-  if (!traced.has(c.id)) {
-    traced.set(c.id, traceCell(T, c, alphaOf(c, g => paintInk(g, Q, work.get(c.id)))[0], 2.6 + .45 * (work.get(c.id).simp || 0)));
+  const th = join.on && (joins(c) || c.t === '\u0640') ? joinWidth() : 0;
+  if (traced.get(c.id)?.th !== th || !traced.has(c.id)) {
+    traced.set(c.id, { th, g: traceCell(T, c, alphaOf(c, g => paintInk(g, Q, work.get(c.id)))[0], 2.6 + .45 * (work.get(c.id).simp || 0), th) });
   }
-  return traced.get(c.id);
+  return traced.get(c.id).g;
 }
 const familyName = () => $('family').value.trim() || 'خط يدي';
 async function make(quiet) {
   const todo = T.cells.filter(ready), b = $('make'), label = 'أرسل رسوماتي وأنشئ الخط'; if (!todo.length || making) return;
   making = b.disabled = true; const drawn = new Map();
   try {
+    if (join.on) for (let i = 0; i < todo.length; i++) if (joins(todo[i]) && !widths.has(todo[i].id)) { measure(todo[i]); if (i % 12 === 0) { b.textContent = 'أقيس الوصلات…'; await new Promise(r => setTimeout(r)); } }
     for (let i = 0; i < todo.length; i++) {
       const g = glyph(todo[i]); if (g) drawn.set(todo[i].id, g);
       if (i % 12 === 0) { b.textContent = `أركّب الخط ${Math.round(i / todo.length * 100)}%`; await new Promise(r => setTimeout(r)); }
@@ -624,5 +659,5 @@ panel();
 show(cur); tiles(); count();
 let width = 0;
 new ResizeObserver(() => { if (width === innerWidth || live) return; width = innerWidth; fit(); grow(); }).observe(document.body);
-store.load().then(() => { tiles(); fit(); count(); });
+store.load().then(() => { tiles(); fit(); count(); measureSoon(); });
 document.fonts?.ready.then(() => fit());

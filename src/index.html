@@ -41,8 +41,12 @@
       <div id="note" role="status" hidden><span id="notetext"></span><button id="unfill">تراجع</button></div>
       <label class="size">السُّمك <output id="sizev" for="size">7.5</output> <input id="size" type="range" min="2" max="16" step=".5" value="7.5"></label>
       <button id="ruler" aria-pressed="false" title="أو اضغط Shift أثناء الرسم">خط مستقيم <kbd>Shift</kbd></button>
-      <div class="acts"><button id="undo">تراجع</button><button id="redo">إعادة</button><button id="clear">مسح الخانة</button></div>
+      <div class="acts"><button id="undo">تراجع</button><button id="redo">إعادة</button><button id="clear">مسح الخانة</button><button id="wipe">حذف كل الرسومات</button></div>
       <div id="from" hidden></div>
+      <div id="joinbox">
+        <label class="chk" title="كل وصلة تنتهي بنفس الارتفاع والسمك والزاوية، فتلتقي الحروف بلا درجات"><input id="joinon" type="checkbox"> وصلة موحّدة لكل الحروف</label>
+        <div id="joinset"><label>سُمكها <input id="joinw" type="range" min="2" max="16" step=".1"> <output id="joinv" for="joinw"></output></label><button id="jointake" title="يأخذ سمك الوصلة المرسومة في هذه الخانة">خذها من هذا الحرف</button><button id="joinauto">تلقائي</button></div>
+      </div>
       <button id="options" aria-expanded="false" aria-controls="more">خيارات القلم</button>
       <div id="more" hidden>
         <label class="chk" title="يعمل مع قلم آبل والأقلام التي تدعم الضغط. لا أثر له مع الماوس أو الإصبع."><input id="pressure" type="checkbox"> حساسية الضغط</label>
@@ -57,7 +61,7 @@
 <section id="board">
   <div class="tabs" id="tabs" role="tablist" aria-label="المجموعات"></div>
   <div id="tiles"></div>
-  <div class="reset"><button id="wipe">حذف كل رسوماتي</button><span id="saved">تُحفظ رسوماتك تلقائيًا في هذا المتصفح.</span></div>
+  <div class="reset"><span id="saved">تُحفظ رسوماتك تلقائيًا في هذا المتصفح.</span></div>
 </section>
 
 <section id="result" hidden>
@@ -78,6 +82,7 @@
   <div><h2>القلم والضغط</h2><p>على الآيباد بقلم آبل، فعّل «حساسية الضغط» ليتغير سُمك الخط مع ضغطك، أو أوقفها لسُمك ثابت. بعد أول لمسة بالقلم يتجاهل الموقع لمس راحة اليد على اللوحة.</p></div>
   <div><h2>التثبيت والتبسيط</h2><p>التثبيت يعمل أثناء الرسم ويقلل اهتزاز يدك. التبسيط يعمل بعد الرسم: ينعّم الحرف ويقلل نقاطه مع إبقاء الزوايا، ويمكنك إرجاعه إلى الصفر في أي وقت.</p></div>
   <div><h2>التحريك ونقاط الشكل</h2><p>بأداة «تحريك» اسحب أي خط أو نقطة وحدها، أو اسحب من مكان فارغ ليتحرك الحرف كله. بأداة «نقاط الشكل» اسحب نقاط الرسم نفسها لتعديل انحناءاته، ويعمل ذلك على الحروف المرفوعة أيضًا.</p></div>
+  <div><h2>الوصلة الموحّدة</h2><p>يجعل الموقع طرف كل وصلة متطابقًا في كل الحروف: نفس الارتفاع والسُّمك والزاوية، ثم يدمجه بنعومة مع رسمك. تراها شريطًا أزرق على اللوحة. أوقفها إن أردت تفاوتًا يدويًا حرًا.</p></div>
   <div><h2>ما الذي يدخل في الخط</h2><p>كل خانة فيها رسم تدخل، والفارغة تُترك. الحرف المرسوم بشكل واحد يُستعمل في كل مواضعه إلى أن ترسم بقية أشكاله. وإذا نسخت هيكلًا إلى حرف منقوط، فلن يدخل الخط حتى ترسم نقاطه. صفحات الكلمات في آخر الورقة للتدريب فقط ولا يقرؤها الموقع.</p></div>
   <div><h2>تثبيت الخط</h2><p>في ويندوز: افتح الملف واضغط «تثبيت». في ماك: افتحه واضغط «Install Font». بعدها أعد تشغيل Word أو برنامج التصميم. السواش يظهر في البرامج التي تدعم ميزات OpenType.</p></div>
   <div><h2>خصوصية رسوماتك</h2><p>كل شيء يحدث داخل متصفحك. لا تُرفع رسوماتك ولا ملفاتك إلى أي خادم، ولا يحتاج الموقع حسابًا ولا إنترنت بعد فتحه.</p></div>

@@ -60,15 +60,52 @@ function followJoin(a, W, H, jy, side, from, limit) {
   return { runs, pre };
 }
 
+const START = (W, side, yellow) => Math.min(W - 1, Math.max(0, Math.round(yellow + (side === 'r' ? 6 : -6) * Q)));
+const LIMIT = (side, edge) => edge + (side === 'r' ? -5 : 5) * Q;
+
+/** Width in points of the joining strokes a drawing has, one number per joined side. */
+export function joinWidths(T, cell, alpha) {
+  const W = Math.round(cell.w * Q), H = Math.round(T.h * Q), jy = (cell.base - T.join * T.S) * Q, out = [];
+  for (const [side, j, e] of [['r', cell.jr, cell.r0], ['l', cell.jl, cell.l0]]) if (j != null) {
+    const { runs } = followJoin(alpha, W, H, jy, side, START(W, side, j * Q), LIMIT(side, e * Q)); if (runs.length < 8) continue;
+    const t = runs.map(r => r.th).sort((p, q) => p - q); out.push(t[t.length >> 1] / Q);
+  }
+  return out;
+}
+
+// One column of ink between two edges, with soft ends.
+function column(a, W, H, x, top, bot) { for (let y = Math.max(0, Math.floor(top)); y < Math.min(H, bot); y++) a[y * W + x] = Math.max(a[y * W + x], 255 * Math.max(0, Math.min(1, Math.min(y + 1, bot) - Math.max(y, top)))); }
+
+// The same end for every letter: level, on the join line, th thick. It eases into the drawn stroke over the tail that is kept.
+function standardEnd(a, W, H, jy, th, runs, iB, out, wipe) {
+  const flat = Q * 1.5, n = runs.length - 1 - iB, bx = runs[iB].x, part = [];
+  for (let i = iB; i < runs.length; i++) {
+    const r = runs[i], v = y => y >= 0 && y < H ? a[y * W + r.x] / 255 : 0, s = Math.max(0, Math.min(1, (i - iB - flat) / Math.max(1, n - flat))), k = s * s * (3 - 2 * s);
+    const top = r.t + 1 - v(r.t) - v(r.t - 1), bot = r.u + v(r.u) + v(r.u + 1); part.push([r, (jy - th / 2) * (1 - k) + top * k, (jy + th / 2) * (1 - k) + bot * k]);
+  }
+  for (const [r, top, bot] of part) { wipe(r); column(a, W, H, r.x, top, bot); }
+  for (let k = 1; k <= Q; k++) { const x = bx + out * k; if (x >= 0 && x < W) column(a, W, H, x, jy - th / 2, jy + th / 2); }
+}
+
+// No joining stroke was drawn: add the standard one where the letter meets the join line.
+function addEnd(a, W, H, jy, th, side) {
+  const out = side === 'r' ? 1 : -1; let x0 = -1;
+  for (let x = side === 'r' ? W - 1 : 0; x >= 0 && x < W && x0 < 0; x -= out) for (let y = Math.max(0, Math.round(jy - th / 2)); y <= Math.min(H - 1, jy + th / 2); y++) if (a[y * W + x] >= 128) { x0 = x; break; }
+  if (x0 < 0) return null; const bx = x0 + out * 5 * Q;
+  for (let x = x0 - out * Q; x !== bx + out * (Q + 1); x += out) if (x >= 0 && x < W) column(a, W, H, x, jy - th / 2, jy + th / 2);
+  return bx + .5;
+}
+
 // Cut the long worksheet extension to a short tail and land its end exactly on the join line.
-function trimJoin(a, W, H, jy, side, yellow, edge) {
-  const { runs, pre } = followJoin(a, W, H, jy, side, Math.min(W - 1, Math.max(0, Math.round(yellow + (side === 'r' ? 6 : -6) * Q))), edge + (side === 'r' ? -5 : 5) * Q);
-  if (runs.length < 4) return null;
+function trimJoin(a, W, H, jy, side, yellow, edge, th) {
+  const { runs, pre } = followJoin(a, W, H, jy, side, START(W, side, yellow), LIMIT(side, edge));
+  if (runs.length < 4) return th ? addEnd(a, W, H, jy, th, side) : null;
   const keep = Math.min(runs.length - 1, 5 * Q), out = side === 'r' ? 1 : -1;      // 5 pt of tail stays
   const iB = runs.length - 1 - keep, bx = runs[iB].x;
   const wipe = r => { for (let y = Math.max(0, r.t - 2); y <= Math.min(H - 1, r.u + 2); y++) a[y * W + r.x] = 0; };
   for (let i = 0; i < iB; i++) wipe(runs[i]);
   for (const x of pre) for (let y = Math.max(0, Math.round(jy - 12 * Q)); y <= Math.min(H - 1, jy + 12 * Q); y++) a[y * W + x] = 0;
+  if (th) { standardEnd(a, W, H, jy, th, runs, iB, out, wipe); return bx + .5; }
   const shift = jy - runs[iB].c;
   for (let i = iB; i < runs.length; i++) {                                          // ramp the end onto the line
     const r = runs[i], d = Math.round(shift * (1 - (i - iB) / (keep || 1)));
@@ -170,13 +207,14 @@ function fit(P, tol) {
 }
 
 // -> null when the cell is empty, else {contours, adv, box, joinR, joinL} in font units, origin at the glyph's left edge
-export function traceCell(T, cell, alpha, tol = 2.6) {
+export function traceCell(T, cell, alpha, tol = 2.6, join = 0) {                     // join: shared width of all joining strokes in points, 0 to leave them as drawn
   const W = Math.round(cell.w * Q), H = Math.round(T.h * Q), a = Uint8ClampedArray.from(alpha);
   const b = despeckle(a, W, H);
   if (b.ink < 3 * Q * Q) return null;
   const jy = px(T, cell.base - T.join * T.S), right = cell.jr != null, left = cell.jl != null;
-  let xr = right ? trimJoin(a, W, H, jy, 'r', px(T, cell.jr), px(T, cell.r0)) : null, xl = left ? trimJoin(a, W, H, jy, 'l', px(T, cell.jl), px(T, cell.l0)) : null;
+  let xr = right ? trimJoin(a, W, H, jy, 'r', px(T, cell.jr), px(T, cell.r0), join * Q) : null, xl = left ? trimJoin(a, W, H, jy, 'l', px(T, cell.jl), px(T, cell.l0), join * Q) : null;
   const joinR = xr != null, joinL = xl != null, u = Q * T.S, base = px(T, cell.base);
+  if (join && cell.t === '\u0640') { a.fill(0); for (let x = b.x0; x <= b.x1; x++) column(a, W, H, x, jy - join * Q / 2, jy + join * Q / 2); }      // tatweel is nothing but the join
   let cs = contours(blur(a, W, H), W, H);
   // free sides keep the model's side bearing, so reh and waw still tuck under the next letter
   const bl = Math.min(60 * u, px(T, cell.b0 - cell.l0)), br = Math.min(60 * u, px(T, cell.r0 - cell.b1)), all = cs.flat(); if (!all.length) return null;
