@@ -251,3 +251,4 @@ dialog form{display:grid;gap:14px}dialog label{display:grid;gap:4px;font-weight:
 dialog .chk{display:flex;gap:8px;align-items:center;min-height:44px;font-weight:400}dialog fieldset{border:0;padding:0;margin:0}dialog legend{font-weight:600;padding:0}dialog input[type=radio]{width:20px;height:20px;accent-color:var(--accent)}#ownwrow{display:flex;align-items:center;gap:10px}#ownwrow input{flex:1}
 .hint{font-size:14px;color:var(--mute);line-height:1.7}#ownerr{color:var(--danger);font-size:14px}.dlgb{display:flex;gap:10px}.dlgb .go{flex:1}
 #zoom{position:absolute;left:12px;bottom:10px;z-index:3;min-height:44px;padding:4px 14px;gap:8px;background:var(--sel);color:var(--selt);font-size:14px;border-radius:99px}#zoom b{font-weight:600;opacity:.75}
+footer p{font-size:13px;color:#c9d8ff;margin-top:2px}

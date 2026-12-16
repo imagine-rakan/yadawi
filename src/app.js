@@ -931,6 +931,19 @@ $('presets').append(...Object.entries(PRE).map(([k, v]) => { const b = el('butto
 $('family').value = 'خط يدي';
 try { $('family').value = localStorage.getItem('khat-name') || 'خط يدي'; on($('family'), 'change', () => localStorage.setItem('khat-name', $('family').value)); } catch { /* storage is off */ }
 
+// ---------- quick taps never zoom the page ----------
+// touch-action alone does not stop it on every iPad. The second of two quick taps is taken from the browser and the click is made here instead.
+{
+  let from = null, last = { t: 0, x: 0, y: 0 };
+  on(document, 'touchstart', e => { const q = e.changedTouches[0]; from = e.touches.length === 1 ? { x: q.clientX, y: q.clientY } : null; if (e.touches.length > 1 && e.cancelable && e.target.closest?.('.studio')) e.preventDefault(); }, { passive: false, capture: true });
+  on(document, 'touchend', e => {
+    const q = e.changedTouches[0], tap = from && !e.touches.length && Math.hypot(q.clientX - from.x, q.clientY - from.y) < 12, quick = tap && e.timeStamp - last.t < 500 && Math.hypot(q.clientX - last.x, q.clientY - last.y) < 60;
+    last = tap ? { t: e.timeStamp, x: q.clientX, y: q.clientY } : { t: 0, x: 0, y: 0 }; if (!quick || !e.cancelable || e.target.closest?.('textarea,select,input:not([type=checkbox],[type=radio])')) return;      // text keeps its double tap to select a word
+    e.preventDefault(); const b = e.target.closest?.('button,a,label,summary,input'); if (b && !b.disabled) b.click();
+  }, { passive: false, capture: true });
+  on(document, 'dblclick', e => { if (!e.target.closest?.('textarea,input')) e.preventDefault(); });
+}
+
 // ---------- start ----------
 on(window, 'resize', () => { if (!live) fit(); });
 panel();
