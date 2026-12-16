@@ -6,12 +6,14 @@
 <title>يدوي</title>
 <meta name="description" content="ارسم الحروف العربية أونلاين أو على ورقة PDF، واحصل على ملف خط جاهز للاستخدام.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231558e0'/%3E%3Cpath d='M6 12c0 9 20 9 20 0' fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='25.5' r='2.6' fill='%23ffd21e'/%3E%3C/svg%3E">
+<meta name="color-scheme" content="light dark">
+<script>{let t;try{t=localStorage.getItem('khat-theme')}catch{}document.documentElement.dataset.theme=t||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}</script>
 <style>/*CSS*/</style>
 </head>
 <body>
 <header>
   <a class="brand" href="#draw">يدوي</a>
-  <nav><a href="#draw">ارسم</a><a href="#board">الخانات</a><a href="#help">طريقة العمل</a></nav>
+  <nav><a href="#draw">ارسم</a><a href="#board">الخانات</a><a href="#help">طريقة العمل</a><button id="theme" aria-pressed="false" aria-label="الوضع الليلي"><svg class="ic moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z"/></svg><svg class="ic sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7.500a4.500 4.500 0 1 0 0 9 4.500 4.500 0 0 0 0-9zM12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M18.700 5.300l-1.400 1.400M6.700 17.300l-1.400 1.400"/></svg></button></nav>
 </header>
 
 <main>
@@ -51,7 +53,7 @@
         <div class="card" id="fewbox"><button id="few">قلّل النقاط</button><label class="chk" title="يُبقي النقاط التي يحتاجها الخط فقط عند رفع القلم"><input id="fewauto" type="checkbox"> تلقائيًا أثناء الرسم</label><p id="fewtext" role="status" hidden></p>
           <label class="row" title="ينعّم الحرف المرسوم كله. أرجعه إلى الصفر لتلغيه.">التبسيط <input id="simp" type="range" min="0" max="10" step="1" value="0"> <output id="simpv" for="simp"></output></label><button id="simpall" class="link">طبّق التبسيط على كل الحروف</button></div>
         <button id="options" aria-expanded="false" aria-controls="more">خيارات القلم</button>
-        <div id="more" hidden><label class="chk" title="يعمل مع قلم آبل والأقلام التي تدعم الضغط. لا أثر له مع الماوس أو الإصبع."><input id="pressure" type="checkbox"> حساسية الضغط</label><label class="chk" title="القلم المدوّر يعرض خطه عند إمالته، وقصبة الخط تدور مع دوران القلم في يدك. يعمل مع الأقلام التي تدعم الميلان فقط."><input id="tilt" type="checkbox"> ميلان القلم</label><label title="يقلل اهتزاز اليد أثناء الرسم">التثبيت <input id="steady" type="range" min="0" max="10" step="1"> <output id="steadyv" for="steady"></output></label></div>
+        <div id="more" hidden><label class="chk" title="الإصبع وراحة اليد لا يرسمان. يتفعّل وحده عند أول استعمال للقلم."><input id="penonly" type="checkbox"> الرسم بالقلم فقط</label><label class="chk" title="يعمل مع قلم آبل والأقلام التي تدعم الضغط. لا أثر له مع الماوس أو الإصبع."><input id="pressure" type="checkbox"> حساسية الضغط</label><label class="chk" title="القلم المدوّر يعرض خطه عند إمالته، وقصبة الخط تدور مع دوران القلم في يدك. يعمل مع الأقلام التي تدعم الميلان فقط."><input id="tilt" type="checkbox"> ميلان القلم <output id="tiltv" for="tilt"></output></label><label title="يقلل اهتزاز اليد أثناء الرسم">التثبيت <input id="steady" type="range" min="0" max="10" step="1"> <output id="steadyv" for="steady"></output></label></div>
       </div>
       <div class="pane" id="p-copy" hidden><div id="from" hidden></div><p id="fromhint">ارسم حرفًا أولًا، ثم انسخ هيكله من هنا إلى كل الحروف التي تشبهه.</p></div>
       <div class="pane" id="p-join" hidden><div id="joinbox">
@@ -88,7 +90,8 @@
 
 <section id="help">
   <div><h2>الورقة والقلم</h2><p>استخدم قلمًا أسود واضحًا، وارسم فوق الحرف الرمادي أو بجانبه بنفس الحجم. مرّر الوصلات على الخط الأزرق حتى النقطة الصفراء. اطبع بخيار «ملاءمة الصفحة»، وأظهر المربعات السوداء الأربعة كلها عند التصوير.</p></div>
-  <div><h2>القلم والضغط</h2><p>على الآيباد بقلم آبل، فعّل «حساسية الضغط» ليتغير سُمك الخط مع ضغطك، أو أوقفها لسُمك ثابت. وفعّل «ميلان القلم» ليعرض القلم المدوّر خطه عند إمالته، ولتدور قصبة الخط مع دوران القلم في يدك. بعد أول لمسة بالقلم يتجاهل الموقع لمس راحة اليد على اللوحة.</p></div>
+  <div><h2>القلم والضغط</h2><p>على الآيباد بقلم آبل، فعّل «حساسية الضغط» ليتغير سُمك الخط مع ضغطك، أو أوقفها لسُمك ثابت. وفعّل «ميلان القلم» ليعرض القلم المدوّر خطه عند إمالته، ولتدور قصبة الخط مع دوران القلم في يدك. عند أول استعمال للقلم يتوقف الإصبع عن الرسم، وتغيّر ذلك من «الرسم بالقلم فقط».</p></div>
+  <div><h2>إيماءات اللمس</h2><p>اضغط اللوحة بإصبعين معًا للتراجع، وبثلاثة أصابع للإعادة. وعندما يكون الرسم بالقلم فقط، تتراجع أيضًا بضغطتين متتاليتين بإصبع واحد.</p></div>
   <div><h2>التثبيت والتبسيط</h2><p>التثبيت يعمل أثناء الرسم ويقلل اهتزاز يدك. التبسيط يعمل بعد الرسم: ينعّم الحرف ويقلل نقاطه مع إبقاء الزوايا، ويمكنك إرجاعه إلى الصفر في أي وقت.</p></div>
   <div><h2>التحريك والنقاط</h2><p>بأداة «تحريك» اسحب أي خط أو نقطة وحدها، أو اسحب من مكان فارغ ليتحرك الحرف كله. بأداة «نقاط» اسحب النقاط أو اسحب الخط لثنيه، واضغط نقطة مرتين لتظهر ذراعا التحكم في الميلان. يعمل ذلك على الحروف المرفوعة أيضًا.</p></div>
   <div><h2>الوصلة الموحّدة</h2><p>يجعل الموقع طرف كل وصلة متطابقًا في كل الحروف: نفس الارتفاع والسُّمك والزاوية، ثم يدمجه بنعومة مع رسمك. ارسم جسم الحرف فقط وستظهر الوصلة بالأزرق فور رفع القلم. وفي قسم «الوصلة» ترى الحرف متصلًا بجيرانه. أوقفها إن أردت تفاوتًا يدويًا حرًا.</p></div>

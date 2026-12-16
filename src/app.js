@@ -12,12 +12,23 @@ const FORM = { iso: 'منفصل', ini: 'أول الكلمة', med: 'وسط ال�
 const title = c => c.n || (c.k === 'lig' ? c.t : T.names[c.t] || c.t);
 const sub = c => c.n ? '' : (c.k === 'swash' ? 'سواش، ' : '') + FORM[c.f];
 
+// ---------- day and night ----------
+const DAY = { ink: '#12141a', rgb: [18, 20, 26], join: '#1558e0', dash: '#d6dce3', rule: '#e1e4e9', ext: '#e6e8ec', model: '#cfd2d8', band: '#bcd5ff', mate: '#4a5264', grey: '#b9bfca' };
+const NIGHT = { ink: '#f3f5fa', rgb: [243, 245, 250], join: '#4d8dff', dash: '#3a4050', rule: '#2e3340', ext: '#2c3240', model: '#4b5266', band: '#213a6e', mate: '#a9b1c4', grey: '#4d5466' };
+const root = document.documentElement; let K = root.dataset.theme === 'dark' ? NIGHT : DAY;
+function theme(v, keep) {
+  root.dataset.theme = v; K = v === 'dark' ? NIGHT : DAY; masks = new WeakMap(); $('theme').setAttribute('aria-pressed', v === 'dark'); $('theme').title = $('theme').ariaLabel = v === 'dark' ? 'الوضع النهاري' : 'الوضع الليلي';
+  if (keep) try { localStorage.setItem('khat-theme', v); } catch { /* storage is off */ } $('from').dataset.key = ''; tiles(); fit(); nibInfo();
+}
+on($('theme'), 'click', () => theme(root.dataset.theme === 'dark' ? 'light' : 'dark', true));
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => { let own; try { own = localStorage.getItem('khat-theme'); } catch { /* storage is off */ } if (!own) theme(e.matches ? 'dark' : 'light'); });
+
 // ---------- what has been drawn: id -> {strokes, redo, mask} ----------
 const work = new Map(), traced = new Map();
 const get = id => { if (!work.has(id)) work.set(id, { strokes: [], redo: [], mask: null }); return work.get(id); };
 const has = id => { const w = work.get(id); return !!w && (w.strokes.some(s => !['erase', 'move', 'snap'].includes(s.m)) || !!w.mask); };
 
-const masks = new WeakMap();
+let masks = new WeakMap();
 const softs = new WeakMap(), lines = new WeakMap();
 function softMask(m, level) {                               // a little room around the crop, then a smoother edge
   let o = softs.get(m); if (o?.level === level) return o.m;
@@ -33,7 +44,7 @@ function maskCanvas(m, level) {                             // cropped alpha -> 
   if (level) return maskCanvas(softMask(m, level));
   if (masks.has(m)) return masks.get(m);
   const c = el('canvas', { width: m.w, height: m.h }), x = c.getContext('2d'), d = x.createImageData(m.w, m.h);
-  for (let i = 0; i < m.a.length; i++) d.data.set([18, 20, 26, m.a[i]], i * 4);
+  for (let i = 0; i < m.a.length; i++) d.data.set([...K.rgb, m.a[i]], i * 4);
   x.putImageData(d, 0, 0); masks.set(m, c); return c;
 }
 function crop(a, W, H) {
@@ -81,7 +92,7 @@ function stroke(g, s) {
   const p = s.p, n = p.length / 3, X = i => p[i * 3], Y = i => p[i * 3 + 1], F = i => p[i * 3 + 2] * s.w;
   const mid = (i, j) => [(X(i) + X(j)) / 2, (Y(i) + Y(j)) / 2];
   g.globalCompositeOperation = s.m === 'erase' ? 'destination-out' : 'source-over';
-  g.fillStyle = g.strokeStyle = '#12141a'; g.lineCap = g.lineJoin = 'round';
+  g.fillStyle = g.strokeStyle = K.ink; g.lineCap = g.lineJoin = 'round';
   if (s.m === 'reed') {                                     // flat nib at the chosen angle; 60 degrees makes a fatha thin
     const q = [], dir = nibAngles(s);
     for (let i = 0; i < n; i++) {
@@ -116,7 +127,7 @@ function paintItems(g, items, mask, level) {
     if (s.m === 'move') g.translate(-s.x, -s.y);
     else if (s.m === 'copy') { g.save(); g.translate(s.x, s.y); paintItems(g, s.items, s.mask, level); g.restore(); }
     else if (s.m === 'shape') {                             // an uploaded outline that was opened for editing
-      g.fillStyle = '#12141a'; g.beginPath();
+      g.fillStyle = K.ink; g.beginPath();
       for (const l of s.loops) { const p = simpler(l, level).p; g.moveTo(p[0], p[1]); for (let i = 3; i < p.length; i += 3) g.lineTo(p[i], p[i + 1]); g.closePath(); }
       g.fill('evenodd');
     } else if (s.p) stroke(g, simpler(s, level));
@@ -128,13 +139,13 @@ function paintGuide(g, k, c, small) {
   const jy = c.base - T.join * T.S, e = 90 * T.S;
   const ln = (y, col, w, dash) => { g.strokeStyle = col; g.lineWidth = w; g.setLineDash(dash || []); g.beginPath(); g.moveTo(0, y); g.lineTo(c.w, y); g.stroke(); g.setLineDash([]); };
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, g.canvas.width, g.canvas.height); g.setTransform(k, 0, 0, k, 0, 0);
-  if (!small) { ln(c.base - 300 * T.S, '#d6dce3', .5, [2.5, 2.5]); ln(c.base, '#e1e4e9', .6); }
-  g.fillStyle = '#e6e8ec'; if (c.circle) g.fill(P(c.circle));
+  if (!small) { ln(c.base - 300 * T.S, K.dash, .5, [2.5, 2.5]); ln(c.base, K.rule, .6); }
+  g.fillStyle = K.ext; if (c.circle) g.fill(P(c.circle));
   if (c.jr != null) g.fillRect(c.r0 - 2, c.base - e, c.jr - c.r0 + 2, e);
   if (c.jl != null) g.fillRect(c.jl, c.base - e, c.l0 + 2 - c.jl, e);
-  g.fillStyle = '#cfd2d8'; g.fill(P(c.path)); if (small) return;
+  g.fillStyle = K.model; g.fill(P(c.path)); if (small) return;
   if (join.on) {                                            // the shared join, where this letter will meet its neighbours
-    const h = joinWidth(), band = (x0, x1) => { g.fillStyle = '#bcd5ff'; g.fillRect(x0, jy - h / 2, x1 - x0, h); g.strokeStyle = '#1558e0'; g.lineWidth = .5; g.setLineDash([2, 1.6]); for (const y of [jy - h / 2, jy + h / 2]) { g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke(); } g.setLineDash([]); };
+    const h = joinWidth(), band = (x0, x1) => { g.fillStyle = K.band; g.fillRect(x0, jy - h / 2, x1 - x0, h); g.strokeStyle = '#1558e0'; g.lineWidth = .5; g.setLineDash([2, 1.6]); for (const y of [jy - h / 2, jy + h / 2]) { g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke(); } g.setLineDash([]); };
     if (c.jr != null) band(c.r0, c.jr); if (c.jl != null) band(c.jl, c.l0);
   }
   ln(jy, '#4a9fe8', .7);
@@ -282,10 +293,11 @@ on($('same'), 'click', () => {
 on($('keep'), 'click', () => { if (odd) accepted.add(odd.s.w); warn(null); });
 on($('size'), 'input', () => setSize($('size').value));
 function panel() {
-  nibInfo(); $('options').setAttribute('aria-expanded', pen.open); $('pressure').checked = pen.pressure; $('fewauto').checked = pen.few; $('tilt').checked = pen.tilt; $('steady').value = pen.steady; $('steadyv').textContent = pen.steady || 'متوقف';
+  nibInfo(); $('options').setAttribute('aria-expanded', pen.open); $('pressure').checked = pen.pressure; $('fewauto').checked = pen.few; $('tilt').checked = pen.tilt; $('penonly').checked = !!pen.only; $('steady').value = pen.steady; $('steadyv').textContent = pen.steady || 'متوقف';
 }
 on($('options'), 'click', () => { pen.open = !pen.open; panel(); savePen(); });
 on($('pressure'), 'change', () => { pen.pressure = $('pressure').checked; savePen(); });
+on($('penonly'), 'change', () => { pen.only = $('penonly').checked; savePen(); });
 on($('tilt'), 'change', () => { pen.tilt = $('tilt').checked; savePen(); });
 on($('steady'), 'input', () => { pen.steady = +$('steady').value; panel(); savePen(); });
 function simpInfo() {                                       // how much lighter the stroke got
@@ -316,7 +328,7 @@ function shapeOf(c) {                                       // the shared join a
 function paintJoin(g, c) {                                  // replaces the drawn ends with the shared join, in blue
   for (const s of shapeOf(c)) {
     if (!s.top.length) continue; g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000'; for (const [x, t, u] of s.cut) g.fillRect(x - .03, t, 1 / Q + .06, u - t); g.globalCompositeOperation = 'source-over';
-    const p = new Path2D(), x = s.top[0][0], e = s.top.at(-1)[0], k = g.createLinearGradient(x, 0, x + (e - x) * .45, 0); k.addColorStop(0, '#12141a'); k.addColorStop(1, '#1558e0');
+    const p = new Path2D(), x = s.top[0][0], e = s.top.at(-1)[0], k = g.createLinearGradient(x, 0, x + (e - x) * .45, 0); k.addColorStop(0, K.ink); k.addColorStop(1, K.join);
     s.top.forEach((q, i) => i ? p.lineTo(...q) : p.moveTo(...q)); [...s.bot].reverse().forEach(q => p.lineTo(...q)); p.closePath(); g.fillStyle = k; g.fill(p);
   }
 }
@@ -328,7 +340,7 @@ function greyGlyph(c) {                                     // a stand-in neighb
 function joinSample() {                                     // this letter between neighbours, exactly as the font will set it
   const box = $('sample'), g = box.getContext('2d'), show = join.on && joins(cur) && !$('p-join').hidden; $('samplebox').hidden = !show; if (!show) return;
   const near = f => { const l = T.cells.filter(c => c.k === 'letter' && c.f === f && c !== cur); return l.find(c => c.t === cur.t && ready(c)) || l.find(ready) || l.find(c => c.t === (f === 'fin' ? 'ن' : 'س')); };
-  const one = c => { const t = c && ready(c) ? glyph(c) : null; return t ? { t, col: c === cur ? '#12141a' : '#4a5264' } : { t: greyGlyph(c), col: '#b9bfca' }; }, mine = one(cur), row = cur.f === 'ini' ? [mine, one(near('med')), one(near('fin'))] : cur.f === 'fin' ? [one(near('ini')), one(near('med')), mine] : [one(near('ini')), mine, one(near('fin'))];
+  const one = c => { const t = c && ready(c) ? glyph(c) : null; return t ? { t, col: c === cur ? K.ink : K.mate } : { t: greyGlyph(c), col: K.grey }; }, mine = one(cur), row = cur.f === 'ini' ? [mine, one(near('med')), one(near('fin'))] : cur.f === 'fin' ? [one(near('ini')), one(near('med')), mine] : [one(near('ini')), mine, one(near('fin'))];
   const W = row.reduce((n, r) => n + r.t.adv, 0), y1 = Math.max(...row.map(r => r.t.box[3]), 400) + 60, y0 = Math.min(...row.map(r => r.t.box[1]), -150) - 60, k = Math.min((box.width - 40) / (W + 120), box.height / (y1 - y0)); let x = box.width / 2 + W * k / 2;
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, box.width, box.height); const base = (box.height + (y1 + y0) * k) / 2; g.strokeStyle = '#8db8ff'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, base - T.join * k); g.lineTo(box.width, base - T.join * k); g.stroke();
   for (const r of row) { x -= r.t.adv * k; g.setTransform(k, 0, 0, -k, x, base); g.fillStyle = r.col; g.fill(glyphPath(r.t)); }
@@ -578,11 +590,11 @@ function touched(id) { const t = document.querySelector(`.tile[data-id="${CSS.es
 function changed() { touched(cur.id); redraw(); buttons(); count(); }
 const pos = e => {
   const r = $('ink').getBoundingClientRect(); let f = pen.pressure && e.pointerType === 'pen' ? .35 + 1.1 * Math.max(.05, e.pressure) : 1;
-  if (pen.tilt && e.pointerType === 'pen' && tool === 'pen') f *= 1 + 1.3 * Math.max(0, 1 - lean(e).up / .85);         // laid down past about 50 degrees, the line broadens
+  if (pen.tilt && e.pointerType === 'pen' && tool === 'pen') f *= 1 + 2 * Math.max(0, 1 - lean(e).up / .96);          // laid down past about 55 degrees, the line broadens
   return [+((e.clientX - r.left) / r.width * cur.w).toFixed(2), +((e.clientY - r.top) / r.height * T.h).toFixed(2), +f.toFixed(2)];
 };
 // Pen options. Pressure only comes from real pens (Apple Pencil, Wacom, S Pen); mouse and finger report none.
-const pen = { few: true, pressure: true, tilt: false, angle: 60, steady: 2, open: innerWidth > 700 && innerHeight > 940 }; let stylus = false;
+const pen = { few: true, pressure: true, tilt: false, angle: 60, steady: 2, only: null, open: innerWidth > 700 && innerHeight > 940 };      // only: draw with the pen alone; null until a pen is seen
 try { Object.assign(pen, JSON.parse(localStorage.getItem('khat-pen') || '{}')); } catch { /* storage is off */ }
 const savePen = () => { try { localStorage.setItem('khat-pen', JSON.stringify(pen)); } catch { /* storage is off */ } };
 // Stabiliser: the ink is pulled by a short string, so tremor inside its length never shows, then eased a little.
@@ -593,16 +605,31 @@ function steady(a, end) {
   const d = Math.hypot(a[0] - o.raw[0], a[1] - o.raw[1]), far = Math.hypot(a[0] - o.at[0], a[1] - o.at[1]); o.raw = a;
   return far <= R ? [] : [pull((far - R) / far * (1 - Math.exp(-d / L)))];
 }
+// Tilt reaches a page in different ways. Safari may leave it out of some pointer events and give it only in touch events,
+// so each source is tried and an event that claims the pen is exactly upright is not believed while another says otherwise.
+let hand = null, parent = null;                             // last tilt seen in a touch event; the event that holds the coalesced ones
 function lean(e) {                                          // how far the pen stands up, where it points and how it is rolled, in radians
-  if (e.altitudeAngle != null && (e.altitudeAngle || e.azimuthAngle)) return { up: e.altitudeAngle, to: e.azimuthAngle || 0, roll: (e.twist || 0) * Math.PI / 180 };
-  const x = Math.tan((e.tiltX || 0) * Math.PI / 180), y = Math.tan((e.tiltY || 0) * Math.PI / 180); return { up: Math.atan(1 / (Math.hypot(x, y) || 1e-9)), to: Math.atan2(y, x), roll: (e.twist || 0) * Math.PI / 180 };
+  const roll = (e.twist || parent?.twist || 0) * Math.PI / 180;
+  for (const q of [e, parent]) {
+    if (!q) continue; if (q.tiltX || q.tiltY) { const x = Math.tan(q.tiltX * Math.PI / 180), y = Math.tan(q.tiltY * Math.PI / 180); return { up: Math.atan(1 / Math.hypot(x, y)), to: Math.atan2(y, x), roll }; }
+    if (q.altitudeAngle > 0 && q.altitudeAngle < 1.55) return { up: q.altitudeAngle, to: q.azimuthAngle || 0, roll };
+  }
+  return hand ? { ...hand, roll } : { up: Math.PI / 2, to: 0, roll };
 }
+for (const t of ['touchstart', 'touchmove']) on($('ink'), t, e => {
+  for (const q of e.touches) if (q.touchType === 'stylus' || (q.altitudeAngle > 0 && q.altitudeAngle < 1.55)) { hand = { up: q.altitudeAngle, to: q.azimuthAngle || 0 }; sawPen(); tiltInfo(hand); }
+}, { passive: true });
+let pens = 0, leaned = false;
+function sawPen() { pens++; if (pen.only == null) { pen.only = true; savePen(); panel(); say1('رأيت قلمك! الآن الإصبع لا يرسم، وضغطة بإصبعين تتراجع.'); } }
+function tiltInfo(l) { if (l.up < 1.5) leaned = true; $('tiltv').textContent = leaned ? `${Math.round(90 - l.up * 180 / Math.PI)}°` : pens > 25 ? 'قلمك لا يرسل الميلان' : ''; }
+on(document, 'pointermove', e => { if (e.pointerType === 'pen') { if (pen.only == null) sawPen(); pens++; if (pen.open) tiltInfo(lean(e)); } }, { passive: true });
 function turnNib(e) {                                       // turning the pen in the hand turns the nib, starting from the chosen angle
   const s = live.s; if (!pen.tilt || s.m !== 'reed' || e.pointerType !== 'pen') return; const l = lean(e), h = l.to + l.roll, p = s.p;
   if (l.up > 1.45 && !l.roll) return;                       // upright: the direction means nothing
-  if (live.hold == null) { live.hold = h; live.nib = s.a; s.turn = [0, s.a]; return; }
+  // the slider's angle is for a pen that leans to the lower right, as a right hand holds it; lean it elsewhere and the nib turns with it
+  if (live.hold == null) { const d = Math.atan2(Math.sin(h - Math.PI / 4), Math.cos(h - Math.PI / 4)); live.hold = h; live.nib = s.a - d * 180 / Math.PI; s.turn = [0, +live.nib.toFixed(1)]; s.a = Math.round(live.nib); return; }
   const d = Math.atan2(Math.sin(h - live.hold), Math.cos(h - live.hold)); live.hold = h; live.nib -= d * 180 / Math.PI; let L = 0; for (let i = 3; i < p.length; i += 3) L += Math.hypot(p[i] - p[i - 3], p[i + 1] - p[i - 2]);
-  if (L > s.turn.at(-2) + .8) s.turn.push(+L.toFixed(1), +live.nib.toFixed(1)); else if (s.turn.length > 2) s.turn[s.turn.length - 1] = +live.nib.toFixed(1);
+  if (L > s.turn.at(-2) + .8 || s.turn.length < 4 && L > .1) s.turn.push(+L.toFixed(1), +live.nib.toFixed(1)); else if (s.turn.length > 2) s.turn[s.turn.length - 1] = +live.nib.toFixed(1);
 }
 function pane(k) { for (const b of $('panes').children) { const on = b.dataset.p === k; b.setAttribute('aria-selected', on); $('p-' + b.dataset.p).hidden = !on; } if (k === 'join') joinInfo(); }
 on($('panes'), 'click', e => { if (e.target.dataset.p) pane(e.target.dataset.p); });
@@ -626,10 +653,26 @@ function extend(a, straight) {                              // add a point, or p
   if (dy < dx * .07) y = o[1]; else if (dx < dy * .07) x = o[0];                     // within 4 degrees: exactly level or upright
   if (dx + dy > .7) p.push(...o, x, y, o[2]);
 }
+// Touch gestures, as in Procreate: tap with two fingers to undo, with three to redo. When only the pen draws, a double tap with one finger also undoes.
+const fingers = new Map(); let gesture = null, lastTap = 0;
+function dropStroke() { if (!live) return; if (live.s) { const l = get(cur.id).strokes; if (l.at(-1) === live.s) l.pop(); } else if (live.prev) work.set(cur.id, live.prev); live = null; redraw(); buttons(); }
+const spot = $('paper').parentElement;
+on(spot, 'pointerdown', e => {
+  if (e.pointerType !== 'touch' || e.target.closest('button')) return; if (!fingers.size) gesture = { t: performance.now(), most: 0, moved: false };
+  fingers.set(e.pointerId, [e.clientX, e.clientY]); gesture.most = Math.max(gesture.most, fingers.size); if (fingers.size > 1 && live?.touch) dropStroke();       // the first finger had begun a line
+}, true);
+on(document, 'pointermove', e => { const a = fingers.get(e.pointerId); if (a && Math.hypot(e.clientX - a[0], e.clientY - a[1]) > 18) gesture.moved = true; }, { passive: true });
+for (const t of ['pointerup', 'pointercancel']) on(document, t, e => {
+  if (!fingers.delete(e.pointerId) || fingers.size) return; const g = gesture, now = performance.now(), quick = t === 'pointerup' && !g.moved && now - g.t < 450; gesture = null;
+  if (!quick) { if (pen.only && g.most === 1 && g.moved) say1('الإصبع لا يرسم الآن. تغيّره من «خيارات القلم».'); lastTap = 0; return; }
+  if (g.most === 2) act(undo, 'undo'); else if (g.most === 3) act(redo, 'redo'); else if (pen.only && now - lastTap < 350) { lastTap = 0; act(undo, 'undo'); } else lastTap = now;
+}, true);
+function act(f, id) { const can = !$(id).disabled; if (can) f(); say1(can ? (id === 'undo' ? 'تراجعت خطوة.' : 'أعدت الخطوة.') : id === 'undo' ? 'لا شيء لأتراجع عنه.' : 'لا شيء لأعيده.'); }
 on($('ink'), 'pointerdown', e => {
-  if (e.pointerType === 'pen') stylus = true;
+  if (e.pointerType === 'pen') sawPen();
+  if (e.pointerType === 'touch' && fingers.size > 1) return;                        // part of a gesture
   if (live && live.touch && e.pointerType === 'pen') { if (live.s?.p) get(cur.id).strokes.pop(); else if (live.prev) work.set(cur.id, live.prev); live = null; }      // the palm landed first
-  if (e.button || live || (stylus && e.pointerType === 'touch')) return;                                                // with a pen in use, touches are a resting hand
+  if (e.button || live || (pen.only && e.pointerType === 'touch')) return;
   e.preventDefault(); $('ink').focus({ preventScroll: true }); try { $('ink').setPointerCapture(e.pointerId); } catch { /* synthetic event */ }
   const w = work.get(cur.id), start = { id: e.pointerId, touch: e.pointerType === 'touch' };
   if (tool === 'edit') {
@@ -640,7 +683,7 @@ on($('ink'), 'pointerdown', e => {
     if (piece && piece.length < all.length) { live = { ...start, from0: pos(e), prev: w, piece }; return; }            // one part; elsewhere on the sheet the whole letter moves
     live = { id: e.pointerId, touch: e.pointerType === 'touch', at: pos(e), s: { m: 'move', x: 0, y: 0 } }; get(cur.id).strokes.push(live.s); return;
   }
-  const size = +$('size').value; const a = pos(e); live = { id: e.pointerId, touch: e.pointerType === 'touch', soft: { at: a, raw: a }, s: { m: tool, w: tool === 'erase' ? size * 2 : size, p: [...a], ...(tool === 'reed' && { a: pen.angle }) } }; turnNib(e);
+  parent = null; const size = +$('size').value; const a = pos(e); live = { id: e.pointerId, touch: e.pointerType === 'touch', born: performance.now(), soft: { at: a, raw: a }, s: { m: tool, w: tool === 'erase' ? size * 2 : size, p: [...a], ...(tool === 'reed' && { a: pen.angle }) } }; turnNib(e);
   get(cur.id).strokes.push(live.s); redraw();
 });
 on($('ink'), 'pointermove', e => {
@@ -657,7 +700,7 @@ on($('ink'), 'pointermove', e => {
     const a = pos(e); let x = a[0] - live.at[0], y = a[1] - live.at[1]; if (e.shiftKey || ruler) { if (Math.abs(x) > Math.abs(y)) y = 0; else x = 0; }
     live.s.x = +x.toFixed(2); live.s.y = +y.toFixed(2); redraw(); return;
   }
-  const all = e.getCoalescedEvents?.() || [], straight = ruler || e.shiftKey;
+  parent = e; const all = e.getCoalescedEvents?.() || [], straight = ruler || e.shiftKey;
   for (const q of all.length && !straight ? all : [e]) { const a = pos(q); live.raw = a; if (straight) { live.soft = { at: a, raw: a }; extend(a, true); } else for (const b of steady(a)) extend(b, false); if (!straight) turnNib(q); }
   redraw();
 });
@@ -713,9 +756,10 @@ function count() {
 }
 // Nuqta, the dot that lives on the bar: says one short thing at a time
 let said = -1, taught = false; const CHEERS = [[0, 'أهلًا! أنا نقطة. ابدأ بأي حرف تحبه.'], [1, 'أول حرف! بداية حلوة.'], [3, 'يدك بدأت تأخذ أسلوبها.'], [8, 'جرّب «أنشئ الخط» وشوف حروفك تتكلم.'], [15, 'انسخ الهياكل ووفّر على يدك نصف الطريق.'], [28, 'ثمانية وعشرون! كأنها أبجدية كاملة.'], [60, 'هذا صار خطًا له شخصية.'], [117, 'ما شاء الله، همّة خطّاط.'], [200, 'بقي القليل. أنا فخورة بك.'], [291, 'اكتملت كلها! هذا خطك أنت.']];
+let cheerTimer = 0; function say1(t) { $('cheer').textContent = t; hop(); clearTimeout(cheerTimer); cheerTimer = setTimeout(() => { cheerTimer = 0; cheer(said); }, 3500); }
 function hop() { const q = $('nuqta'); q.classList.remove('hop'); q.getBoundingClientRect(); q.classList.add('hop'); }
 function cheer(n) {
-  const k = CHEERS.filter(c => n >= c[0]).length - 1, wait = T.cells.find(c => has(c.id) && pending(c)); if (n > said && said >= 0) hop(); said = n;
+  const k = CHEERS.filter(c => n >= c[0]).length - 1, wait = T.cells.find(c => has(c.id) && pending(c)); if (n > said && said >= 0) hop(); said = n; if (cheerTimer) return;
   if (!taught && join.on && joins(cur) && has(cur.id)) { taught = true; $('cheer').textContent = 'الجزء الأزرق هو الوصلة، أرسمه عنك في كل حرف.'; return; }
   $('cheer').textContent = wait && n ? `${wait.k === 'lig' ? wait.t : title(wait)} ينتظر نقاطه، لا تنسني!` : CHEERS[k][1];
 }
@@ -820,7 +864,7 @@ try { $('family').value = localStorage.getItem('khat-name') || 'خط يدي'; on
 // ---------- start ----------
 on(window, 'resize', () => { if (!live) fit(); });
 panel();
-show(cur); tiles(); count();
+show(cur); theme(root.dataset.theme); count();
 let width = 0;
 new ResizeObserver(() => { if (width === innerWidth || live) return; width = innerWidth; fit(); grow(); }).observe(document.body);
 store.load().then(() => { tiles(); fit(); count(); measureSoon(); });
