@@ -31,13 +31,15 @@
     <div class="sheet">
       <div class="cap"><b id="cname"></b><span id="cform"></span></div>
       <div id="paper"><canvas id="guide"></canvas><canvas id="ink" tabindex="0" aria-label="لوحة رسم الحرف"></canvas></div>
+      <div id="warn" role="status" hidden><span id="warntext"></span><button id="same">وحّد السمك</button><button id="keep">إبقاء</button></div>
+      <div id="from" hidden></div>
     </div>
     <div class="tools" role="toolbar" aria-label="أدوات الرسم">
       <div class="seg" id="tool">
-        <button data-t="pen" aria-pressed="true">قلم مدوّر</button><button data-t="reed" aria-pressed="false">قصبة خط</button><button data-t="erase" aria-pressed="false">ممحاة</button>
+        <button data-t="pen" aria-pressed="true">قلم مدوّر</button><button data-t="reed" aria-pressed="false">قصبة خط</button><button data-t="erase" aria-pressed="false">ممحاة</button><button data-t="move" aria-pressed="false">تحريك</button>
       </div>
       <button id="ruler" aria-pressed="false" title="أو اضغط Shift أثناء الرسم">خط مستقيم <kbd>Shift</kbd></button>
-      <label class="size">السُّمك <input id="size" type="range" min="2" max="16" step=".5" value="7.5"></label>
+      <label class="size">السُّمك <output id="sizev" for="size">7.5</output> <input id="size" type="range" min="2" max="16" step=".5" value="7.5"></label>
       <div class="acts"><button id="undo">تراجع</button><button id="redo">إعادة</button><button id="clear">مسح الخانة</button></div>
       <div class="move"><button id="prev">السابق</button><button id="next">التالي</button></div>
     </div>
@@ -65,7 +67,7 @@
 
 <section id="help">
   <div><h2>الورقة والقلم</h2><p>استخدم قلمًا أسود واضحًا، وارسم فوق الحرف الرمادي أو بجانبه بنفس الحجم. مرّر الوصلات على الخط الأزرق حتى النقطة الصفراء. اطبع بخيار «ملاءمة الصفحة»، وأظهر المربعات السوداء الأربعة كلها عند التصوير.</p></div>
-  <div><h2>ما الذي يدخل في الخط</h2><p>كل خانة فيها رسم تدخل، والفارغة تُترك. الحرف المرسوم بشكل واحد يُستعمل في كل مواضعه إلى أن ترسم بقية أشكاله. صفحات الكلمات في آخر الورقة للتدريب فقط ولا يقرؤها الموقع.</p></div>
+  <div><h2>ما الذي يدخل في الخط</h2><p>كل خانة فيها رسم تدخل، والفارغة تُترك. الحرف المرسوم بشكل واحد يُستعمل في كل مواضعه إلى أن ترسم بقية أشكاله. وإذا نسخت هيكلًا إلى حرف منقوط، فلن يدخل الخط حتى ترسم نقاطه. صفحات الكلمات في آخر الورقة للتدريب فقط ولا يقرؤها الموقع.</p></div>
   <div><h2>تثبيت الخط</h2><p>في ويندوز: افتح الملف واضغط «تثبيت». في ماك: افتحه واضغط «Install Font». بعدها أعد تشغيل Word أو برنامج التصميم. السواش يظهر في البرامج التي تدعم ميزات OpenType.</p></div>
   <div><h2>خصوصية رسوماتك</h2><p>كل شيء يحدث داخل متصفحك. لا تُرفع رسوماتك ولا ملفاتك إلى أي خادم، ولا يحتاج الموقع حسابًا ولا إنترنت بعد فتحه.</p></div>
 </section>

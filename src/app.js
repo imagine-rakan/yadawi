@@ -14,12 +14,14 @@ const sub = c => c.n ? '' : (c.k === 'swash' ? 'سواش، ' : '') + FORM[c.f];
 // ---------- what has been drawn: id -> {strokes, redo, mask} ----------
 const work = new Map(), traced = new Map();
 const get = id => { if (!work.has(id)) work.set(id, { strokes: [], redo: [], mask: null }); return work.get(id); };
-const has = id => { const w = work.get(id); return !!w && (w.strokes.some(s => s.m !== 'erase') || !!w.mask); };
+const has = id => { const w = work.get(id); return !!w && (w.strokes.some(s => s.m !== 'erase' && s.m !== 'move') || !!w.mask); };
 
-function maskOf(m) {                                        // cropped alpha -> small canvas
+const masks = new WeakMap();
+function maskCanvas(m) {                                    // cropped alpha -> small canvas, made when first painted
+  if (masks.has(m)) return masks.get(m);
   const c = el('canvas', { width: m.w, height: m.h }), x = c.getContext('2d'), d = x.createImageData(m.w, m.h);
-  for (let i = 0; i < m.a.length; i++) d.data[i * 4 + 3] = m.a[i];
-  x.putImageData(d, 0, 0); return { ...m, c };
+  for (let i = 0; i < m.a.length; i++) d.data.set([18, 20, 26, m.a[i]], i * 4);
+  x.putImageData(d, 0, 0); masks.set(m, c); return c;
 }
 function crop(a, W, H) {
   let x0 = W, x1 = -1, y0 = H, y1 = -1;
@@ -27,7 +29,7 @@ function crop(a, W, H) {
   if (x1 < 0) return null;
   const w = x1 - x0 + 1, h = y1 - y0 + 1, o = new Uint8Array(w * h);
   for (let y = 0; y < h; y++) o.set(a.subarray((y + y0) * W + x0, (y + y0) * W + x0 + w), y * w);
-  return maskOf({ x: x0, y: y0, w, h, a: o });
+  return { x: x0, y: y0, w, h, a: o };
 }
 
 const store = (() => {
@@ -48,7 +50,7 @@ const store = (() => {
       const d = await open; if (!d) return;
       await new Promise(r => {
         const q = d.transaction('cells').objectStore('cells').openCursor(); q.onerror = r;
-        q.onsuccess = () => { const c = q.result; if (!c) return r(); if (byId.has(c.key) && !work.has(c.key)) work.set(c.key, { strokes: c.value.strokes || [], redo: [], mask: c.value.mask ? maskOf(c.value.mask) : null }); c.continue(); };
+        q.onsuccess = () => { const c = q.result; if (!c) return r(); if (byId.has(c.key) && !work.has(c.key)) work.set(c.key, { strokes: c.value.strokes || [], redo: [], mask: c.value.mask || null }); c.continue(); };
       });
     },
   };
@@ -84,8 +86,18 @@ function stroke(g, s) {
 function paintInk(g, k, w) {                                // k: pixels per point
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, g.canvas.width, g.canvas.height); if (!w) return;
   g.setTransform(k, 0, 0, k, 0, 0);
-  if (w.mask) g.drawImage(w.mask.c, w.mask.x / Q, w.mask.y / Q, w.mask.w / Q, w.mask.h / Q);
-  for (const s of w.strokes) stroke(g, s);
+  paintItems(g, w.strokes, w.mask);
+}
+// a 'move' shifts everything drawn before it; a 'copy' holds the whole drawing of another cell
+function paintItems(g, items, mask) {
+  let x = 0, y = 0; for (const s of items) if (s.m === 'move') { x += s.x; y += s.y; }
+  g.save(); g.translate(x, y); if (mask) g.drawImage(maskCanvas(mask), mask.x / Q, mask.y / Q, mask.w / Q, mask.h / Q);
+  for (const s of items) {
+    if (s.m === 'move') g.translate(-s.x, -s.y);
+    else if (s.m === 'copy') { g.save(); g.translate(s.x, s.y); paintItems(g, s.items, s.mask); g.restore(); }
+    else stroke(g, s);
+  }
+  g.restore();
 }
 const paths = new Map(), P = d => { if (!paths.has(d)) paths.set(d, new Path2D(d)); return paths.get(d); };
 function paintGuide(g, k, c, small) {
@@ -105,6 +117,117 @@ function paintGuide(g, k, c, small) {
   c.num.forEach(([x, y], i) => { dot(x, y, 3.7, ['#12b76a', '#f79009'][i]); g.fillStyle = '#fff'; g.fillText(i + 1, x, y + .3); });
 }
 
+// ---------- copying one form into another ----------
+// Letters that share a body, per position: noon and yeh look like beh only at the start and in the middle of a word.
+const ENDS = ['اأإآ', 'بتث', 'جحخ', 'دذ', 'رز', 'سش', 'صض', 'طظ', 'عغ', 'هة', 'وؤ', 'يىئ'], STARTS = ['بتثنيئ', 'جحخ', 'سش', 'صض', 'طظ', 'عغ', 'فق'];
+const bodyKey = (t, f) => [...t].map((ch, i, a) => ((i < a.length - 1 ? !T.rightOnly.includes(ch) : f === 'ini' || f === 'med') ? STARTS : ENDS).find(g => g.includes(ch)) || ch).join('|');
+const kin = (a, b) => a.k === b.k && a.t.length === b.t.length && bodyKey(a.t, a.f) === bodyKey(b.t, a.f) && bodyKey(a.t, b.f) === bodyKey(b.t, b.f);
+const siblings = c => c.k === 'letter' || c.k === 'lig' ? T.cells.filter(o => o !== c && o.f === c.f && kin(o, c)) : [];
+const name = c => c.k === 'lig' ? c.t : title(c);
+
+const gB = el('canvas').getContext('2d', { willReadFrequently: true });
+function alphaOf(c, paint) {
+  const W = gB.canvas.width = Math.round(c.w * Q), H = gB.canvas.height = Math.round(T.h * Q); paint(gB);
+  const d = gB.getImageData(0, 0, W, H).data, a = new Uint8ClampedArray(W * H); for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3]; return [a, W, H];
+}
+function pieces(a, W, H) {                                  // separate blobs of ink, as lists of pixels
+  const seen = new Uint8Array(a.length), out = [];
+  for (let s = 0; s < a.length; s++) if (a[s] > 24 && !seen[s]) {
+    const q = [s]; seen[s] = 1;
+    for (let i = 0; i < q.length; i++) { const x = q[i] % W, y = q[i] / W | 0; for (let dy = -1; dy < 2; dy++) for (let dx = -1; dx < 2; dx++) { const X = x + dx, Y = y + dy, k = Y * W + X; if (X >= 0 && Y >= 0 && X < W && Y < H && a[k] > 24 && !seen[k]) { seen[k] = 1; q.push(k); } } }
+    out.push(q);
+  }
+  return out;
+}
+const models = new Map();
+function model(c) {                                         // the grey letter split into its body and its dots or hamza
+  if (!models.has(c.id)) {
+    const [a, W, H] = alphaOf(c, g => { g.setTransform(Q, 0, 0, Q, 0, 0); g.fill(P(c.path)); }), all = pieces(a, W, H).filter(q => q.length > 2 * Q * Q);
+    const x = (c.jl != null ? c.l0 + 3 : c.jr != null ? c.r0 - 3 : 0) * Q, y = (c.base - T.join * T.S) * Q, gap = q => Math.min(...q.filter((_, i) => i % 5 === 0).map(k => Math.hypot(k % W - x, (k / W | 0) - y)));
+    const main = all.reduce((m, q) => (c.jl != null || c.jr != null ? gap(q) < gap(m) : q.length > m.length) ? q : m), few = q => q.filter((_, i) => i % 9 === 0).map(k => [k % W, k / W | 0]);
+    models.set(c.id, { body: few(main), marks: all.filter(q => q !== main).flatMap(few) });
+  }
+  return models.get(c.id);
+}
+function bodyOf(c) {                                        // a drawing without its dots
+  const [a, W, H] = alphaOf(c, g => paintInk(g, Q, work.get(c.id))), m = model(c); if (!m.marks.length) return crop(a, W, H);
+  const far = (k, set) => { let d = 1e9; const x = k % W, y = k / W | 0; for (const p of set) d = Math.min(d, (p[0] - x) ** 2 + (p[1] - y) ** 2); return d; };
+  const all = pieces(a, W, H), dots = all.filter(q => { const s = q.filter((_, i) => i % Math.ceil(q.length / 60) === 0); return s.filter(k => far(k, m.marks) < far(k, m.body)).length > s.length / 2; });
+  if (dots.length < all.length) for (const q of dots) for (const k of q) a[k] = 0;
+  return crop(a, W, H);
+}
+const drew = w => w.strokes.some(s => s.m === 'pen' || s.m === 'reed' || (s.m === 'copy' && !s.body)) || !!w.mask;
+const copied = id => { const w = work.get(id); return !!w && !drew(w) && w.strokes.some(s => s.body) && !w.strokes.some(s => s.m === 'erase'); };     // a body nobody touched since
+const pending = c => { const w = work.get(c.id); return !!w && !drew(w) && w.strokes.some(s => s.body) && model(c).marks.length > 0; };                 // still waits for its dots
+const ready = c => has(c.id) && !pending(c);
+
+function previous() { const i = T.cells.indexOf(cur); return T.cells.slice(0, i).reverse().find(ready) || T.cells.slice(i + 1).find(ready); }
+function related() {                                        // the cell drawn before, then the letter's other forms, then letters of the same body
+  const p = previous(), rank = c => c === p ? 0 : c.t === cur.t ? 1 : kin(c, cur) ? (c.f === cur.f ? 2 : 3) : cur.k === 'lig' && cur.t.includes(c.t) ? 4 : 9;
+  return T.cells.filter(c => c !== cur && ready(c)).map(c => [rank(c), c]).filter(x => x[0] < 9).sort((a, b) => a[0] - b[0]).slice(0, 5).map(x => x[1]);
+}
+function align(a, b) {                                      // where a's drawing belongs in b: match the part the two forms share
+  const end = c => c.jl == null, start = c => c.jr == null, letter = c => c.k === 'letter' || c.k === 'lig' || c.k === 'swash';
+  if (letter(a) && letter(b) && (a.t === b.t || kin(a, b))) {
+    if (end(a) && end(b)) return [b.num[1][0] - a.num[1][0], b.num[1][1] - a.num[1][1]];
+    if (!end(a) && !end(b)) return [b.jl - a.jl, b.base - a.base];
+    if (start(a) && start(b)) return [b.num[0][0] - a.num[0][0], b.num[0][1] - a.num[0][1]];
+    if (!start(a) && !start(b)) return [b.jr - a.jr, b.base - a.base];
+  }
+  return [(b.b0 + b.b1 - a.b0 - a.b1) / 2, b.base - a.base];
+}
+function copyItem(c, to, mask) {                            // to a sister letter goes the body alone, to another form of the letter everything
+  const [x, y] = align(c, to), o = { m: 'copy', x: +x.toFixed(2), y: +y.toFixed(2), w: widthOf(work.get(c.id)) };
+  if (c.t !== to.t && kin(c, to)) return { ...o, items: [], mask: mask || bodyOf(c), body: 1 };
+  const w = work.get(c.id); return { ...o, items: structuredClone(w.strokes), mask: w.mask };
+}
+function copyFrom(c) { const w = get(cur.id); w.strokes.push(copyItem(c, cur)); w.redo = []; changed(); }
+const targets = c => ready(c) ? siblings(c).filter(o => !has(o.id) || copied(o.id)) : [];
+function spread() {
+  const list = targets(cur), m = bodyOf(cur); if (!m) return;
+  for (const o of list) { work.set(o.id, { strokes: [copyItem(cur, o, m)], redo: [], mask: null }); touched(o.id); }
+  count(); sources();
+}
+function sources() {
+  const src = related(), to = targets(cur), wait = siblings(cur).filter(pending), box = $('from'), fresh = to.filter(o => !has(o.id));
+  const sig = o => o.id + work.get(o.id)?.strokes.length, key = [cur.id, ...src.map(sig), '>', ...to.map(sig), '>', ...wait.map(sig)].join();
+  if (box.dataset.key === key) return; box.dataset.key = key; box.hidden = !src.length && !to.length && !wait.length;
+  const button = (p, f, ...kids) => { const b = el('button', p, ...kids); on(b, 'click', f); return b; }, out = [], p = previous();
+  if (p) out.push(button({ id: 'copy', title: `يضع ${name(p)} في هذه الخانة لتعدّل عليه` }, () => copyFrom(p), 'نسخ السابق'));
+  for (const c of src) {
+    const h = 88, v = el('canvas', { height: h, width: Math.round(h * c.w / T.h) }), b = button({ className: 'pic', title: 'انسخ من ' + [title(c), sub(c)].filter(Boolean).join('، ') }, () => copyFrom(c), v);
+    b.setAttribute('aria-label', b.title); paintInk(v.getContext('2d'), h / T.h, work.get(c.id)); out.push(b);
+  }
+  if (fresh.length || (to.length && !has(to[0].id))) out.push(button({ id: 'spread', title: 'ينسخ الجسم بدون النقاط إلى الحروف التي تشترك معه في هذا الموضع' }, spread, `انسخ الهيكل إلى ${fresh.map(name).join('، ')}`));
+  else if (to.length) out.push(button({ id: 'spread', className: 'again', title: 'يستبدل النسخ التي لم تعدّل عليها' }, spread, 'حدّث الهيكل في أخواته'));
+  if (wait.length) out.push(el('span', { textContent: 'أضف النقاط إلى' }), ...wait.map(c => button({ className: 'todo' }, () => show(c), name(c))));
+  box.replaceChildren(...out);
+}
+
+// ---------- keeping one pen width ----------
+const widthOf = w => Math.max(0, ...(w?.strokes || []).filter(s => s.m !== 'erase').map(s => s.w || 0));
+const accepted = new Set(); let odd = null;                 // widths the person chose to keep; the stroke being questioned
+function usualWidth() {                                     // of the shape copied into this cell, else the commonest among cells of the same sort
+  const here = work.get(cur.id)?.strokes.find(s => s.m === 'copy' && !s.body)?.w; if (here) return here;
+  const sort = c => ['letter', 'lig', 'swash'].includes(c.k) ? 'letter' : c.k, n = new Map(); let best = 0;
+  for (const c of T.cells) if (c !== cur && sort(c) === sort(cur)) { const w = widthOf(work.get(c.id)); if (w) { n.set(w, (n.get(w) || 0) + 1); if (!best || n.get(w) >= n.get(best)) best = w; } }
+  return best;
+}
+function checkWidth(s) {
+  let long = 0; for (let i = 3; i < s.p.length; i += 3) long += Math.hypot(s.p[i] - s.p[i - 3], s.p[i + 1] - s.p[i - 2]);
+  const use = usualWidth(); if (!use || s.w === use || accepted.has(s.w) || long < s.w * 1.6) return warn(null);       // dots may have their own size
+  warn({ s, use, id: cur.id });
+}
+function warn(o) { odd = o; $('warn').hidden = !o; if (o) $('warntext').textContent = `رسمت هذا الخط بسمك ${o.s.w}، وبقية حروفك بسمك ${o.use}. اختلاف السمك يظهر في الخط النهائي.`; }
+const setSize = v => { $('size').value = v; $('sizev').textContent = v; };
+on($('same'), 'click', () => {
+  if (!odd) return; const { s, use, id } = odd, was = s.w;
+  for (const q of work.get(id)?.strokes || []) if (q.w === was && (q.m === 'pen' || q.m === 'reed')) q.w = use;
+  setSize(use); warn(null); changed();
+});
+on($('keep'), 'click', () => { if (odd) accepted.add(odd.s.w); warn(null); });
+on($('size'), 'input', () => setSize($('size').value));
+
 // ---------- drawing board ----------
 let cur = T.cells.find(c => c.t === 'ب'), group = 'letter', scale = 1, tool = 'pen', live = null;
 const gG = $('guide').getContext('2d'), gI = $('ink').getContext('2d');
@@ -114,17 +237,18 @@ function fit() {
   for (const c of [$('guide'), $('ink')]) { c.width = Math.round(cur.w * scale); c.height = Math.round(T.h * scale); c.style.width = cur.w * css + 'px'; c.style.height = T.h * css + 'px'; }
   paintGuide(gG, scale, cur); paintInk(gI, scale, work.get(cur.id)); buttons();
 }
-function buttons() { const w = work.get(cur.id); $('undo').disabled = !w?.strokes.length; $('redo').disabled = !w?.redo.length; $('clear').disabled = !w || (!w.strokes.length && !w.mask); }
+function buttons() {
+  if (odd && !work.get(cur.id)?.strokes.includes(odd.s)) warn(null);                // the stroke was undone or cleared
+  const w = work.get(cur.id); $('cform').textContent = pending(cur) ? sub(cur) + '، ارسم النقاط لإكماله' : sub(cur); $('undo').disabled = !w?.strokes.length; $('redo').disabled = !w?.redo.length; $('clear').disabled = !w || (!w.strokes.length && !w.mask); sources(); }
 function show(c, focus) {
-  cur = c; $('cname').textContent = title(c); $('cform').textContent = sub(c);
+  if (c !== cur) warn(null);
+  cur = c; $('cname').textContent = title(c);
   if (group !== c.k) { group = c.k; tabs(); tiles(); } else document.querySelectorAll('.tile').forEach(t => t.setAttribute('aria-current', t.dataset.id === c.id));
   fit(); if (focus) (innerWidth > 960 ? $('draw') : document.querySelector('.studio')).scrollIntoView({ block: 'start' });
 }
 const step = d => { const c = T.cells[T.cells.indexOf(cur) + d]; if (c) show(c); };
-function changed() {
-  const id = cur.id, t = document.querySelector(`.tile[data-id="${CSS.escape(id)}"]`);
-  traced.delete(id); store.put(id); paintInk(gI, scale, work.get(id)); if (t) thumb(t); buttons(); count();
-}
+function touched(id) { const t = document.querySelector(`.tile[data-id="${CSS.escape(id)}"]`); traced.delete(id); store.put(id); if (t) thumb(t); }
+function changed() { touched(cur.id); paintInk(gI, scale, work.get(cur.id)); buttons(); count(); }
 const pos = e => {
   const r = $('ink').getBoundingClientRect(), f = e.pointerType === 'pen' && e.pressure ? .55 + .7 * e.pressure : 1;
   return [+((e.clientX - r.left) / r.width * cur.w).toFixed(2), +((e.clientY - r.top) / r.height * T.h).toFixed(2), +f.toFixed(2)];
@@ -145,21 +269,28 @@ function extend(a, straight) {                              // add a point, or p
 on($('ink'), 'pointerdown', e => {
   if (e.button || live) return;
   e.preventDefault(); $('ink').focus({ preventScroll: true }); try { $('ink').setPointerCapture(e.pointerId); } catch { /* synthetic event */ }
+  if (tool === 'move') {
+    if (!has(cur.id)) return; live = { id: e.pointerId, at: pos(e), s: { m: 'move', x: 0, y: 0 } }; get(cur.id).strokes.push(live.s); return;
+  }
   const size = +$('size').value; live = { id: e.pointerId, s: { m: tool, w: tool === 'erase' ? size * 2 : size, p: pos(e) } };
   get(cur.id).strokes.push(live.s); paintInk(gI, scale, work.get(cur.id));
 });
 on($('ink'), 'pointermove', e => {
   if (!live || e.pointerId !== live.id) return;
+  if (live.at) {                                            // moving: Shift keeps it level or upright
+    const a = pos(e); let x = a[0] - live.at[0], y = a[1] - live.at[1]; if (e.shiftKey || ruler) { if (Math.abs(x) > Math.abs(y)) y = 0; else x = 0; }
+    live.s.x = +x.toFixed(2); live.s.y = +y.toFixed(2); paintInk(gI, scale, work.get(cur.id)); return;
+  }
   const all = e.getCoalescedEvents?.() || [], straight = ruler || e.shiftKey;
   for (const q of all.length && !straight ? all : [e]) extend(pos(q), straight);
   paintInk(gI, scale, work.get(cur.id));
 });
-for (const t of ['pointerup', 'pointercancel']) on($('ink'), t, e => { if (!live || e.pointerId !== live.id) return; live = null; get(cur.id).redo = []; changed(); });
+for (const t of ['pointerup', 'pointercancel']) on($('ink'), t, e => { if (!live || e.pointerId !== live.id) return; const s = live.s; live = null; if (s.m === 'move' && !s.x && !s.y) { get(cur.id).strokes.pop(); return; } get(cur.id).redo = []; changed(); if (s.m === 'pen' || s.m === 'reed') checkWidth(s); });
 const undo = () => { const w = work.get(cur.id); if (w?.strokes.length) { w.redo.push(w.strokes.pop()); changed(); } };
 const redo = () => { const w = work.get(cur.id); if (w?.redo.length) { w.strokes.push(w.redo.pop()); changed(); } };
 on($('undo'), 'click', undo); on($('redo'), 'click', redo); on($('prev'), 'click', () => step(-1)); on($('next'), 'click', () => step(1));
 on($('clear'), 'click', () => { work.delete(cur.id); changed(); });
-on($('tool'), 'click', e => { if (!e.target.dataset.t) return; tool = e.target.dataset.t; for (const b of $('tool').children) b.setAttribute('aria-pressed', b === e.target); });
+on($('tool'), 'click', e => { if (!e.target.dataset.t) return; tool = e.target.dataset.t; $('ink').style.cursor = tool === 'move' ? 'move' : ''; for (const b of $('tool').children) b.setAttribute('aria-pressed', b === e.target); });
 for (const t of ['keydown', 'keyup']) on(document, t, e => {                         // Shift pressed or released while the pointer rests
   if (e.key === 'Shift' && live?.last && !e.repeat && !ruler) { extend(live.last, t === 'keydown'); paintInk(gI, scale, work.get(cur.id)); }
 });
@@ -176,13 +307,13 @@ on(document, 'keydown', e => {
 // ---------- cells overview ----------
 function tabs() {
   $('tabs').replaceChildren(...GROUPS.map(([k, n]) => {
-    const all = T.cells.filter(c => c.k === k), b = el('button', { role: 'tab' }, n, el('small', { textContent: `${all.filter(c => has(c.id)).length}/${all.length}` }));
+    const all = T.cells.filter(c => c.k === k), b = el('button', { role: 'tab' }, n, el('small', { textContent: `${all.filter(ready).length}/${all.length}` }));
     b.setAttribute('aria-selected', k === group); on(b, 'click', () => show(all.find(q => !has(q.id)) || all[0])); return b;
   }));
 }
 function thumb(t) {
   const c = byId.get(t.dataset.id), v = t.firstChild, k = v.width / c.w, g = v.getContext('2d'), h = has(c.id);
-  t.classList.toggle('has', h); if (h) paintInk(g, k, work.get(c.id)); else paintGuide(g, k, c, true);
+  t.classList.toggle('has', h); t.classList.toggle('wait', h && pending(c)); if (h) paintInk(g, k, work.get(c.id)); else paintGuide(g, k, c, true);
 }
 function tiles() {
   $('tiles').className = group === 'swash' ? 'wide' : '';
@@ -192,7 +323,7 @@ function tiles() {
   }));
 }
 function count() {
-  const n = T.cells.filter(c => has(c.id)).length;
+  const n = T.cells.filter(ready).length;
   $('done').textContent = n; $('total').textContent = `من ${T.cells.length} شكلًا، ولا يلزم إكمالها`;
   $('fill').style.width = n / T.cells.length * 100 + '%'; if (!making) $('make').disabled = !n; tabs();
 }
@@ -243,18 +374,15 @@ const PRE = {
   'تشكيل': 'الْعِلْمُ نُورٌ وَالْجَهْلُ ظَلَامٌ', 'أرقام': '٠١٢٣٤٥٦٧٨٩ 0123456789', 'تراكيب': 'محمد في الجبل، لمحة من الحب، كل سلام',
 };
 let font = null, face = null, seq = 0;
-const gR = el('canvas').getContext('2d', { willReadFrequently: true });
 function glyph(c) {
   if (!traced.has(c.id)) {
-    const W = gR.canvas.width = Math.round(c.w * Q), H = gR.canvas.height = Math.round(T.h * Q); paintInk(gR, Q, work.get(c.id));
-    const d = gR.getImageData(0, 0, W, H).data, a = new Uint8ClampedArray(W * H); for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3];
-    traced.set(c.id, traceCell(T, c, a));
+    traced.set(c.id, traceCell(T, c, alphaOf(c, g => paintInk(g, Q, work.get(c.id)))[0]));
   }
   return traced.get(c.id);
 }
 const familyName = () => $('family').value.trim() || 'خط يدي';
 async function make(quiet) {
-  const todo = T.cells.filter(c => has(c.id)), b = $('make'), label = 'أرسل رسوماتي وأنشئ الخط'; if (!todo.length || making) return;
+  const todo = T.cells.filter(ready), b = $('make'), label = 'أرسل رسوماتي وأنشئ الخط'; if (!todo.length || making) return;
   making = b.disabled = true; const drawn = new Map();
   try {
     for (let i = 0; i < todo.length; i++) {
