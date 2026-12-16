@@ -12,19 +12,20 @@ export function buildFont(T, drawn, family) {
   uni.set(32, add({ name: 'space', adv: 260 })); uni.set(0xA0, uni.get(32));
   for (const c of T.cells) {
     const g = drawn.get(c.id); if (!g) continue;
-    const o = { name: 'uni' + hex(c.t) + (FEAT[c.f] || '') + (c.k === 'swash' ? '.swsh' : ''), adv: g.adv, contours: g.contours, box: g.box, cls: c.k === 'mark' ? 3 : c.k === 'lig' ? 2 : 1 };
+    const o = { name: 'uni' + hex(c.t) + (FEAT[c.f] || '') + (c.k === 'swash' ? '.swsh' : ''), adv: g.adv, contours: g.contours, box: g.box, cls: c.k === 'mark' ? 3 : c.k === 'lig' || [...c.t].length > 1 ? 2 : 1 };
     if (c.k === 'mark') {                                  // centre a mark on x = 0, no width
       const d = Math.round((g.box[0] + g.box[2]) / 2);
       o.adv = 0; o.contours = g.contours.map(k => k.map(p => ({ ...p, x: p.x - d }))); o.box = [g.box[0] - d, g.box[1], g.box[2] - d, g.box[3]];
     }
     gid.set(c.id, add(o));
   }
+  for (const c of T.cells) if (c.k === 'own' && gid.has(c.id) && [...c.t].length === 1) uni.set(c.t.codePointAt(0), gid.get(c.id));
   const L = (ch, f) => gid.get(`letter:${ch}:${f}`), letters = Object.keys(T.names);
   for (const c of T.cells) if (['digit', 'sign', 'mark'].includes(c.k) && gid.has(c.id)) uni.set(c.t.codePointAt(0), gid.get(c.id));
   for (const ch of letters) {                              // the isolated form, or another drawn form when it is missing
     const g = L(ch, 'iso') ?? L(ch, 'ini') ?? L(ch, 'fin') ?? L(ch, 'med'); if (g != null) uni.set(ch.codePointAt(0), g);
   }
-  const ligs = T.cells.filter(c => c.k === 'lig' && gid.has(c.id));
+  const ligs = T.cells.filter(c => (c.k === 'lig' || (c.k === 'own' && [...c.t].length > 1)) && gid.has(c.id));      // a whole word of one's own is a ligature too
   for (const c of ligs) for (const ch of c.t) {            // a ligature needs its letters in the font: show a box for undrawn ones
     const u = ch.codePointAt(0); if (!uni.has(u)) uni.set(u, add({ name: 'missing' + hex(ch), adv: 300, box: [50, 0, 250, 260], contours: frame(50, 0, 250, 260, 22) }));
   }
@@ -35,7 +36,7 @@ export function buildFont(T, drawn, family) {
 
   const seen = new Set(), rules = { rlig: [], liga: [] };
   for (const f of ['iso', 'fin', 'ini', 'med']) for (const c of ligs.filter(q => q.f === f)) {
-    const ch = [...c.t], joins = i => i >= 0 && i < ch.length - 1 && !T.rightOnly.includes(ch[i]);
+    const ch = [...c.t], arabic = q => q in T.names && q !== 'ء', joins = i => i >= 0 && i < ch.length - 1 && arabic(ch[i]) && arabic(ch[i + 1]) && !T.rightOnly.includes(ch[i]);
     const from = ch.map((q, i) => {
       const before = i ? joins(i - 1) : f === 'fin' || f === 'med', after = i < ch.length - 1 ? joins(i) : f === 'ini' || f === 'med';
       const k = before && after ? 'med' : before ? 'fin' : after ? 'ini' : 'iso';

@@ -7,7 +7,12 @@ import { simplify, fewer, thin, curve, handles, segment, bezier, relax, soften, 
 const $ = id => document.getElementById(id), on = (e, t, f, o) => e.addEventListener(t, f, o);
 const el = (tag, p = {}, ...kids) => { const e = Object.assign(document.createElement(tag), p); e.append(...kids); return e; };
 const byId = new Map(T.cells.map(c => [c.id, c]));
-const GROUPS = [['letter', 'الحروف'], ['lig', 'التراكيب'], ['swash', 'السواش'], ['digit', 'الأرقام'], ['sign', 'الترقيم والرموز'], ['mark', 'التشكيل']];
+// Glyphs people add themselves: one character, a whole word that becomes one glyph, a shape of their own, or a blank of a set width
+const own = []; try { own.push(...JSON.parse(localStorage.getItem('khat-own') || '[]')); } catch { /* storage is off */ }
+const saveOwn = () => { try { localStorage.setItem('khat-own', JSON.stringify(own)); } catch { /* storage is off */ } };
+function cellOf(o) { const base = T.cells[0], w = [...o.t].length > 1 ? 337.95 : 168.97, b = [...o.t].length > 1 ? 60 : 50; return { id: o.id, k: 'own', t: o.t, f: 'iso', n: o.n, blank: o.blank, adv: o.adv, p: 0, w, base: base.base, path: '', l0: b - 3.4, r0: w - b + 3.4, b0: b, b1: w - b, red: [], num: [] }; }
+for (const o of own) { const c = cellOf(o); T.cells.push(c); byId.set(c.id, c); }
+const GROUPS = [['letter', 'الحروف'], ['lig', 'التراكيب'], ['swash', 'السواش'], ['digit', 'الأرقام'], ['sign', 'الترقيم والرموز'], ['mark', 'التشكيل'], ['own', 'محارفي']];
 const FORM = { iso: 'منفصل', ini: 'أول الكلمة', med: 'وسط الكلمة', fin: 'آخر الكلمة' };
 const title = c => c.n || (c.k === 'lig' ? c.t : T.names[c.t] || c.t);
 const sub = c => c.n ? '' : (c.k === 'swash' ? 'سواش، ' : '') + FORM[c.f];
@@ -81,6 +86,11 @@ const store = (() => {
 })();
 
 // ---------- painting ----------
+// s.lean lists [length so far, direction, how much longer the mark is than wide], again as shares of the whole length
+function alongLean(s) {
+  const p = s.p, t = s.lean, c = [0]; for (let i = 3; i < p.length; i += 3) c.push(c.at(-1) + Math.hypot(p[i] - p[i - 3], p[i + 1] - p[i - 2])); const L = c.at(-1) || 1, T = t.at(-3) || 1;
+  return i => { const d = c[i] / L * T; let k = 0; while (k < t.length - 3 && t[k + 3] < d) k += 3; const j = Math.min(k + 3, t.length - 3), z = t[j] > t[k] ? Math.max(0, Math.min(1, (d - t[k]) / (t[j] - t[k]))) : 0, r = (t[k + 1] + (t[j + 1] - t[k + 1]) * z) * Math.PI / 180; return [Math.cos(r), Math.sin(r), t[k + 2] + (t[j + 2] - t[k + 2]) * z]; };
+}
 // Nib direction at each point. s.a is the angle chosen before writing; s.turn lists [length so far, angle] when the pen was
 // rotated while writing. Lengths are read as shares of the whole, so the turn survives simplifying and point editing.
 function nibAngles(s) {
@@ -105,6 +115,9 @@ function stroke(g, s) {
       g.moveTo(a[0] + a[3] * a[2], a[1] + a[4] * a[2]); g.lineTo(b[0] + b[3] * b[2], b[1] + b[4] * b[2]); g.lineTo(b[0] - b[3] * b[2], b[1] - b[4] * b[2]); g.lineTo(a[0] - a[3] * a[2], a[1] - a[4] * a[2]);
       g.closePath(); g.fill(); g.stroke();
     }
+  } else if (s.lean) {                                      // a round pen laid on its side: the mark grows along the way it leans
+    const at = alongLean(s), q = []; for (let i = 0; i < n; i++) { const a = i ? mid(i - 1, i) : [X(0), Y(0)], b = i < n - 1 ? mid(i, i + 1) : [X(i), Y(i)], [dx, dy, e] = at(i); for (let k = 0; k <= 4; k++) { const t = k / 4, m = 1 - t; q.push([m * m * a[0] + 2 * m * t * X(i) + t * t * b[0], m * m * a[1] + 2 * m * t * Y(i) + t * t * b[1], dx * e * s.w / 2, dy * e * s.w / 2, F(i)]); } }
+    for (let i = 0; i < q.length; i++) { const a = q[Math.max(0, i - 1)], b = q[i]; g.lineWidth = b[4]; g.beginPath(); g.moveTo(a[0] + a[2], a[1] + a[3]); g.lineTo(b[0] + b[2], b[1] + b[3]); g.lineTo(b[0] - b[2], b[1] - b[3]); g.lineTo(a[0] - a[2], a[1] - a[3]); g.closePath(); g.fill(); g.stroke(); }
   } else if (n === 1) { g.beginPath(); g.arc(X(0), Y(0), F(0) / 2, 0, 7); g.fill(); }
   else for (let i = 0; i < n; i++) {
     g.beginPath(); g.lineWidth = F(i);
@@ -143,7 +156,9 @@ function paintGuide(g, k, c, small) {
   g.fillStyle = K.ext; if (c.circle) g.fill(P(c.circle));
   if (c.jr != null) g.fillRect(c.r0 - 2, c.base - e, c.jr - c.r0 + 2, e);
   if (c.jl != null) g.fillRect(c.jl, c.base - e, c.l0 + 2 - c.jl, e);
-  g.fillStyle = K.model; g.fill(P(c.path)); if (small) return;
+  g.fillStyle = K.model; g.fill(P(c.path));
+  if (c.k === 'own' && (c.blank || !/[\ue000-\uf8ff]/.test(c.t))) { g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.direction = 'rtl'; const z = c.blank ? 20 : 78; g.font = `400 ${z}px "Segoe UI", "Geeza Pro", Tahoma, sans-serif`; const m = g.measureText(c.blank ? 'فارغ' : c.t).width, k = Math.min(1, c.w * .72 / m); g.font = g.font.replace(/[\d.]+px/, z * k + 'px'); g.fillText(c.blank ? 'فارغ' : c.t, c.w / 2, c.base); }
+  if (small) return;
   if (join.on) {                                            // the shared join, where this letter will meet its neighbours
     const h = joinWidth(), band = (x0, x1) => { g.fillStyle = K.band; g.fillRect(x0, jy - h / 2, x1 - x0, h); g.strokeStyle = '#1558e0'; g.lineWidth = .5; g.setLineDash([2, 1.6]); for (const y of [jy - h / 2, jy + h / 2]) { g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke(); } g.setLineDash([]); };
     if (c.jr != null) band(c.r0, c.jr); if (c.jl != null) band(c.jl, c.l0);
@@ -198,7 +213,7 @@ function bodyOf(c) {                                        // a drawing without
 const drew = w => w.strokes.some(s => s.m === 'pen' || s.m === 'reed' || s.m === 'shape' || (s.m === 'copy' && !s.body)) || !!w.mask;
 const copied = id => { const w = work.get(id); return !!w && !drew(w) && w.strokes.some(s => s.body) && !w.strokes.some(s => s.m === 'erase' || s.m === 'move' || s.edited); };     // a body nobody touched since
 const pending = c => { const w = work.get(c.id); return !!w && !drew(w) && w.strokes.some(s => s.body) && model(c).marks.length > 0; };                 // still waits for its dots
-const ready = c => has(c.id) && !pending(c);
+const ready = c => c.blank || (has(c.id) && !pending(c));
 
 function previous() { const i = T.cells.indexOf(cur); return T.cells.slice(0, i).reverse().find(ready) || T.cells.slice(i + 1).find(ready); }
 function related() {                                        // the cell drawn before, then the letter's other forms, then letters of the same body
@@ -298,7 +313,7 @@ function panel() {
 on($('options'), 'click', () => { pen.open = !pen.open; panel(); savePen(); });
 on($('pressure'), 'change', () => { pen.pressure = $('pressure').checked; savePen(); });
 on($('penonly'), 'change', () => { pen.only = $('penonly').checked; savePen(); });
-on($('tilt'), 'change', () => { pen.tilt = $('tilt').checked; savePen(); });
+on($('tilt'), 'change', () => { pen.tilt = $('tilt').checked; $('dial').hidden = true; nibInfo(); savePen(); });
 on($('steady'), 'input', () => { pen.steady = +$('steady').value; panel(); savePen(); });
 function simpInfo() {                                       // how much lighter the stroke got
   const w = work.get(cur.id), v = w?.simp || 0, all = []; (function walk(l) { for (const s of l) if (s.items) walk(s.items); else if (s.loops) walk(s.loops); else if (s.p && s.m !== 'erase') all.push(s); })(w?.strokes || []);
@@ -577,7 +592,7 @@ function fit() {
 }
 function buttons() {
   if (odd && !work.get(cur.id)?.strokes.includes(odd.s)) warn(null);                // the stroke was undone or cleared
-  nodeBar(); const w = work.get(cur.id); $('cform').textContent = pending(cur) ? sub(cur) + '، ارسم النقاط لإكماله' : sub(cur); $('undo').disabled = !w?.strokes.length; $('redo').disabled = !w?.redo.length; $('clear').disabled = !w || (!w.strokes.length && !w.mask); simpInfo(); joinInfo(); sources(); }
+  nodeBar(); const w = work.get(cur.id); $('cform').textContent = pending(cur) ? sub(cur) + '، ارسم النقاط لإكماله' : sub(cur); $('undo').disabled = !w?.strokes.length; $('redo').disabled = !w?.redo.length; $('clear').disabled = !w || (!w.strokes.length && !w.mask); simpInfo(); joinInfo(); sources(); ownBar(); }
 function show(c, focus) {
   $('fewtext').hidden = true; if (c !== cur) { warn(null); sel.clear(); }
   cur = c; $('cname').textContent = title(c);
@@ -590,12 +605,11 @@ function touched(id) { const t = document.querySelector(`.tile[data-id="${CSS.es
 function changed() { touched(cur.id); redraw(); buttons(); count(); }
 const pos = e => {
   const r = $('ink').getBoundingClientRect(); let f = pen.pressure && e.pointerType === 'pen' ? .35 + 1.1 * Math.max(.05, e.pressure) : 1;
-  if (pen.tilt && e.pointerType === 'pen' && tool === 'pen') f *= 1 + 2 * Math.max(0, 1 - lean(e).up / .96);          // laid down past about 55 degrees, the line broadens
   return [+((e.clientX - r.left) / r.width * cur.w).toFixed(2), +((e.clientY - r.top) / r.height * T.h).toFixed(2), +f.toFixed(2)];
 };
 // Pen options. Pressure only comes from real pens (Apple Pencil, Wacom, S Pen); mouse and finger report none.
-const pen = { few: true, pressure: true, tilt: false, angle: 60, steady: 2, only: null, open: innerWidth > 700 && innerHeight > 940 };      // only: draw with the pen alone; null until a pen is seen
-try { Object.assign(pen, JSON.parse(localStorage.getItem('khat-pen') || '{}')); } catch { /* storage is off */ }
+const pen = { v: 2, few: true, pressure: true, tilt: true, angle: 60, steady: 2, only: null, open: innerWidth > 700 && innerHeight > 940 };      // only: draw with the pen alone; null until a pen is seen
+try { const old = JSON.parse(localStorage.getItem('khat-pen') || '{}'); if (old.v !== 2) { delete old.tilt; old.v = 2; } Object.assign(pen, old); } catch { /* storage is off */ }      // tilt used to be off unless asked for
 const savePen = () => { try { localStorage.setItem('khat-pen', JSON.stringify(pen)); } catch { /* storage is off */ } };
 // Stabiliser: the ink is pulled by a short string, so tremor inside its length never shows, then eased a little.
 function steady(a, end) {
@@ -623,20 +637,35 @@ let pens = 0, leaned = false;
 function sawPen() { pens++; if (pen.only == null) { pen.only = true; savePen(); panel(); say1('رأيت قلمك! الآن الإصبع لا يرسم، وضغطة بإصبعين تتراجع.'); } }
 function tiltInfo(l) { if (l.up < 1.5) leaned = true; $('tiltv').textContent = leaned ? `${Math.round(90 - l.up * 180 / Math.PI)}°` : pens > 25 ? 'قلمك لا يرسل الميلان' : ''; }
 on(document, 'pointermove', e => { if (e.pointerType === 'pen') { if (pen.only == null) sawPen(); pens++; if (pen.open) tiltInfo(lean(e)); } }, { passive: true });
+const spread1 = l => 1.9 * Math.max(0, 1 - l.up / 1.05);      // starts once the pen leans about 30 degrees
+const nibFor = l => pen.angle - Math.atan2(Math.sin(l.to + l.roll - Math.PI / 4), Math.cos(l.to + l.roll - Math.PI / 4)) * 180 / Math.PI;
+function showTip(e) {                                       // the pen's own tip, drawn where it is and turned as it is held
+  const t = $('tip'), draws = tool === 'pen' || tool === 'reed', l = pen.tilt && e.pointerType === 'pen' ? lean(e) : null, tilted = l && l.up < 1.5; if (!draws || e.pointerType === 'touch') { t.hidden = true; return; }
+  const b = $('paper').getBoundingClientRect(), k = cssPt(), w = +$('size').value * k, reed = tool === 'reed', a = reed ? (tilted ? nibFor(l) : pen.angle) : tilted ? -l.to * 180 / Math.PI : 0, long = reed ? w : w * (1 + (tilted ? spread1(l) : 0));
+  t.hidden = false; t.style.width = long + 'px'; t.style.height = (reed ? Math.max(3, w * .16) : w) + 'px'; t.style.transform = `translate(${e.clientX - b.left - long / 2}px,${e.clientY - b.top - (reed ? Math.max(3, w * .16) : w) / 2}px) rotate(${-a}deg)`;
+  if (reed && tilted) nibInfo(Math.round((a % 180 + 180) % 180)); if (tilted) { $('dial').hidden = false; $('needle').style.transform = `rotate(${l.to * 180 / Math.PI}deg) scaleX(${Math.max(.15, 1 - l.up / (Math.PI / 2))})`; }
+}
+for (const t of ['pointermove', 'pointerdown', 'pointerover']) on($('ink'), t, showTip, { passive: true });
+on($('ink'), 'pointerleave', () => { $('tip').hidden = true; }); on($('ink'), 'pointerup', e => { if (e.pointerType === 'pen') $('tip').hidden = true; });
+function leanPen(e) {                                       // records the lean of a round pen along the stroke
+  const s = live.s; if (!pen.tilt || s.m !== 'pen' || e.pointerType !== 'pen') return; const l = lean(e), x = spread1(l); if (x < .04 && !s.lean) return;
+  let L = 0; const p = s.p; for (let i = 3; i < p.length; i += 3) L += Math.hypot(p[i] - p[i - 3], p[i + 1] - p[i - 2]); let d = l.to * 180 / Math.PI; s.lean ||= L > .5 ? [0, d, 0] : []; const t = s.lean; if (t.length) while (d - t.at(-2) > 90) d -= 180; if (t.length) while (d - t.at(-2) < -90) d += 180;
+  const r = [+L.toFixed(1), +d.toFixed(1), +x.toFixed(2)]; if (!t.length || L > t.at(-3) + .8) t.push(...r); else if (t.length > 3) t.splice(-2, 2, r[1], r[2]);
+}
 function turnNib(e) {                                       // turning the pen in the hand turns the nib, starting from the chosen angle
   const s = live.s; if (!pen.tilt || s.m !== 'reed' || e.pointerType !== 'pen') return; const l = lean(e), h = l.to + l.roll, p = s.p;
   if (l.up > 1.45 && !l.roll) return;                       // upright: the direction means nothing
   // the slider's angle is for a pen that leans to the lower right, as a right hand holds it; lean it elsewhere and the nib turns with it
-  if (live.hold == null) { const d = Math.atan2(Math.sin(h - Math.PI / 4), Math.cos(h - Math.PI / 4)); live.hold = h; live.nib = s.a - d * 180 / Math.PI; s.turn = [0, +live.nib.toFixed(1)]; s.a = Math.round(live.nib); return; }
+  if (live.hold == null) { live.hold = h; live.nib = nibFor(l); s.turn = [0, +live.nib.toFixed(1)]; s.a = Math.round(live.nib); return; }
   const d = Math.atan2(Math.sin(h - live.hold), Math.cos(h - live.hold)); live.hold = h; live.nib -= d * 180 / Math.PI; let L = 0; for (let i = 3; i < p.length; i += 3) L += Math.hypot(p[i] - p[i - 3], p[i + 1] - p[i - 2]);
   if (L > s.turn.at(-2) + .8 || s.turn.length < 4 && L > .1) s.turn.push(+L.toFixed(1), +live.nib.toFixed(1)); else if (s.turn.length > 2) s.turn[s.turn.length - 1] = +live.nib.toFixed(1);
 }
 function pane(k) { for (const b of $('panes').children) { const on = b.dataset.p === k; b.setAttribute('aria-selected', on); $('p-' + b.dataset.p).hidden = !on; } if (k === 'join') joinInfo(); }
 on($('panes'), 'click', e => { if (e.target.dataset.p) pane(e.target.dataset.p); });
-function nibInfo() {
+function nibInfo(now = pen.angle) {
   const draws = ['pen', 'reed', 'erase'].includes(tool); $('size').parentElement.hidden = $('ruler').hidden = !draws; $('options').hidden = !draws; $('more').hidden = !draws || !pen.open; $('movehint').hidden = tool !== 'move'; $('fewbox').hidden = tool === 'move' || tool === 'erase';
-  $('reedbox').hidden = tool !== 'reed'; $('angle').value = pen.angle; $('anglev').textContent = pen.angle + '°'; if (tool !== 'reed') return;
-  const v = $('nib'), g = v.getContext('2d'), w = +$('size').value, s = { m: 'reed', w, a: pen.angle }; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, v.width, v.height); g.setTransform(v.width / 100, 0, 0, v.width / 100, 0, 0);
+  $('reedbox').hidden = tool !== 'reed'; $('angle').value = pen.angle; $('anglev').textContent = now + '°'; if (tool !== 'reed') return;
+  const v = $('nib'), g = v.getContext('2d'), w = +$('size').value, s = { m: 'reed', w, a: now }; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, v.width, v.height); g.setTransform(v.width / 100, 0, 0, v.width / 100, 0, 0);
   const arc = []; for (let k = 0; k <= 24; k++) { const t = k / 24; arc.push(82 - 50 * t, 12 + 22 * Math.sin(t * Math.PI), 1); } stroke(g, { ...s, p: arc }); stroke(g, { ...s, p: [13, 20, 1] });      // a bowl and the nib itself
 }
 on($('angle'), 'input', () => { pen.angle = +$('angle').value; nibInfo(); savePen(); });
@@ -683,7 +712,7 @@ on($('ink'), 'pointerdown', e => {
     if (piece && piece.length < all.length) { live = { ...start, from0: pos(e), prev: w, piece }; return; }            // one part; elsewhere on the sheet the whole letter moves
     live = { id: e.pointerId, touch: e.pointerType === 'touch', at: pos(e), s: { m: 'move', x: 0, y: 0 } }; get(cur.id).strokes.push(live.s); return;
   }
-  parent = null; const size = +$('size').value; const a = pos(e); live = { id: e.pointerId, touch: e.pointerType === 'touch', born: performance.now(), soft: { at: a, raw: a }, s: { m: tool, w: tool === 'erase' ? size * 2 : size, p: [...a], ...(tool === 'reed' && { a: pen.angle }) } }; turnNib(e);
+  parent = null; const size = +$('size').value; const a = pos(e); live = { id: e.pointerId, touch: e.pointerType === 'touch', born: performance.now(), soft: { at: a, raw: a }, s: { m: tool, w: tool === 'erase' ? size * 2 : size, p: [...a], ...(tool === 'reed' && { a: pen.angle }) } }; turnNib(e); leanPen(e);
   get(cur.id).strokes.push(live.s); redraw();
 });
 on($('ink'), 'pointermove', e => {
@@ -701,7 +730,7 @@ on($('ink'), 'pointermove', e => {
     live.s.x = +x.toFixed(2); live.s.y = +y.toFixed(2); redraw(); return;
   }
   parent = e; const all = e.getCoalescedEvents?.() || [], straight = ruler || e.shiftKey;
-  for (const q of all.length && !straight ? all : [e]) { const a = pos(q); live.raw = a; if (straight) { live.soft = { at: a, raw: a }; extend(a, true); } else for (const b of steady(a)) extend(b, false); if (!straight) turnNib(q); }
+  for (const q of all.length && !straight ? all : [e]) { const a = pos(q); live.raw = a; if (straight) { live.soft = { at: a, raw: a }; extend(a, true); } else for (const b of steady(a)) extend(b, false); if (!straight) { turnNib(q); leanPen(q); } }
   redraw();
 });
 for (const t of ['pointerup', 'pointercancel']) on($('ink'), t, e => { if (!live || e.pointerId !== live.id) return; const s = live.s;
@@ -735,7 +764,7 @@ on(document, 'keydown', e => {
 function tabs() {
   $('tabs').replaceChildren(...GROUPS.map(([k, n]) => {
     const all = T.cells.filter(c => c.k === k), b = el('button', { role: 'tab' }, n, el('small', { textContent: `${all.filter(ready).length}/${all.length}` }));
-    b.setAttribute('aria-selected', k === group); on(b, 'click', () => show(all.find(q => !has(q.id)) || all[0])); return b;
+    b.setAttribute('aria-selected', k === group); on(b, 'click', () => { const c = all.find(q => !has(q.id)) || all[0]; if (c) show(c); else { group = k; tabs(); tiles(); } }); return b;
   }));
 }
 function thumb(t) {
@@ -743,12 +772,35 @@ function thumb(t) {
   t.classList.toggle('has', h); t.classList.toggle('wait', h && pending(c)); if (h) paintInk(g, k, work.get(c.id)); else paintGuide(g, k, c, true);
 }
 function tiles() {
-  $('tiles').className = group === 'swash' ? 'wide' : '';
+  $('tiles').className = group === 'swash' || group === 'own' ? 'wide' : '';
   $('tiles').replaceChildren(...T.cells.filter(c => c.k === group).map(c => {
     const w = c.w > 200 ? 440 : 240, t = el('button', { className: 'tile' }, el('canvas', { width: w, height: Math.round(w * T.h / c.w) }), [title(c), sub(c)].filter(Boolean).join('، '));
     t.dataset.id = c.id; t.setAttribute('aria-current', c === cur); on(t, 'click', () => show(c, true)); thumb(t); return t;
   }));
+  if (group === 'own') { const b = el('button', { id: 'addown', className: 'tile', innerHTML: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>' }, 'أضف محرفًا'); on(b, 'click', openOwn); $('tiles').append(b); }
 }
+// ---------- glyphs of one's own ----------
+function openOwn() { const d = $('owndlg'); $('ownt').value = $('ownn').value = ''; $('ownerr').hidden = true; d.querySelector('[value=draw]').checked = true; ownKind(); d.showModal(); }
+function ownKind() { const blank = document.querySelector('[name=ownk]:checked').value === 'blank'; $('ownwrow').hidden = !blank; $('ownwv').textContent = $('ownw').value; }
+for (const r of document.querySelectorAll('[name=ownk]')) on(r, 'change', ownKind); on($('ownw'), 'input', ownKind); on($('owncancel'), 'click', () => $('owndlg').close());
+on($('ownform'), 'submit', e => {
+  e.preventDefault(); const blank = document.querySelector('[name=ownk]:checked').value === 'blank', bad = m => { $('ownerr').textContent = m; $('ownerr').hidden = false; }; let t = $('ownt').value.normalize('NFC').trim();
+  const there = t && T.cells.find(c => c.t === t && c.k !== 'swash'); if (there) { if (there.k === 'own') return bad('أضفت هذا المحرف من قبل.'); $('owndlg').close(); show(there, true); say1('هذا موجود في الخانات أصلًا، فتحته لك.'); return; }
+  if ([...t].length > 24) return bad('اكتب 24 حرفًا كحد أقصى.'); if (blank && [...t].length > 1) return bad('المحرف الفارغ يكون لحرف واحد، أو اترك الخانة فارغة.');
+  if (!t) { let u = 0xE000; while (own.some(o => o.t === String.fromCharCode(u))) u++; t = String.fromCharCode(u); }                        // no character given: a private code of its own
+  const o = { id: 'own:' + t, t, n: $('ownn').value.trim() || (/[\ue000-\uf8ff]/.test(t) ? `محرف ${own.length + 1}` : t), ...(blank && { blank: true, adv: +$('ownw').value }) }, c = cellOf(o);
+  own.push(o); saveOwn(); T.cells.push(c); byId.set(c.id, c); $('owndlg').close(); group = 'own'; show(c, true); tiles(); count(); say1(blank ? 'أضفت محرفًا فارغًا.' : 'محرف جديد! ارسمه كما تحب.');
+});
+function ownBar() {
+  const c = cur.k === 'own' ? cur : null; $('ownbar').hidden = !c; if (!c) return; const one = [...c.t].length === 1, code = one ? 'U+' + c.t.codePointAt(0).toString(16).toUpperCase().padStart(4, '0') : '';
+  $('owntext').textContent = c.blank ? `محرف فارغ بعرض ${c.adv} (${code}).` : !one ? `عندما تُكتب «${c.t}» يظهر رسمك مكانها كلها.` : /[\ue000-\uf8ff]/.test(c.t) ? `محرف خاص بك (${code}). ليس له زر في لوحة المفاتيح، فانسخه والصقه حيث تريد.` : `يظهر عند كتابة «${c.t}» (${code}).`; $('owncopy').hidden = false;
+}
+on($('owncopy'), 'click', async () => { try { await navigator.clipboard.writeText(cur.t); $('owncopy').textContent = 'نُسخ'; } catch { $('owncopy').textContent = 'تعذّر النسخ'; } setTimeout(() => { $('owncopy').textContent = 'انسخ المحرف'; }, 1500); });
+on($('owntry'), 'click', async () => { if (!T.cells.some(ready)) return; await make(); $('try').value += ($('try').value ? ' ' : '') + cur.t; delete $('try').dataset.auto; grow(); });
+let delArm = 0; on($('owndel'), 'click', () => {
+  if (!delArm) { $('owndel').textContent = 'اضغط مرة أخرى'; delArm = setTimeout(() => { delArm = 0; $('owndel').textContent = 'احذف المحرف'; }, 3500); return; } clearTimeout(delArm); delArm = 0; $('owndel').textContent = 'احذف المحرف';
+  const c = cur, i = T.cells.indexOf(c); own.splice(own.findIndex(o => o.id === c.id), 1); saveOwn(); T.cells.splice(i, 1); byId.delete(c.id); work.delete(c.id); store.put(c.id); const next = T.cells.find(q => q.k === 'own'); show(next || T.cells.find(q => q.t === 'ب')); tiles(); count();
+});
 function count() {
   const n = T.cells.filter(ready).length; cheer(n);
   $('done').textContent = n; $('total').textContent = `من ${T.cells.length} شكلًا، ولا يلزم إكمالها`;
@@ -813,6 +865,7 @@ const PRE = {
 };
 let font = null, face = null, seq = 0;
 function glyph(c) {
+  if (c.blank) return { contours: [], adv: c.adv, box: [0, 0, 0, 0] };
   const th = join.on && (joins(c) || c.t === '\u0640') ? joinWidth() : 0;
   if (traced.get(c.id)?.th !== th || !traced.has(c.id)) {
     traced.set(c.id, { th, g: traceCell(T, c, alphaOf(c, g => paintInk(g, Q, work.get(c.id)))[0], 2.6 + .45 * (work.get(c.id).simp || 0), th) });
@@ -849,7 +902,7 @@ function grow() {
   t.style.fontFeatureSettings = `"liga" ${+$('liga').checked}, "swsh" ${+$('swsh').checked}`;
   t.style.height = 'auto'; t.style.height = t.scrollHeight + 4 + 'px';
   const miss = [...new Set(t.value)].filter(c => /\S/.test(c) && (!font.codes.has(c.codePointAt(0)) || font.missing.has(c)));
-  const known = miss.map(ch => T.cells.find(c => c.t === ch)).filter(Boolean); $('miss').hidden = !miss.length;
+  const word = own.filter(o => [...o.t].length > 1 && t.value.includes(o.t) && has(o.id)).map(o => o.t).join(''), rest = miss.filter(ch => !word.includes(ch)); miss.splice(0, miss.length, ...rest); const known = miss.map(ch => T.cells.find(c => c.t === ch)).filter(Boolean); $('miss').hidden = !miss.length;
   $('miss').replaceChildren(known.length ? 'حروف في النص لم ترسمها بعد وتظهر بخط بديل. اضغط لرسمها: ' : 'في النص رموز غير موجودة في الورقة، وتظهر بخط بديل.',
     ...known.map(c => { const b = el('button', { textContent: title(c) }); on(b, 'click', () => show(c, true)); return b; }));
 }
