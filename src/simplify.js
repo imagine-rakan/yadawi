@@ -3,47 +3,60 @@
 export const tolerance = level => .12 * level + .013 * level * level;
 
 export function simplify(p, level, closed) {
-  const raw = []; for (let i = 0; i < p.length; i += 3) raw.push([p[i], p[i + 1], p[i + 2]]);
-  const tol = tolerance(level), dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-  const asIs = () => ({ p, knots: raw.length, nodes: raw.filter((q, i) => !i || dist(q, raw[i - 1]) > .01).map(q => [...q, 1]) }); if (raw.length < 3 || !level) return asIs();
+  const a = sampled(p); if (!a || !level) return { p, knots: p.length / 3, nodes: a ? fitAll(a, .3, closed) : dot(p) };
+  const tol = tolerance(level), g = tol * 1.6 / a.step, R = Math.ceil(g * 2.5), S = a.S.slice();
+  for (let e = 1; e < a.ends.length; e++) {                 // blur along the stroke between corners, narrowing towards them
+    const A = a.ends[e - 1], B = a.ends[e];
+    for (let i = A + 1; i < B; i++) { const r = Math.min(R, i - A, B - i), o = [0, 0, 0]; let w = 0; for (let k = -r; k <= r; k++) { const v = Math.exp(-k * k / (2 * g * g)); w += v; for (let c = 0; c < 3; c++) o[c] += a.S[i + k][c] * v; } S[i] = o.map(v => v / w); }
+  }
+  const nodes = fitAll({ ...a, S }, Math.max(.3, tol * .6), closed); return { p: curve(nodes, closed), knots: nodes.length, nodes };
+}
+/** the same line with fewer points: each call goes just far enough to drop at least one */
+export function fewer(p, count, closed) {
+  const a = sampled(p); if (!a) return null; for (let tol = .3; tol < 2.2; tol *= 1.3) { const N = fitAll(a, tol, closed); if (N.length < count) return N; } return null;
+}
+export const thin = (p, closed) => { const a = sampled(p); return a && fitAll(a, .38, closed); };
+const dot = p => { const i = Math.floor(p.length / 6) * 3, L = Math.hypot(p.at(-3) - p[0], p.at(-2) - p[1]); return L < 3 ? [[p[i], p[i + 1], p[i + 2], 1]] : [[p[0], p[1], p[2], 1], [p.at(-3), p.at(-2), p.at(-1), 1]]; };
 
-  // even spacing; a repeated point is a corner made by the straight-line tool
-  const at = [0], fixed = []; for (let i = 1; i < raw.length; i++) { const d = dist(raw[i], raw[i - 1]); if (d < .01) fixed.push(at[i - 1]); at.push(at[i - 1] + d); }
-  const L = at.at(-1); if (L < 3) return { p, knots: 1, nodes: [[...raw[raw.length >> 1], 1]] };      // a dot is one point
+function sampled(p) {                                       // evenly spaced points and the places where the line turns sharply; null for a dot
+  const raw = []; for (let i = 0; i < p.length; i += 3) raw.push([p[i], p[i + 1], p[i + 2]]); if (raw.length < 3) return null;
+  const at = [0], fixed = []; for (let i = 1; i < raw.length; i++) { const d = Math.hypot(raw[i][0] - raw[i - 1][0], raw[i][1] - raw[i - 1][1]); if (d < .01) fixed.push(at[i - 1]); at.push(at[i - 1] + d); }
+  const L = at.at(-1); if (L < 3) return null;
   const n = Math.max(4, Math.round(L / .6)), step = L / n, S = []; let j = 1;
-  for (let i = 0; i <= n; i++) {
-    const s = Math.min(L, i * step); while (j < raw.length - 1 && at[j] < s) j++;
-    const a = raw[j - 1], b = raw[j], t = at[j] > at[j - 1] ? (s - at[j - 1]) / (at[j] - at[j - 1]) : 0; S.push([0, 1, 2].map(k => a[k] + (b[k] - a[k]) * t));
-  }
-
-  const K = Math.max(2, Math.round(4 / step)), turn = S.map((q, i) => {
-    if (i < K || i > n - K) return 0; const a = S[i - K], b = S[i + K], u = Math.atan2(q[1] - a[1], q[0] - a[0]), v = Math.atan2(b[1] - q[1], b[0] - q[0]);
-    return Math.abs(Math.atan2(Math.sin(v - u), Math.cos(v - u)));
-  });
-  const cut = new Set([0, n, ...fixed.map(s => Math.round(s / step))]);
+  for (let i = 0; i <= n; i++) { const s = Math.min(L, i * step); while (j < raw.length - 1 && at[j] < s) j++; const a = raw[j - 1], b = raw[j], t = at[j] > at[j - 1] ? (s - at[j - 1]) / (at[j] - at[j - 1]) : 0; S.push([0, 1, 2].map(k => a[k] + (b[k] - a[k]) * t)); }
+  const K = Math.max(2, Math.round(4 / step)), bend = (i, K) => { const a = S[i - K], q = S[i], b = S[i + K], u = Math.atan2(q[1] - a[1], q[0] - a[0]), v = Math.atan2(b[1] - q[1], b[0] - q[0]); return Math.abs(Math.atan2(Math.sin(v - u), Math.cos(v - u))); };
+  const turn = S.map((_, i) => i < K || i > n - K ? 0 : bend(i, K)), cut = new Set([0, n, ...fixed.map(s => Math.round(s / step)).filter(i => i >= K && i <= n - K && bend(i, K) > .2)]);      // a repeated point on a straight run is no corner
   turn.forEach((t, i) => { if (t > 1.05 && turn.slice(Math.max(0, i - K), i + K + 1).every(o => o <= t)) cut.add(i); });
-  const ends = [...cut].sort((a, b) => a - b).filter((c, i, a) => !i || c - a[i - 1] > 1 || c === n), nodes = [];
+  return { S, n, step, ends: [...cut].sort((a, b) => a - b).filter((c, i, a) => !i || c - a[i - 1] > 1 || c === n) };
+}
 
-  for (let e = 1; e < ends.length; e++) {
-    const A = ends[e - 1], B = ends[e], part = S.slice(A, B + 1), m = part.length - 1, sig = tol * 1.6 / step, R = Math.ceil(sig * 2.5);
-    const soft = part.map((q, i) => {                      // blur along the stroke, narrowing towards the pinned ends
-      const r = Math.min(R, i, m - i); if (!r) return q; const o = [0, 0, 0]; let w = 0;
-      for (let k = -r; k <= r; k++) { const g = Math.exp(-k * k / (2 * sig * sig)); w += g; for (let c = 0; c < 3; c++) o[c] += part[i + k][c] * g; }
-      return o.map(v => v / w);
-    });
-    const keep = [0], split = (a, b) => {
-      const dx = soft[b][0] - soft[a][0], dy = soft[b][1] - soft[a][1], l = Math.hypot(dx, dy) || 1; let far = 0, k = -1;
-      for (let i = a + 1; i < b; i++) { const d = Math.abs((soft[i][0] - soft[a][0]) * dy - (soft[i][1] - soft[a][1]) * dx) / l + Math.abs(soft[i][2] - (soft[a][2] + (soft[b][2] - soft[a][2]) * (i - a) / (b - a))) * 2; if (d > far) { far = d; k = i; } }
-      if (far > tol * .6) { split(a, k); split(k, b); } else keep.push(b);
-    };
-    split(0, m); if (!nodes.length) nodes.push([...soft[0], 1]);
-    keep.slice(1).forEach((i, k, l) => nodes.push([...soft[i], k === l.length - 1 ? 1 : 0]));
+// Least-squares cubic Beziers (Schneider), split only where the line strays too far. Gives nodes with handles.
+function fitAll({ S, ends, step }, tol, closed) {
+  const N = [[...S[0], 1, null, null, null, null]], unit = v => { const l = Math.hypot(v[0], v[1]) || 1; return [v[0] / l, v[1] / l]; }, look = Math.max(2, Math.round(1.8 / step)), dir = (i, k, lo, hi) => { const j = Math.max(lo, Math.min(hi, i + k)); return unit([S[j][0] - S[i][0], S[j][1] - S[i][1]]); };
+  const put = (a, b, P, corner) => { const A = N.at(-1); A[6] = P[1][0] - A[0]; A[7] = P[1][1] - A[1]; const B = [...S[b], corner ? 1 : 0, P[2][0] - S[b][0], P[2][1] - S[b][1], null, null], x = B[0] - A[0], y = B[1] - A[1], l = Math.hypot(x, y) || 1, off = (u, v) => Math.abs(u * y - v * x) / l;
+    if (off(A[6], A[7]) < .25 && off(B[4], B[5]) < .25) { if (A[3]) A[6] = A[7] = null; if (B[3]) B[4] = B[5] = null; } N.push(B); };      // a straight run between corners needs no handles
+  const fit = (a, b, t1, t2, last) => {
+    const n = b - a, A = S[a], B = S[b], ch = Math.hypot(B[0] - A[0], B[1] - A[1]);
+    let u = [0]; for (let i = a + 1; i <= b; i++) u.push(u.at(-1) + Math.hypot(S[i][0] - S[i - 1][0], S[i][1] - S[i - 1][1])); const L = u.at(-1) || 1; u = u.map(v => v / L);
+    let P, worst = 0, at = a + (n >> 1);
+    for (let round = 0; round < 5; round++) {
+      let c00 = 0, c01 = 0, c11 = 0, x0 = 0, x1 = 0;
+      for (let i = 0; i <= n; i++) { const t = u[i], m = 1 - t, b1 = 3 * t * m * m, b2 = 3 * t * t * m, b0 = m * m * m + b1, b3 = t * t * t + b2, q = S[a + i], d = [q[0] - A[0] * b0 - B[0] * b3, q[1] - A[1] * b0 - B[1] * b3], g = [t1[0] * b1, t1[1] * b1], h = [t2[0] * b2, t2[1] * b2]; c00 += g[0] * g[0] + g[1] * g[1]; c01 += g[0] * h[0] + g[1] * h[1]; c11 += h[0] * h[0] + h[1] * h[1]; x0 += g[0] * d[0] + g[1] * d[1]; x1 += h[0] * d[0] + h[1] * d[1]; }
+      const det = c00 * c11 - c01 * c01; let r = det > 1e-9 ? (x0 * c11 - x1 * c01) / det : 0, l = det > 1e-9 ? (c00 * x1 - c01 * x0) / det : 0; if (r < ch * .02 || l < ch * .02 || r > L || l > L) r = l = ch / 3;
+      P = [A, [A[0] + t1[0] * r, A[1] + t1[1] * r], [B[0] + t2[0] * l, B[1] + t2[1] * l], B]; worst = 0;
+      for (let i = 1; i < n; i++) { const q = bezier(P, u[i]), e = Math.max(Math.hypot(q[0] - S[a + i][0], q[1] - S[a + i][1]), Math.abs(S[a + i][2] - (A[2] + (B[2] - A[2]) * u[i])) * 2.2); if (e > worst) { worst = e; at = a + i; } }
+      if (worst <= tol || worst > tol * 6) break;
+      u = u.map((t, i) => { if (!i || i === n) return t; const m = 1 - t, q = bezier(P, t), o = S[a + i], d1 = [0, 1].map(k => 3 * (m * m * (P[1][k] - P[0][k]) + 2 * m * t * (P[2][k] - P[1][k]) + t * t * (P[3][k] - P[2][k]))), d2 = [0, 1].map(k => 6 * (m * (P[2][k] - 2 * P[1][k] + P[0][k]) + t * (P[3][k] - 2 * P[2][k] + P[1][k]))), e = [q[0] - o[0], q[1] - o[1]], f = d1[0] ** 2 + d1[1] ** 2 + e[0] * d2[0] + e[1] * d2[1]; return Math.abs(f) < 1e-9 ? t : Math.max(0, Math.min(1, t - (e[0] * d1[0] + e[1] * d1[1]) / f)); });
+    }
+    if (worst <= tol || n < 4) return put(a, b, P, last);
+    at = Math.max(a + 2, Math.min(b - 2, at)); const c = unit([S[Math.max(a, at - look)][0] - S[Math.min(b, at + look)][0], S[Math.max(a, at - look)][1] - S[Math.min(b, at + look)][1]]); fit(a, at, t1, c, false); fit(at, b, [-c[0], -c[1]], t2, last);
+  };
+  for (let e = 1; e < ends.length; e++) fit(ends[e - 1], ends[e], dir(ends[e - 1], look, ends[e - 1], ends[e]), dir(ends[e], -look, ends[e - 1], ends[e]), true);
+  if (closed) {                                             // the seam is a corner only if the outline has one there
+    const a = N[0], b = N.at(-1), o = [a[6], a[7]], v = [b[4], b[5]], lo = Math.hypot(...o), lv = Math.hypot(...v), sharp = Math.abs(Math.atan2(o[0] * -v[1] + o[1] * v[0], -o[0] * v[0] - o[1] * v[1])) > .7; a[4] = v[0]; a[5] = v[1]; a[3] = sharp ? 1 : 0;
+    if (!sharp && lo && lv) { const d = unit([o[0] / lo - v[0] / lv, o[1] / lo - v[1] / lv]); a[6] = d[0] * lo; a[7] = d[1] * lo; a[4] = -d[0] * lv; a[5] = -d[1] * lv; } N[N.length - 1] = [...a];
   }
-  if (closed) {                                             // the seam of a closed outline is a corner only if the shape has one there
-    const a = nodes.at(-2), b = nodes[0], c = nodes[1], u = Math.atan2(b[1] - a[1], b[0] - a[0]), v = Math.atan2(c[1] - b[1], c[0] - b[0]);
-    b[3] = Math.abs(Math.atan2(Math.sin(v - u), Math.cos(v - u))) > 1.05 ? 1 : 0; nodes[nodes.length - 1] = [...b];
-  }
-  return { p: curve(nodes, closed), knots: nodes.length, nodes };
+  return N;
 }
 
 // A node is [x, y, f, corner, inX, inY, outX, outY]. The last four are its handles, relative to the point;

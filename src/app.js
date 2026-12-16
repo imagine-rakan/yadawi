@@ -2,7 +2,7 @@ import T from './template.json';
 import { Q, traceCell, outlines, joinWidths } from './trace.js';
 import { buildFont } from './font.js';
 import { Reader } from './read.js';
-import { simplify, curve, handles, segment, bezier, relax, soften, tolerance } from './simplify.js';
+import { simplify, fewer, thin, curve, handles, segment, bezier, relax, soften, tolerance } from './simplify.js';
 
 const $ = id => document.getElementById(id), on = (e, t, f, o) => e.addEventListener(t, f, o);
 const el = (tag, p = {}, ...kids) => { const e = Object.assign(document.createElement(tag), p); e.append(...kids); return e; };
@@ -255,7 +255,7 @@ function sources() {
   else if (to.length) out.push(button({ id: 'spread', className: 'again', title: 'يستبدل النسخ التي لم تعدّل عليها' }, spread, 'حدّث الهيكل في أخواته'));
   if (more) out.push(button({ id: 'spreadall', title: 'كل حرف رسمته ينتقل هيكله إلى كل الحروف الفارغة التي تشاركه، في كل المواضع والتراكيب' }, () => fill(allPairs()), 'انسخ كل الهياكل دفعة واحدة'));
   if (wait.length) out.push(el('span', { textContent: 'أضف النقاط إلى' }), ...wait.map(c => button({ className: 'todo' }, () => show(c), name(c))));
-  box.replaceChildren(...out);
+  box.replaceChildren(...out); document.querySelector('[data-p=copy]').classList.toggle('new', !!(fresh.length || more || wait.length));
 }
 
 // ---------- keeping one pen width ----------
@@ -282,7 +282,7 @@ on($('same'), 'click', () => {
 on($('keep'), 'click', () => { if (odd) accepted.add(odd.s.w); warn(null); });
 on($('size'), 'input', () => setSize($('size').value));
 function panel() {
-  $('more').hidden = !pen.open; $('options').setAttribute('aria-expanded', pen.open); $('pressure').checked = pen.pressure; $('tilt').checked = pen.tilt; $('steady').value = pen.steady; $('steadyv').textContent = pen.steady || 'متوقف';
+  nibInfo(); $('options').setAttribute('aria-expanded', pen.open); $('pressure').checked = pen.pressure; $('fewauto').checked = pen.few; $('tilt').checked = pen.tilt; $('steady').value = pen.steady; $('steadyv').textContent = pen.steady || 'متوقف';
 }
 on($('options'), 'click', () => { pen.open = !pen.open; panel(); savePen(); });
 on($('pressure'), 'change', () => { pen.pressure = $('pressure').checked; savePen(); });
@@ -357,7 +357,7 @@ function shifted(to, s, x, y) {                             // s moved by x, y, 
 const nodeCache = new WeakMap();
 function nodesOf(s, level) {                                // the points simplify leaves; with simplify off, a light thinning so they can be grabbed
   if (s.nodes && s.nl === level) return s.nodes; const o = nodeCache.get(s); if (o?.level === level && o.n === s.p.length) return o.nodes;
-  const nodes = simplify(s.p, level || 3, s.closed).nodes; nodeCache.set(s, { level, n: s.p.length, nodes }); return nodes;
+  const nodes = simplify(s.p, level, s.closed).nodes; nodeCache.set(s, { level, n: s.p.length, nodes }); return nodes;
 }
 function editable(w, ids) {                                     // a copy of the drawing in which the listed pieces may be changed
   const clone = l => l.filter(s => s.m !== 'snap').map(s => s.items ? { ...s, items: clone(s.items) } : s.loops ? { ...s, loops: [...s.loops] } : { ...s }), t = { ...w, strokes: clone(w.strokes), mask: w.mask, redo: [] };
@@ -375,7 +375,7 @@ function commit(prev, t) {                                  // one step in undo,
 const sel = new Set(), at = (e, i) => `${e}:${i}`, chosen = () => { const m = new Map(); for (const k of sel) { const [e, i] = k.split(':').map(Number); if (!m.has(e)) m.set(e, []); m.get(e).push(i); } return m; };
 const cssPt = () => scale / Math.min(3, devicePixelRatio || 1);                       // screen pixels per sheet point
 const level = () => work.get(cur.id)?.simp || 0, count1 = (N, closed) => N.length - (closed ? 1 : 0);
-const len = v => Math.hypot(v[0], v[1]);
+const len = v => Math.hypot(v[0], v[1]), points = n => n === 1 ? 'نقطة واحدة' : n === 2 ? 'نقطتان' : n % 100 > 2 && n % 100 < 11 ? `${n} نقاط` : `${n} نقطة`;
 const showHandles = (q, i, N, closed) => [q[4] != null || (!q[3] && (closed || i)), q[6] != null || (!q[3] && (closed || i < N.length - 1))];
 function redraw() {
   const w = work.get(cur.id); paintInk(gI, scale, w); if (tool !== 'edit' || !w) return;
@@ -435,6 +435,14 @@ function addNode(k, i, t) {
   sel.clear(); sel.add(at(k, i + 1));
 }
 function selectAll() { sel.clear(); entries(work.get(cur.id)).forEach((e, k) => { for (let i = 0, n = count1(nodesOf(e.s, level()), e.s.closed); i < n; i++) sel.add(at(k, i)); }); }
+function reducePoints() {                                   // the button: fewer points in the chosen strokes, or in the whole letter. Press again for fewer still
+  const w = work.get(cur.id), all = entries(w); if (!all.length) return; const picked = [...chosen().keys()], size = k => nodesOf(all[k].s, level()).length, ids = (picked.length ? picked : all.map((_, k) => k)).filter(k => size(k) > (all[k].s.closed ? 4 : 2));
+  const was = ids.reduce((n, k) => n + size(k), 0); let now = 0; const best = new Map(); for (const k of ids) { const s = all[k].s, n = size(k), p = s.nodes && s.nl === level() ? s.p : simplify(s.p, level(), s.closed).p, N = fewer(p, n, s.closed); if (N && N.length >= (s.closed ? 4 : 2)) { best.set(k, N); now += N.length; } else now += n; }
+  if (best.size) { sel.clear(); editNodes([...best.keys()], m => { for (const [k, N] of best) m.get(k).N = N; }); }
+  $('fewtext').textContent = best.size ? `من ${points(was)} إلى ${now}. اضغط مرة أخرى لتقليل أكثر.` : 'هذا أقل عدد يحافظ على شكل الحرف.'; $('fewtext').hidden = false; nodeBar(); redraw();
+}
+on($('few'), 'click', reducePoints);
+on($('fewauto'), 'change', () => { pen.few = $('fewauto').checked; savePen(); });
 function smoothChosen() {                                   // evens out the curve through the chosen points and leaves fewer of them; again for more
   const m = chosen(), next = []; if (!m.size) return;
   editNodes([...m.keys()], l => {
@@ -491,12 +499,12 @@ function editUp(e) {
 function nodeBar() {
   const w = work.get(cur.id), open = tool === 'edit'; $('nodes').hidden = !open; if (!open) return;
   const all = entries(w).map(e => [nodesOf(e.s, level()), e.s.closed]), n = all.reduce((c, [N, o]) => c + count1(N, o), 0); for (const k of [...sel]) { const [e, i] = k.split(':'); if (!all[e] || +i >= count1(...all[e])) sel.delete(k); }
-  $('nodetext').textContent = !n ? 'ارسم حرفًا أولًا، ثم عدّل نقاطه هنا.' : sel.size ? `المحدد ${sel.size} من ${n} نقطة.` : `${n} نقطة. اسحب نقطة لتحريكها، أو اسحب الخط نفسه لثنيه، أو ارسم مربعًا حول عدة نقاط لتحديدها.`;
-  $('ndel').disabled = $('ncorner').disabled = $('nsmooth').disabled = !sel.size; $('nall').disabled = !n; $('nall').textContent = n && sel.size === n ? 'إلغاء التحديد' : 'تحديد الكل'; $('nadd').disabled = !sel.size;
+  $('nodetext').textContent = !n ? 'ارسم حرفًا أولًا، ثم عدّل نقاطه هنا.' : sel.size ? `المحدد ${sel.size} من أصل ${n}.` : `${points(n)}. اسحب نقطة لتحريكها، أو اسحب الخط نفسه لثنيه، أو ارسم مربعًا لتحديد عدة نقاط.`;
+  $('ndel').disabled = $('ncorner').disabled = $('nsmooth').disabled = !sel.size; $('nall').disabled = !n; $('nall').lastChild.textContent = n && sel.size === n ? 'إلغاء' : 'الكل'; $('nadd').disabled = !sel.size;
 }
 let multi = false;                                          // the on-screen Shift, for touch
 on($('nmulti'), 'click', () => { multi = !multi; $('nmulti').setAttribute('aria-pressed', multi); });
-on($('nall'), 'click', () => { if ($('nall').textContent === 'إلغاء التحديد') sel.clear(); else selectAll(); nodeBar(); redraw(); });
+on($('nall'), 'click', () => { if ($('nall').lastChild.textContent === 'إلغاء') sel.clear(); else selectAll(); nodeBar(); redraw(); });
 on($('ndel'), 'click', dropNodes); on($('nsmooth'), 'click', smoothChosen); on($('ncorner'), 'click', () => toggleCurve(chosen()));
 on($('nadd'), 'click', () => { const [k, l] = [...chosen()][0] || []; if (l) { const e = entries(work.get(cur.id))[k], n = nodesOf(e.s, level()).length; if (n > 1) addNode(k, Math.min(l[0], n - 2), .5); } });
 function nudge(dx, dy) { const m = chosen(); editNodes([...m.keys()], l => { for (const [k, v] of m) for (const i of v) { const q = l.get(k).N[i]; q[0] += dx; q[1] += dy; } }); }
@@ -531,12 +539,12 @@ function buttons() {
   if (odd && !work.get(cur.id)?.strokes.includes(odd.s)) warn(null);                // the stroke was undone or cleared
   nodeBar(); const w = work.get(cur.id); $('cform').textContent = pending(cur) ? sub(cur) + '، ارسم النقاط لإكماله' : sub(cur); $('undo').disabled = !w?.strokes.length; $('redo').disabled = !w?.redo.length; $('clear').disabled = !w || (!w.strokes.length && !w.mask); simpInfo(); joinInfo(); sources(); }
 function show(c, focus) {
-  if (c !== cur) { warn(null); sel.clear(); }
+  $('fewtext').hidden = true; if (c !== cur) { warn(null); sel.clear(); }
   cur = c; $('cname').textContent = title(c);
   if (group !== c.k) { group = c.k; tabs(); tiles(); } else document.querySelectorAll('.tile').forEach(t => t.setAttribute('aria-current', t.dataset.id === c.id));
   fit(); if (focus) document.querySelector('.studio').scrollIntoView({ block: 'start' });
 }
-function fullscreen(v) { document.body.classList.toggle('full', v); $('full').setAttribute('aria-pressed', v); $('full').textContent = v ? 'تصغير' : 'تكبير'; fit(); }
+function fullscreen(v) { document.body.classList.toggle('full', v); $('full').setAttribute('aria-pressed', v); fit(); }
 const step = d => { const c = T.cells[T.cells.indexOf(cur) + d]; if (c) show(c); };
 function touched(id) { const t = document.querySelector(`.tile[data-id="${CSS.escape(id)}"]`); traced.delete(id); widths.delete(id); store.put(id); if (t) thumb(t); measureSoon(); }
 function changed() { touched(cur.id); redraw(); buttons(); count(); }
@@ -546,7 +554,7 @@ const pos = e => {
   return [+((e.clientX - r.left) / r.width * cur.w).toFixed(2), +((e.clientY - r.top) / r.height * T.h).toFixed(2), +f.toFixed(2)];
 };
 // Pen options. Pressure only comes from real pens (Apple Pencil, Wacom, S Pen); mouse and finger report none.
-const pen = { pressure: true, tilt: false, angle: 60, steady: 2, open: innerWidth > 700 && innerHeight > 940 }; let stylus = false;
+const pen = { few: true, pressure: true, tilt: false, angle: 60, steady: 2, open: innerWidth > 700 && innerHeight > 940 }; let stylus = false;
 try { Object.assign(pen, JSON.parse(localStorage.getItem('khat-pen') || '{}')); } catch { /* storage is off */ }
 const savePen = () => { try { localStorage.setItem('khat-pen', JSON.stringify(pen)); } catch { /* storage is off */ } };
 // Stabiliser: the ink is pulled by a short string, so tremor inside its length never shows, then eased a little.
@@ -568,7 +576,10 @@ function turnNib(e) {                                       // turning the pen i
   const d = Math.atan2(Math.sin(h - live.hold), Math.cos(h - live.hold)); live.hold = h; live.nib -= d * 180 / Math.PI; let L = 0; for (let i = 3; i < p.length; i += 3) L += Math.hypot(p[i] - p[i - 3], p[i + 1] - p[i - 2]);
   if (L > s.turn.at(-2) + .8) s.turn.push(+L.toFixed(1), +live.nib.toFixed(1)); else if (s.turn.length > 2) s.turn[s.turn.length - 1] = +live.nib.toFixed(1);
 }
+function pane(k) { for (const b of $('panes').children) { const on = b.dataset.p === k; b.setAttribute('aria-selected', on); $('p-' + b.dataset.p).hidden = !on; } }
+on($('panes'), 'click', e => { if (e.target.dataset.p) pane(e.target.dataset.p); });
 function nibInfo() {
+  const draws = ['pen', 'reed', 'erase'].includes(tool); $('size').parentElement.hidden = $('ruler').hidden = !draws; $('options').hidden = !draws; $('more').hidden = !draws || !pen.open; $('movehint').hidden = tool !== 'move'; $('fewbox').hidden = tool === 'move' || tool === 'erase';
   $('reedbox').hidden = tool !== 'reed'; $('angle').value = pen.angle; $('anglev').textContent = pen.angle + '°'; if (tool !== 'reed') return;
   const v = $('nib'), g = v.getContext('2d'), w = +$('size').value, s = { m: 'reed', w, a: pen.angle }; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, v.width, v.height); g.setTransform(v.width / 100, 0, 0, v.width / 100, 0, 0);
   const arc = []; for (let k = 0; k <= 24; k++) { const t = k / 24; arc.push(82 - 50 * t, 12 + 22 * Math.sin(t * Math.PI), 1); } stroke(g, { ...s, p: arc }); stroke(g, { ...s, p: [13, 20, 1] });      // a bowl and the nib itself
@@ -626,12 +637,13 @@ for (const t of ['pointerup', 'pointercancel']) on($('ink'), t, e => { if (!live
   if (live.edit) return editUp(e);
   if (live.prev) { const { prev, t } = live; live = null; if (t) commit(prev, t); return; }
   if (s.p && live.raw && live.from == null && pen.steady) for (const b of steady(live.raw, true)) extend(b, false);   // let the ink catch up with the hand
+  if (pen.few && s.p && s.m !== 'erase') { const v = level(), N = thin(v ? simplify(s.p, v).p : s.p); if (N) { s.nodes = N; s.nl = v; s.p = curve(N); } }       // keep only the points the line needs
   live = null; if (s.m === 'move' && !s.x && !s.y) { get(cur.id).strokes.pop(); return; } get(cur.id).redo = []; changed(); if (s.m === 'pen' || s.m === 'reed') checkWidth(s); });
 const undo = () => { const w = work.get(cur.id); if (!w?.strokes.length) return; const s = w.strokes.at(-1); if (s.m === 'snap') Object.assign(w, s.prev); else w.strokes.pop(); w.redo.push(s); changed(); };
 const redo = () => { const w = work.get(cur.id); if (!w?.redo.length) return; const s = w.redo.pop(); if (s.m === 'snap') Object.assign(w, s.next); else w.strokes.push(s); changed(); };
 on($('undo'), 'click', undo); on($('redo'), 'click', redo); on($('prev'), 'click', () => step(-1)); on($('full'), 'click', () => fullscreen(!document.body.classList.contains('full'))); on($('next'), 'click', () => step(1));
 on($('clear'), 'click', () => { work.delete(cur.id); changed(); });
-on($('tool'), 'click', e => { if (!e.target.dataset.t) return; tool = e.target.dataset.t; sel.clear(); $('ink').style.cursor = { move: 'move', edit: 'default' }[tool] || ''; if (tool === 'edit' && !pen.open) { pen.open = true; panel(); } nibInfo(); buttons(); redraw(); for (const b of $('tool').children) b.setAttribute('aria-pressed', b === e.target); });
+on($('tool'), 'click', e => { const hit = e.target.closest('[data-t]'); if (!hit) return; tool = hit.dataset.t; pane('tool'); sel.clear(); $('ink').style.cursor = { move: 'move', edit: 'default' }[tool] || ''; nibInfo(); buttons(); redraw(); for (const b of $('tool').children) b.setAttribute('aria-pressed', b === hit); });
 for (const t of ['keydown', 'keyup']) on(document, t, e => {                         // Shift pressed or released while the pointer rests
   if (e.key === 'Shift' && live?.last && !e.repeat && !ruler) { extend(live.last, t === 'keydown'); redraw(); }
 });
@@ -667,10 +679,18 @@ function tiles() {
   }));
 }
 function count() {
-  const n = T.cells.filter(ready).length;
+  const n = T.cells.filter(ready).length; cheer(n);
   $('done').textContent = n; $('total').textContent = `من ${T.cells.length} شكلًا، ولا يلزم إكمالها`;
   $('fill').style.width = n / T.cells.length * 100 + '%'; if (!making) $('make').disabled = !n; tabs();
 }
+// Nuqta, the dot that lives on the bar: says one short thing at a time
+let said = -1; const CHEERS = [[0, 'أهلًا! أنا نقطة. ابدأ بأي حرف تحبه.'], [1, 'أول حرف! بداية حلوة.'], [3, 'يدك بدأت تأخذ أسلوبها.'], [8, 'جرّب «أنشئ الخط» وشوف حروفك تتكلم.'], [15, 'انسخ الهياكل ووفّر على يدك نصف الطريق.'], [28, 'ثمانية وعشرون! كأنها أبجدية كاملة.'], [60, 'هذا صار خطًا له شخصية.'], [117, 'ما شاء الله، همّة خطّاط.'], [200, 'بقي القليل. أنا فخورة بك.'], [291, 'اكتملت كلها! هذا خطك أنت.']];
+function hop() { const q = $('nuqta'); q.classList.remove('hop'); q.getBoundingClientRect(); q.classList.add('hop'); }
+function cheer(n) {
+  const k = CHEERS.filter(c => n >= c[0]).length - 1, wait = T.cells.find(c => has(c.id) && pending(c)); if (n > said && said >= 0) hop(); said = n;
+  $('cheer').textContent = wait && n ? `${wait.k === 'lig' ? wait.t : title(wait)} ينتظر نقاطه، لا تنسني!` : CHEERS[k][1];
+}
+on(document, 'pointermove', e => { const r = $('nuqta').getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2, l = Math.hypot(x, y) || 1; $('nuqta').style.setProperty('--x', (x / l * 3).toFixed(1) + 'px'); $('nuqta').style.setProperty('--y', (y / l * 3).toFixed(1) + 'px'); }, { passive: true });
 let armed = 0, making = false;
 on($('wipe'), 'click', () => {
   const reset = () => { clearTimeout(armed); armed = 0; $('wipe').textContent = 'حذف كل الرسومات'; $('wipe').classList.remove('sure'); };
@@ -746,7 +766,7 @@ async function make(quiet) {
       const w = WORDS.filter(q => [...q].every(usable)).slice(0, 6), one = [...new Set(todo.filter(c => c.k !== 'mark' && c.k !== 'swash').map(c => c.t))];
       $('try').value = w.length ? w.join(' ') : one.slice(0, 16).join(' '); $('try').dataset.auto = '1';
     }
-    $('rtitle').textContent = 'خطك جاهز، جرّبه'; $('result').hidden = false; grow(); if (!quiet) $('result').scrollIntoView({ block: 'start' });
+    $('rtitle').textContent = 'هذا خط يدك. اكتب به شيئًا!'; $('cheer').textContent = 'شوف! حروفك صارت خطًا حقيقيًا.'; hop(); $('result').hidden = false; grow(); if (!quiet) $('result').scrollIntoView({ block: 'start' });
   } catch (e) { console.error(e); font = null; say('حدث خطأ أثناء تركيب الخط. جرّب مرة أخرى.'); $('draw').scrollIntoView({ block: 'start' }); }
   finally { making = false; b.textContent = label; b.disabled = false; }
 }

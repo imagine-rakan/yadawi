@@ -2,7 +2,7 @@
 
 ارسم الحروف العربية أونلاين أو على ورقة PDF، واحصل على ملف خط TTF جاهز. كل شيء يعمل داخل المتصفح، ولا تُرفع الرسومات إلى أي خادم.
 
-الموقع: https://imagine-rakan.github.io/khat-yadi/
+الموقع: https://imagine-rakan.github.io/yadawi/
 
 ## التعديل
 

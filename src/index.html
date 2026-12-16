@@ -17,8 +17,9 @@
 <main>
 <section id="draw">
   <div class="intro">
-    <h1>ارسم حروفك وخذها خطًا جاهزًا</h1>
-    <p>ارسم هنا مباشرة، أو نزّل الورقة وارسم عليها ثم ارفعها. ارسم ما تريد فقط، والموقع يركّب الخط من الموجود.</p>
+    <svg id="word" viewBox="0 0 430 190" role="img" aria-label="يدوي"><path class="rail" d="M-1200 104H425"/><path class="w" pathLength="1" d="M398 58C402 76 401 92 391 99C372 108 350 104 336 103C330 84 322 64 305 50M336 103C322 108 300 107 284 103"/><path class="w w2" pathLength="1" d="M246 98C222 102 214 78 230 70C246 64 254 88 247 108C240 128 218 140 190 138"/><path class="w w3" pathLength="1" d="M168 68C150 50 118 60 122 82C126 102 164 92 162 114C158 146 70 152 58 118C55 106 57 96 61 88"/><g class="d"><path d="M398 128l9 9-9 9-9-9zM374 132l9 9-9 9-9-9zM122 164l9 9-9 9-9-9zM98 166l9 9-9 9-9-9z"/><circle cx="336" cy="104" r="6"/></g></svg>
+    <h1>ارسم حروفك، وخذها خطًا باسمك</h1>
+    <p>كل يد لها خط لا يشبه غيرها. ارسم هنا أو على الورق، وارسم ما تحب فقط، والباقي علينا.</p>
     <div class="ways">
       <button id="get" class="light">نزّل ورقة الرسم PDF</button>
       <label class="light" for="file">ارفع الورقة بعد الرسم<input id="file" type="file" accept="application/pdf,image/*" multiple></label>
@@ -29,39 +30,41 @@
 
   <div class="studio">
     <div class="sheet">
-      <div class="cap"><b id="cname"></b><span id="cform"></span><div class="move"><button id="full" aria-pressed="false" title="لوحة رسم بملء الشاشة">تكبير</button><button id="prev">السابق</button><button id="next">التالي</button></div></div>
+      <div class="cap"><b id="cname"></b><span id="cform"></span><div class="move"><button id="undo" class="sq" title="تراجع" aria-label="تراجع"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5L3.500 9.500L8 14 M4 9.500h10a5.500 5.500 0 0 1 0 11h-4"/></svg></button><button id="redo" class="sq" title="إعادة" aria-label="إعادة"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5l4.500 4.500L16 14 M20 9.500H10a5.500 5.500 0 0 0 0 11h4"/></svg></button><button id="full" class="sq" aria-pressed="false" title="لوحة بملء الشاشة" aria-label="تكبير اللوحة"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button><button id="prev">السابق</button><button id="next">التالي</button></div></div>
       <div id="paper"><canvas id="guide"></canvas><canvas id="ink" tabindex="0" aria-label="لوحة رسم الحرف"></canvas></div>
     </div>
-    <div class="tools" role="toolbar" aria-label="أدوات الرسم">
-      <div class="seg" id="tool">
-        <button data-t="pen" aria-pressed="true">قلم مدوّر</button><button data-t="reed" aria-pressed="false">قصبة خط</button><button data-t="erase" aria-pressed="false">ممحاة</button><button data-t="move" aria-pressed="false" title="اسحب خطًا أو نقطة لتحريكها وحدها، أو اسحب من مكان فارغ لتحريك الحرف كله">تحريك</button><button data-t="edit" aria-pressed="false" title="تحريك نقاط رسم الشكل">نقاط الشكل</button>
-      </div>
-      <div id="nodes" hidden><span id="nodetext" role="status"></span><button id="nall">تحديد الكل</button><button id="nmulti" aria-pressed="false" title="كل نقطة تضغطها تُضاف إلى التحديد، مثل Shift">تحديد متعدد</button><button id="nsmooth" title="ينعّم النقاط المحددة معًا. كرّره لتنعيم أكثر">نعّم المحدد</button><button id="ndel">احذف المحدد</button><button id="ncorner" title="أو اضغط النقطة مرتين">منحنى / زاوية</button><button id="nadd" title="أو اضغط الخط مرتين في المكان الذي تريده">أضف نقطة</button><label title="كم تتبع النقاط المجاورة النقطة التي تسحبها">نعومة السحب <input id="reach" type="range" min="0" max="10" step="1" value="0"></label>
-        <details><summary>طريقة الاستخدام</summary><ul><li>اسحب من مكان فارغ لرسم مربع يحدد كل ما بداخله، ثم «نعّم المحدد» لتنعيمه مرة واحدة.</li><li>اسحب الخط نفسه لثنيه، حتى لو كان مستقيمًا.</li><li>اضغط النقطة مرتين لتصير منحنى بذراعين حمراوين، واسحب الذراع لضبط الميلان.</li><li>اضغط الخط مرتين لإضافة نقطة.</li><li>Shift لإضافة نقاط إلى التحديد، وCtrl+A للكل، وDelete للحذف، والأسهم للتحريك الدقيق.</li></ul></details></div>
+    <div class="tools">
+      <div class="seg" id="tool" role="toolbar" aria-label="أدوات الرسم"><button data-t="pen" aria-pressed="true" title="قلم مدوّر"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4a2.1 2.1 0 0 1 3 0l1 1a2.1 2.1 0 0 1 0 3L9 19z M14 6l4 4"/></svg><span>قلم</span></button><button data-t="reed" aria-pressed="false" title="قصبة خط"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19l3-9L17 3l4 4-7 9z M5 19l6-6 M12.500 8l3.500 3.500"/></svg><span>قصبة</span></button><button data-t="erase" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 20l-5-5a1.800 1.800 0 0 1 0-2.500L12.500 4a1.800 1.800 0 0 1 2.500 0l5 5a1.800 1.800 0 0 1 0 2.500L11.500 20z M8 8.500l7.500 7.500 M9 20h11"/></svg><span>ممحاة</span></button><button data-t="move" aria-pressed="false" title="اسحب خطًا أو نقطة لتحريكها وحدها، أو اسحب من مكان فارغ لتحريك الحرف كله"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg><span>تحريك</span></button><button data-t="edit" aria-pressed="false" title="تعديل نقاط رسم الشكل"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17C6 7 18 7 20 17 M2.500 15.500h3v3h-3z M18.500 15.500h3v3h-3z M10.500 8h3v3h-3z"/></svg><span>نقاط</span></button></div>
       <div id="warn" role="status" hidden><span id="warntext"></span><button id="same">وحّد السمك</button><button id="keep">إبقاء</button></div>
       <div id="note" role="status" hidden><span id="notetext"></span><button id="unfill">تراجع</button></div>
-      <label class="size">السُّمك <output id="sizev" for="size">7.5</output> <input id="size" type="range" min="2" max="16" step=".5" value="7.5"></label>
-      <div id="reedbox" hidden><label>دوران القصبة <input id="angle" type="range" min="0" max="175" step="5"> <output id="anglev" for="angle"></output></label><canvas id="nib" width="600" height="270" role="img" aria-label="معاينة شكل القصبة"></canvas></div>
-      <button id="ruler" aria-pressed="false" title="أو اضغط Shift أثناء الرسم">خط مستقيم <kbd>Shift</kbd></button>
-      <div class="acts"><button id="undo">تراجع</button><button id="redo">إعادة</button><button id="clear">مسح الخانة</button><button id="wipe">حذف كل الرسومات</button></div>
-      <div id="from" hidden></div>
-      <div id="joinbox">
+      <div class="panes" id="panes" role="tablist"><button role="tab" data-p="tool" aria-selected="true">الأداة</button><button role="tab" data-p="copy" aria-selected="false">نسخ الهيكل</button><button role="tab" data-p="join" aria-selected="false">الوصلة</button></div>
+      <div class="pane" id="p-tool">
+        <p id="movehint" hidden>اسحب خطًا أو نقطة لتحريكها وحدها. اسحب من مكان فارغ ليتحرك الحرف كله.</p>
+        <div id="nodes" hidden><p id="nodetext" role="status"></p>
+          <div class="grid"><button id="nall" title="تحديد كل النقاط"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h3M10.500 4h3M17 4h3v3M20 10.500v3M20 17v3h-3M13.500 20h-3M7 20H4v-3M4 13.500v-3M4 7V4"/></svg><span>الكل</span></button><button id="nmulti" aria-pressed="false" title="كل نقطة تضغطها تُضاف إلى التحديد، مثل Shift"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h.01M12 5h.01M19 5h.01M5 12h.01M12 12h.01M5 19h.01M17.500 13.500v7M14 17h7"/></svg><span>متعدد</span></button><button id="nsmooth" title="ينعّم النقاط المحددة معًا. كرّره لتنعيم أكثر"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15c3-9 6-9 9-3s6 6 9-3"/></svg><span>تنعيم</span></button><button id="ncorner" title="يبدّل بين منحنى وزاوية، أو اضغط النقطة مرتين"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19L11 6 M11 6c3 0 8 3 9 13"/></svg><span>منحنى</span></button><button id="nadd" title="أو اضغط الخط مرتين في المكان الذي تريده"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M12 4v16"/></svg><span>إضافة</span></button><button id="ndel" title="أو زر Delete"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10.500 11v5M13.500 11v5"/></svg><span>حذف</span></button></div>
+          <label class="row" title="كم تتبع النقاط المجاورة النقطة التي تسحبها">نعومة السحب <input id="reach" type="range" min="0" max="10" step="1" value="0"></label>
+          <details><summary>طريقة الاستخدام</summary><ul><li>اسحب من مكان فارغ لرسم مربع يحدد كل ما بداخله، ثم «نعّم المحدد» لتنعيمه مرة واحدة.</li><li>اسحب الخط نفسه لثنيه، حتى لو كان مستقيمًا.</li><li>اضغط النقطة مرتين لتصير منحنى بذراعين حمراوين، واسحب الذراع لضبط الميلان.</li><li>اضغط الخط مرتين لإضافة نقطة.</li><li>Shift لإضافة نقاط إلى التحديد، وCtrl+A للكل، وDelete للحذف، والأسهم للتحريك الدقيق.</li></ul></details></div>
+        <label class="size">السُّمك <output id="sizev" for="size">7.5</output> <input id="size" type="range" min="2" max="16" step=".5" value="7.5"></label>
+        <div id="reedbox" hidden><label>دوران القصبة <input id="angle" type="range" min="0" max="175" step="5"> <output id="anglev" for="angle"></output></label><canvas id="nib" width="600" height="270" role="img" aria-label="معاينة شكل القصبة"></canvas></div>
+        <button id="ruler" aria-pressed="false" title="أو اضغط Shift أثناء الرسم">خط مستقيم <kbd>Shift</kbd></button>
+        <div class="card" id="fewbox"><button id="few">قلّل النقاط</button><label class="chk" title="يُبقي النقاط التي يحتاجها الخط فقط عند رفع القلم"><input id="fewauto" type="checkbox"> تلقائيًا أثناء الرسم</label><p id="fewtext" role="status" hidden></p>
+          <label class="row" title="ينعّم الحرف المرسوم كله. أرجعه إلى الصفر لتلغيه.">التبسيط <input id="simp" type="range" min="0" max="10" step="1" value="0"> <output id="simpv" for="simp"></output></label><button id="simpall" class="link">طبّق التبسيط على كل الحروف</button></div>
+        <button id="options" aria-expanded="false" aria-controls="more">خيارات القلم</button>
+        <div id="more" hidden><label class="chk" title="يعمل مع قلم آبل والأقلام التي تدعم الضغط. لا أثر له مع الماوس أو الإصبع."><input id="pressure" type="checkbox"> حساسية الضغط</label><label class="chk" title="القلم المدوّر يعرض خطه عند إمالته، وقصبة الخط تدور مع دوران القلم في يدك. يعمل مع الأقلام التي تدعم الميلان فقط."><input id="tilt" type="checkbox"> ميلان القلم</label><label title="يقلل اهتزاز اليد أثناء الرسم">التثبيت <input id="steady" type="range" min="0" max="10" step="1"> <output id="steadyv" for="steady"></output></label></div>
+      </div>
+      <div class="pane" id="p-copy" hidden><div id="from" hidden></div><p id="fromhint">ارسم حرفًا أولًا، ثم انسخ هيكله من هنا إلى كل الحروف التي تشبهه.</p></div>
+      <div class="pane" id="p-join" hidden><div id="joinbox">
         <label class="chk" title="كل وصلة تنتهي بنفس الارتفاع والسمك والزاوية، فتلتقي الحروف بلا درجات"><input id="joinon" type="checkbox"> وصلة موحّدة لكل الحروف</label>
         <div id="joinset"><label>سُمكها <input id="joinw" type="range" min="2" max="16" step=".1"> <output id="joinv" for="joinw"></output></label><button id="jointake" title="يأخذ سمك الوصلة المرسومة في هذه الخانة">خذها من هذا الحرف</button><button id="joinauto">تلقائي</button></div>
-      </div>
-      <button id="options" aria-expanded="false" aria-controls="more">خيارات القلم</button>
-      <div id="more" hidden>
-        <label class="chk" title="يعمل مع قلم آبل والأقلام التي تدعم الضغط. لا أثر له مع الماوس أو الإصبع."><input id="pressure" type="checkbox"> حساسية الضغط</label>
-        <label class="chk" title="القلم المدوّر يعرض خطه عند إمالته، وقصبة الخط تدور مع دوران القلم في يدك. يعمل مع الأقلام التي تدعم الميلان فقط."><input id="tilt" type="checkbox"> ميلان القلم</label>
-        <label title="يقلل اهتزاز اليد أثناء الرسم">التثبيت <input id="steady" type="range" min="0" max="10" step="1"> <output id="steadyv" for="steady"></output></label>
-        <label title="ينعّم الخط المرسوم ويقلل نقاطه. أرجعه إلى الصفر ليعود رسمك كما كان.">التبسيط <input id="simp" type="range" min="0" max="10" step="1" value="0"> <output id="simpv" for="simp"></output></label>
-        <button id="simpall">طبّق التبسيط على كل الحروف</button>
-      </div>
+      </div></div>
+      <div class="acts"><button id="clear">مسح الخانة</button><button id="wipe">حذف كل الرسومات</button></div>
     </div>
   </div>
 </section>
 
 <section id="board">
+  <h2>كل الأشكال</h2>
+  <p class="lead">الأصفر رسمته، والمنقّط ينتظر نقاطه. اضغط أي شكل لترسمه.</p>
   <div class="tabs" id="tabs" role="tablist" aria-label="المجموعات"></div>
   <div id="tiles"></div>
   <div class="reset"><span id="saved">تُحفظ رسوماتك تلقائيًا في هذا المتصفح.</span></div>
@@ -84,7 +87,7 @@
   <div><h2>الورقة والقلم</h2><p>استخدم قلمًا أسود واضحًا، وارسم فوق الحرف الرمادي أو بجانبه بنفس الحجم. مرّر الوصلات على الخط الأزرق حتى النقطة الصفراء. اطبع بخيار «ملاءمة الصفحة»، وأظهر المربعات السوداء الأربعة كلها عند التصوير.</p></div>
   <div><h2>القلم والضغط</h2><p>على الآيباد بقلم آبل، فعّل «حساسية الضغط» ليتغير سُمك الخط مع ضغطك، أو أوقفها لسُمك ثابت. وفعّل «ميلان القلم» ليعرض القلم المدوّر خطه عند إمالته، ولتدور قصبة الخط مع دوران القلم في يدك. بعد أول لمسة بالقلم يتجاهل الموقع لمس راحة اليد على اللوحة.</p></div>
   <div><h2>التثبيت والتبسيط</h2><p>التثبيت يعمل أثناء الرسم ويقلل اهتزاز يدك. التبسيط يعمل بعد الرسم: ينعّم الحرف ويقلل نقاطه مع إبقاء الزوايا، ويمكنك إرجاعه إلى الصفر في أي وقت.</p></div>
-  <div><h2>التحريك ونقاط الشكل</h2><p>بأداة «تحريك» اسحب أي خط أو نقطة وحدها، أو اسحب من مكان فارغ ليتحرك الحرف كله. بأداة «نقاط الشكل» اسحب النقاط أو اسحب الخط لثنيه، واضغط نقطة مرتين لتظهر ذراعا التحكم في الميلان. يعمل ذلك على الحروف المرفوعة أيضًا.</p></div>
+  <div><h2>التحريك والنقاط</h2><p>بأداة «تحريك» اسحب أي خط أو نقطة وحدها، أو اسحب من مكان فارغ ليتحرك الحرف كله. بأداة «نقاط» اسحب النقاط أو اسحب الخط لثنيه، واضغط نقطة مرتين لتظهر ذراعا التحكم في الميلان. يعمل ذلك على الحروف المرفوعة أيضًا.</p></div>
   <div><h2>الوصلة الموحّدة</h2><p>يجعل الموقع طرف كل وصلة متطابقًا في كل الحروف: نفس الارتفاع والسُّمك والزاوية، ثم يدمجه بنعومة مع رسمك. تراها شريطًا أزرق على اللوحة. أوقفها إن أردت تفاوتًا يدويًا حرًا.</p></div>
   <div><h2>ما الذي يدخل في الخط</h2><p>كل خانة فيها رسم تدخل، والفارغة تُترك. الحرف المرسوم بشكل واحد يُستعمل في كل مواضعه إلى أن ترسم بقية أشكاله. وإذا نسخت هيكلًا إلى حرف منقوط، فلن يدخل الخط حتى ترسم نقاطه. صفحات الكلمات في آخر الورقة للتدريب فقط ولا يقرؤها الموقع.</p></div>
   <div><h2>تثبيت الخط</h2><p>في ويندوز: افتح الملف واضغط «تثبيت». في ماك: افتحه واضغط «Install Font». بعدها أعد تشغيل Word أو برنامج التصميم. السواش يظهر في البرامج التي تدعم ميزات OpenType.</p></div>
@@ -94,7 +97,7 @@
 
 <footer><a href="https://t.me/rakan_world" target="_blank" rel="noopener">صنع بحب بواسطة راكان وكلود <svg viewBox="0 0 24 24" role="img" aria-label="قلب"><path d="M12 21C5 15.500 2 12 2 8a5.200 5.200 0 0 1 10-2 5.200 5.200 0 0 1 10 2c0 4-3 7.500-10 13z"/></svg></a></footer>
 
-<div id="bar"><div class="count"><b id="done">0</b><span id="total"></span><i><u id="fill"></u></i></div><button id="make" class="go" disabled>أرسل رسوماتي وأنشئ الخط</button></div>
+<div id="bar"><svg id="nuqta" viewBox="0 0 64 64" aria-hidden="true"><path class="b" d="M32 5C37 12 50 25 58 32C50 38 38 51 32 59C25 51 13 39 6 32C14 25 26 13 32 5Z"/><g class="e"><circle cx="25" cy="30" r="4.500"/><circle cx="40" cy="30" r="4.500"/></g><path class="m" d="M26 39Q32.500 46 39 39"/></svg><div class="count"><p id="cheer" aria-live="polite"></p><b id="done">0</b><span id="total"></span><i><u id="fill"></u></i></div><button id="make" class="go" disabled>أرسل رسوماتي وأنشئ الخط</button></div>
 
 <script type="text/plain" id="pdf">/*PDF*/</script>
 <script>/*JS*/</script>
