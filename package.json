@@ -1,0 +1,7 @@
+{
+  "name": "arabic-handwriting-font-site",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "node build.mjs" },
+  "devDependencies": { "esbuild": "0.28.2", "pdfjs-dist": "4.10.38", "@fontsource-variable/alexandria": "5.2.6" }
+}

@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>خط يدي</title>
+<meta name="description" content="ارسم الحروف العربية أونلاين أو على ورقة PDF، واحصل على ملف خط جاهز للاستخدام.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231558e0'/%3E%3Cpath d='M6 12c0 9 20 9 20 0' fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='25.5' r='2.6' fill='%23ffd21e'/%3E%3C/svg%3E">
+<style>/*CSS*/</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="#draw">خط يدي</a>
+  <nav><a href="#draw">ارسم</a><a href="#board">الخانات</a><a href="#help">طريقة العمل</a></nav>
+</header>
+
+<main>
+<section id="draw">
+  <div class="intro">
+    <h1>ارسم حروفك وخذها خطًا جاهزًا</h1>
+    <p>ارسم هنا مباشرة، أو نزّل الورقة وارسم عليها ثم ارفعها. ارسم ما تريد فقط، والموقع يركّب الخط من الموجود.</p>
+    <div class="ways">
+      <button id="get" class="light">نزّل ورقة الرسم PDF</button>
+      <label class="light" for="file">ارفع الورقة بعد الرسم<input id="file" type="file" accept="application/pdf,image/*" multiple></label>
+    </div>
+    <p class="small">الرفع يقبل PDF مرسومًا عليه، أو مسحًا ضوئيًا، أو صور الصفحات بالجوال. ويمكنك إفلات الملفات في أي مكان هنا.</p>
+    <div id="status" role="status" hidden><span></span><progress max="1" value="0"></progress></div>
+  </div>
+
+  <div class="studio">
+    <div class="sheet">
+      <div class="cap"><b id="cname"></b><span id="cform"></span></div>
+      <div id="paper"><canvas id="guide"></canvas><canvas id="ink" tabindex="0" aria-label="لوحة رسم الحرف"></canvas></div>
+    </div>
+    <div class="tools" role="toolbar" aria-label="أدوات الرسم">
+      <div class="seg" id="tool">
+        <button data-t="pen" aria-pressed="true">قلم مدوّر</button><button data-t="reed" aria-pressed="false">قصبة خط</button><button data-t="erase" aria-pressed="false">ممحاة</button>
+      </div>
+      <label class="size">السُّمك <input id="size" type="range" min="2" max="16" step=".5" value="7.5"></label>
+      <div class="acts"><button id="undo">تراجع</button><button id="redo">إعادة</button><button id="clear">مسح الخانة</button></div>
+      <div class="move"><button id="prev">السابق</button><button id="next">التالي</button></div>
+    </div>
+  </div>
+</section>
+
+<section id="board">
+  <div class="tabs" id="tabs" role="tablist" aria-label="المجموعات"></div>
+  <div id="tiles"></div>
+  <div class="reset"><button id="wipe">حذف كل رسوماتي</button><span id="saved">تُحفظ رسوماتك تلقائيًا في هذا المتصفح.</span></div>
+</section>
+
+<section id="result" hidden>
+  <div class="top"><h2 id="rtitle">خطك جاهز، جرّبه</h2><div class="dl"><label>اسم الخط <input id="family" maxlength="40" autocomplete="off"></label><button id="save" class="ink">نزّل الخط TTF</button></div></div>
+  <textarea id="try" rows="1" spellcheck="false" aria-label="نص التجربة"></textarea>
+  <div class="opts">
+    <div class="chips" id="presets"></div>
+    <label>الحجم <input id="fs" type="range" min="24" max="220" value="104"></label>
+    <label>تباعد الأسطر <input id="lh" type="range" min="1" max="2.6" step=".05" value="1.6"></label>
+    <label class="chk"><input id="liga" type="checkbox" checked> التراكيب</label>
+    <label class="chk"><input id="swsh" type="checkbox"> السواش</label>
+  </div>
+  <p id="miss" hidden></p>
+</section>
+
+<section id="help">
+  <div><h2>الورقة والقلم</h2><p>استخدم قلمًا أسود واضحًا، وارسم فوق الحرف الرمادي أو بجانبه بنفس الحجم. مرّر الوصلات على الخط الأزرق حتى النقطة الصفراء. اطبع بخيار «ملاءمة الصفحة»، وأظهر المربعات السوداء الأربعة كلها عند التصوير.</p></div>
+  <div><h2>ما الذي يدخل في الخط</h2><p>كل خانة فيها رسم تدخل، والفارغة تُترك. الحرف المرسوم بشكل واحد يُستعمل في كل مواضعه إلى أن ترسم بقية أشكاله. صفحات الكلمات في آخر الورقة للتدريب فقط ولا يقرؤها الموقع.</p></div>
+  <div><h2>تثبيت الخط</h2><p>في ويندوز: افتح الملف واضغط «تثبيت». في ماك: افتحه واضغط «Install Font». بعدها أعد تشغيل Word أو برنامج التصميم. السواش يظهر في البرامج التي تدعم ميزات OpenType.</p></div>
+  <div><h2>خصوصية رسوماتك</h2><p>كل شيء يحدث داخل متصفحك. لا تُرفع رسوماتك ولا ملفاتك إلى أي خادم، ولا يحتاج الموقع حسابًا ولا إنترنت بعد فتحه.</p></div>
+</section>
+</main>
+
+<div id="bar"><div class="count"><b id="done">0</b><span id="total"></span><i><u id="fill"></u></i></div><button id="make" class="go" disabled>أرسل رسوماتي وأنشئ الخط</button></div>
+
+<script type="text/plain" id="pdf">/*PDF*/</script>
+<script>/*JS*/</script>
+</body>
+</html>
