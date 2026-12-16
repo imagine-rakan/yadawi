@@ -129,6 +129,19 @@ const pos = e => {
   const r = $('ink').getBoundingClientRect(), f = e.pointerType === 'pen' && e.pressure ? .55 + .7 * e.pressure : 1;
   return [+((e.clientX - r.left) / r.width * cur.w).toFixed(2), +((e.clientY - r.top) / r.height * T.h).toFixed(2), +f.toFixed(2)];
 };
+let ruler = false;                                          // the on-screen switch, for touch; Shift does the same
+function extend(a, straight) {                              // add a point, or pull a straight line from where Shift went down
+  const p = live.s.p, n = p.length; live.last = a;
+  if (!straight) {
+    if (live.from != null) { live.from = null; p.push(...p.slice(-3)); }             // line done: a repeated point keeps its corner sharp
+    else if (Math.hypot(a[0] - p[n - 3], a[1] - p[n - 2]) > .7) p.push(...a);
+    return;
+  }
+  live.from ??= n; const o = p.slice(live.from - 3, live.from); p.length = live.from;
+  let [x, y] = a; const dx = Math.abs(x - o[0]), dy = Math.abs(y - o[1]);
+  if (dy < dx * .07) y = o[1]; else if (dx < dy * .07) x = o[0];                     // within 4 degrees: exactly level or upright
+  if (dx + dy > .7) p.push(...o, x, y, o[2]);
+}
 on($('ink'), 'pointerdown', e => {
   if (e.button || live) return;
   e.preventDefault(); $('ink').focus({ preventScroll: true }); try { $('ink').setPointerCapture(e.pointerId); } catch { /* synthetic event */ }
@@ -137,8 +150,8 @@ on($('ink'), 'pointerdown', e => {
 });
 on($('ink'), 'pointermove', e => {
   if (!live || e.pointerId !== live.id) return;
-  const p = live.s.p, all = e.getCoalescedEvents?.() || [];
-  for (const q of all.length ? all : [e]) { const a = pos(q), n = p.length; if (Math.hypot(a[0] - p[n - 3], a[1] - p[n - 2]) > .7) p.push(...a); }
+  const all = e.getCoalescedEvents?.() || [], straight = ruler || e.shiftKey;
+  for (const q of all.length && !straight ? all : [e]) extend(pos(q), straight);
   paintInk(gI, scale, work.get(cur.id));
 });
 for (const t of ['pointerup', 'pointercancel']) on($('ink'), t, e => { if (!live || e.pointerId !== live.id) return; live = null; get(cur.id).redo = []; changed(); });
@@ -147,6 +160,10 @@ const redo = () => { const w = work.get(cur.id); if (w?.redo.length) { w.strokes
 on($('undo'), 'click', undo); on($('redo'), 'click', redo); on($('prev'), 'click', () => step(-1)); on($('next'), 'click', () => step(1));
 on($('clear'), 'click', () => { work.delete(cur.id); changed(); });
 on($('tool'), 'click', e => { if (!e.target.dataset.t) return; tool = e.target.dataset.t; for (const b of $('tool').children) b.setAttribute('aria-pressed', b === e.target); });
+for (const t of ['keydown', 'keyup']) on(document, t, e => {                         // Shift pressed or released while the pointer rests
+  if (e.key === 'Shift' && live?.last && !e.repeat && !ruler) { extend(live.last, t === 'keydown'); paintInk(gI, scale, work.get(cur.id)); }
+});
+on($('ruler'), 'click', () => { ruler = !ruler; $('ruler').setAttribute('aria-pressed', ruler); });
 on(document, 'keydown', e => {
   if (/INPUT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'range') return;
   const mod = e.ctrlKey || e.metaKey;
