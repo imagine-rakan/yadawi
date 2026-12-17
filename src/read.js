@@ -1,4 +1,5 @@
 // Finds the ink on uploaded worksheet pages: a PDF drawn on with any app, a scan of a printed copy, or phone photos.
+import { tr } from './lang.js';
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 import * as worker from 'pdfjs-dist/legacy/build/pdf.worker.mjs';
 import { Q } from './trace.js';
@@ -42,7 +43,7 @@ export class Reader {
             if (await this.digital(n, shared, out.ink)) { out.read.push(n); page.cleanup(); continue; }
           }
           const v = page.getViewport({ scale: 1 }), img = await paint(page, v.width >= v.height ? 2600 : 2600 * v.width / v.height);
-          const k = await this.photo(img, out.ink); if (k) out.read.push(k); else out.failed.push(`${f.name}، صفحة ${i}`);
+          const k = await this.photo(img, out.ink); if (k) out.read.push(k); else out.failed.push(tr(`${f.name}، صفحة ${i}`, `${f.name}, page ${i}`));
           page.cleanup();
         }
         doc.destroy();
@@ -155,11 +156,11 @@ export function locate(g, w, h, T) {
   const test = q => {                                                                // q: image corners, clockwise from any corner
     for (let r = 0; r < 4; r++) {
       const M = homography(page, [0, 1, 2, 3].map(i => { const c = q[(i + r) % 4]; return [c.x, c.y]; })); if (!M) continue;
-      const v = Array.from({ length: 13 }, (_, i) => sample(g, w, h, M, 563.5 + i * 9, 26.5)), gaps = Array.from({ length: 14 }, (_, i) => sample(g, w, h, M, 559 + i * 9, 26.5));
-      const paper = gaps.slice().sort((a, b) => a - b)[7], bit = v.map(x => x < .58 * paper ? 1 : 0);
+      const v = Array.from({ length: 19 }, (_, i) => sample(g, w, h, M, 563.5 + i * 9, 26.5)), gaps = Array.from({ length: 19 }, (_, i) => sample(g, w, h, M, 559 + i * 9, 26.5));
+      const paper = gaps.slice().sort((a, b) => a - b)[10], bit = v.map(x => x < .58 * paper ? 1 : 0);
       if (!bit[0] || bit[11] || !bit[12] || paper < 50 || gaps.some(x => x < .55 * paper)) continue;
-      const n = bit.slice(1, 7).reduce((a, b) => a * 2 + b, 0), k = bit.slice(7, 11).reduce((a, b) => a * 2 + b, 0);
-      if (n >= 1 && n <= T.pages && k === (n * 7 + 5) % 16) return { n, M };
+      const num = l => l.reduce((a, b) => a * 2 + b, 0), high = num(bit.slice(13, 16)), n = high * 64 + num(bit.slice(1, 7)), k = bit.slice(7, 11).reduce((a, b) => a * 2 + b, 0);
+      if (high === num(bit.slice(16, 19)) && n >= 1 && n <= T.pages && k === (n * 7 + 5) % 16) return { n, M };
     }
     return null;
   };

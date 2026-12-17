@@ -9,11 +9,20 @@ from fontTools.pens.transformPen import TransformPen
 
 cells, page = [], [0]
 real_frame, real_cell = G.frame, B.form_cell
+PAGES = 112                                                  # with the pages that make_extra.py adds after these
+
+
+def page_code(n):
+    """13 cells as before: start, 6 bits page, 4 bits check, gap, stop. Then the page's higher bits, twice: blank up to page 63."""
+    return CODE(n & 63)[:7] + CODE(n)[7:] + [n >> i & 1 for i in (8, 7, 6)]*2
+
+
+CODE, G.page_code = G.page_code, page_code
 LIG = {t for t, _ in G.LIGS}
 GROUP = {'mark': 'marks', 'sign': None}
 
 
-def frame(c, n, N, sub): page[0] = n; return real_frame(c, n, N, sub)
+def frame(c, n, N, sub): page[0] = n; return real_frame(c, n, PAGES, sub)
 
 
 def svg(run, x, y, k):

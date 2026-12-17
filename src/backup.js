@@ -8,8 +8,8 @@ export class BackupError extends Error { constructor(why) { super(why); this.why
 export async function pack({ cells, own, join, name }) {    // cells: [id, {strokes, mask, simp}]
   const masks = [], at = new Map(), put = m => { if (!m) return null; if (!at.has(m)) { at.set(m, masks.length); masks.push({ x: m.x, y: m.y, w: m.w, h: m.h, a: b64(m.a) }); } return at.get(m); };
   const items = l => l.filter(s => s.m !== 'snap').map(s => s.m === 'copy' ? { ...s, items: items(s.items), mask: put(s.mask) } : s);
-  const out = cells.map(([id, w]) => [id, { strokes: items(w.strokes), mask: put(w.mask), simp: w.simp || 0 }]);
-  const text = JSON.stringify({ yadawi: 1, date: new Date().toISOString(), name, join: { on: join.on, w: join.w }, own, cells: out, masks });
+  const out = cells.map(([id, w]) => [id, { strokes: items(w.strokes), mask: put(w.mask), simp: w.simp || 0, ...(w.jn && { jn: w.jn }) }]);
+  const text = JSON.stringify({ yadawi: 1, date: new Date().toISOString(), name, join: { on: join.on, w: join.w, len: join.len }, own, cells: out, masks });
   const blob = new Blob([text]); if (typeof CompressionStream === 'undefined') return blob;
   return through(blob, new CompressionStream('gzip')).blob();
 }
@@ -32,6 +32,7 @@ function items(list, mask, deep = 0) {
     if (s.m === 'copy') return { ...s, items: items(s.items, mask, deep + 1), mask: mask(s.mask) }; throw 0;
   });
 }
+const grips = jn => { const l = ['r', 'l'].filter(k => [jn?.[k]?.x, jn?.[k]?.ax, jn?.[k]?.ay].every(num)); return l.length ? Object.fromEntries(l.map(k => [k, { x: jn[k].x, ax: jn[k].ax, ay: jn[k].ay }])) : null; };
 export async function unpack(file) {
   let d; const h = new Uint8Array(await file.slice(0, 2).arrayBuffer()), zip = h[0] === 0x1f && h[1] === 0x8b;
   if (zip && typeof DecompressionStream === 'undefined') throw new BackupError('old');
@@ -41,8 +42,8 @@ export async function unpack(file) {
     try { const a = Uint8Array.from(atob(m.a), c => c.charCodeAt(0)); return [m.x, m.y, m.w, m.h].every(Number.isInteger) && m.w > 0 && m.h > 0 && a.length === m.w * m.h ? { x: m.x, y: m.y, w: m.w, h: m.h, a } : null; } catch { return null; }
   }), mask = i => { if (i == null) return null; if (!masks[i]) throw 0; return masks[i]; };
   const cells = []; let lost = 0;
-  for (const e of d.cells) try { const [id, w] = e; if (typeof id !== 'string') throw 0; cells.push([id, { strokes: items(w.strokes, mask), mask: mask(w.mask), simp: num(w.simp) ? Math.max(0, Math.min(10, w.simp)) : 0, redo: [] }]); } catch { lost++; }
+  for (const e of d.cells) try { const [id, w] = e; if (typeof id !== 'string') throw 0; cells.push([id, { strokes: items(w.strokes, mask), mask: mask(w.mask), simp: num(w.simp) ? Math.max(0, Math.min(10, w.simp)) : 0, jn: grips(w.jn), redo: [] }]); } catch { lost++; }
   const own = (Array.isArray(d.own) ? d.own : []).filter(o => typeof o?.t === 'string' && o.t && [...o.t].length <= 24 && (!o.blank || num(o.adv)))
     .map(o => ({ id: 'own:' + o.t, t: o.t, n: String(o.n || o.t).slice(0, 60), ...(o.blank && { blank: true, adv: Math.max(0, Math.min(2000, o.adv)) }) }));
-  return { cells, own, lost, name: typeof d.name === 'string' ? d.name.slice(0, 40) : '', join: d.join && typeof d.join.on === 'boolean' ? { on: d.join.on, w: num(d.join.w) ? Math.max(2, Math.min(16, d.join.w)) : null } : null };
+  return { cells, own, lost, name: typeof d.name === 'string' ? d.name.slice(0, 40) : '', join: d.join && typeof d.join.on === 'boolean' ? { on: d.join.on, w: num(d.join.w) ? Math.max(2, Math.min(16, d.join.w)) : null, len: num(d.join.len) ? Math.max(2, Math.min(24, d.join.len)) : 6 } : null };
 }

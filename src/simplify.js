@@ -15,24 +15,26 @@ export function simplify(p, level, closed) {
 export function fewer(p, count, closed) {
   const a = sampled(p); if (!a) return null; for (let tol = .3; tol < 2.2; tol *= 1.3) { const N = fitAll(a, tol, closed); if (N.length < count) return N; } return null;
 }
+/** the edge of a filled shape: finer steps, and only real corners count, so round ends stay round */
+export const fitLoop = (p, tol) => { const a = sampled(p, .25, 1.1, .8); return a && fitAll(a, tol, true); };
 export const thin = (p, closed) => { const a = sampled(p); return a && fitAll(a, .38, closed); };
 const dot = p => { const i = Math.floor(p.length / 6) * 3, L = Math.hypot(p.at(-3) - p[0], p.at(-2) - p[1]); return L < 3 ? [[p[i], p[i + 1], p[i + 2], 1]] : [[p[0], p[1], p[2], 1], [p.at(-3), p.at(-2), p.at(-1), 1]]; };
 
-function sampled(p) {                                       // evenly spaced points and the places where the line turns sharply; null for a dot
+function sampled(p, every = .6, reach = 4, sharp = 1.05) {                                       // evenly spaced points and the places where the line turns sharply; null for a dot
   const raw = []; for (let i = 0; i < p.length; i += 3) raw.push([p[i], p[i + 1], p[i + 2]]); if (raw.length < 3) return null;
-  const at = [0], fixed = []; for (let i = 1; i < raw.length; i++) { const d = Math.hypot(raw[i][0] - raw[i - 1][0], raw[i][1] - raw[i - 1][1]); if (d < .01) fixed.push(at[i - 1]); at.push(at[i - 1] + d); }
+  const at = [0], fixed = []; for (let i = 1; i < raw.length; i++) { const d = Math.hypot(raw[i][0] - raw[i - 1][0], raw[i][1] - raw[i - 1][1]); if (d < .01 && every === .6) fixed.push(at[i - 1]); at.push(at[i - 1] + d); }
   const L = at.at(-1); if (L < 3) return null;
-  const n = Math.max(4, Math.round(L / .6)), step = L / n, S = []; let j = 1;
+  const n = Math.max(4, Math.round(L / every)), step = L / n, S = []; let j = 1;
   for (let i = 0; i <= n; i++) { const s = Math.min(L, i * step); while (j < raw.length - 1 && at[j] < s) j++; const a = raw[j - 1], b = raw[j], t = at[j] > at[j - 1] ? (s - at[j - 1]) / (at[j] - at[j - 1]) : 0; S.push([0, 1, 2].map(k => a[k] + (b[k] - a[k]) * t)); }
-  const K = Math.max(2, Math.round(4 / step)), bend = (i, K) => { const a = S[i - K], q = S[i], b = S[i + K], u = Math.atan2(q[1] - a[1], q[0] - a[0]), v = Math.atan2(b[1] - q[1], b[0] - q[0]); return Math.abs(Math.atan2(Math.sin(v - u), Math.cos(v - u))); };
+  const K = Math.max(2, Math.round(reach / step)), bend = (i, K) => { const a = S[i - K], q = S[i], b = S[i + K], u = Math.atan2(q[1] - a[1], q[0] - a[0]), v = Math.atan2(b[1] - q[1], b[0] - q[0]); return Math.abs(Math.atan2(Math.sin(v - u), Math.cos(v - u))); };
   const turn = S.map((_, i) => i < K || i > n - K ? 0 : bend(i, K)), cut = new Set([0, n, ...fixed.map(s => Math.round(s / step)).filter(i => i >= K && i <= n - K && bend(i, K) > .2)]);      // a repeated point on a straight run is no corner
-  turn.forEach((t, i) => { if (t > 1.05 && turn.slice(Math.max(0, i - K), i + K + 1).every(o => o <= t)) cut.add(i); });
-  return { S, n, step, ends: [...cut].sort((a, b) => a - b).filter((c, i, a) => !i || c - a[i - 1] > 1 || c === n) };
+  turn.forEach((t, i) => { if (t > sharp && turn.slice(Math.max(0, i - K), i + K + 1).every(o => o <= t)) cut.add(i); });
+  return { S, n, step, look: reach / 2.2, ends: [...cut].sort((a, b) => a - b).filter((c, i, a) => !i || c - a[i - 1] > 1 || c === n) };
 }
 
 // Least-squares cubic Beziers (Schneider), split only where the line strays too far. Gives nodes with handles.
-function fitAll({ S, ends, step }, tol, closed) {
-  const N = [[...S[0], 1, null, null, null, null]], unit = v => { const l = Math.hypot(v[0], v[1]) || 1; return [v[0] / l, v[1] / l]; }, look = Math.max(2, Math.round(1.8 / step)), dir = (i, k, lo, hi) => { const j = Math.max(lo, Math.min(hi, i + k)); return unit([S[j][0] - S[i][0], S[j][1] - S[i][1]]); };
+function fitAll({ S, ends, step, look: far = 1.8 }, tol, closed) {
+  const N = [[...S[0], 1, null, null, null, null]], unit = v => { const l = Math.hypot(v[0], v[1]) || 1; return [v[0] / l, v[1] / l]; }, look = Math.max(2, Math.round(far / step)), dir = (i, k, lo, hi) => { const j = Math.max(lo, Math.min(hi, i + k)); return unit([S[j][0] - S[i][0], S[j][1] - S[i][1]]); };
   const put = (a, b, P, corner) => { const A = N.at(-1); A[6] = P[1][0] - A[0]; A[7] = P[1][1] - A[1]; const B = [...S[b], corner ? 1 : 0, P[2][0] - S[b][0], P[2][1] - S[b][1], null, null], x = B[0] - A[0], y = B[1] - A[1], l = Math.hypot(x, y) || 1, off = (u, v) => Math.abs(u * y - v * x) / l;
     if (off(A[6], A[7]) < .25 && off(B[4], B[5]) < .25) { if (A[3]) A[6] = A[7] = null; if (B[3]) B[4] = B[5] = null; } N.push(B); };      // a straight run between corners needs no handles
   const fit = (a, b, t1, t2, last) => {
@@ -80,6 +82,42 @@ export function curve(N, closed) {                          // nodes -> dense po
     for (let k = 1; k <= q; k++) out.push([...bezier(P, k / q), b[2] + (c[2] - b[2]) * k / q]);
   }
   return out.flat();
+}
+
+// Take points out and let the neighbours carry the line. Every stretch is compared with the line as it was, so nothing drifts.
+const going = (a, b, c) => { const d = [b, c].map(q => [q[0] - a[0], q[1] - a[1]]).find(v => Math.hypot(v[0], v[1]) > .05) || [1, 0], l = Math.hypot(d[0], d[1]); return [d[0] / l, d[1] / l]; };
+function bridge(S, t1, t2) {                                // one curve over the dense points S [x, y, f] -> { P, off }
+  const n = S.length - 1, A = S[0], B = S[n], u0 = [0]; for (let i = 1; i <= n; i++) u0.push(u0[i - 1] + Math.hypot(S[i][0] - S[i - 1][0], S[i][1] - S[i - 1][1]));
+  const L = u0[n] || 1, ch = Math.hypot(B[0] - A[0], B[1] - A[1]); let u = u0.map(v => v / L), best = null; const press = Math.max(...S.map((q, i) => Math.abs(q[2] - A[2] - (B[2] - A[2]) * u[i]))) * 2.2;
+  for (let round = 0; round < 14; round++) {
+    let c00 = 0, c01 = 0, c11 = 0, x0 = 0, x1 = 0;
+    for (let i = 0; i <= n; i++) { const t = u[i], m = 1 - t, b1 = 3 * t * m * m, b2 = 3 * t * t * m, b0 = m * m * m + b1, b3 = t * t * t + b2, dx = S[i][0] - A[0] * b0 - B[0] * b3, dy = S[i][1] - A[1] * b0 - B[1] * b3; c00 += b1 * b1; c11 += b2 * b2; c01 += b1 * b2 * (t1[0] * t2[0] + t1[1] * t2[1]); x0 += b1 * (t1[0] * dx + t1[1] * dy); x1 += b2 * (t2[0] * dx + t2[1] * dy); }
+    const det = c00 * c11 - c01 * c01; let r = det > 1e-9 ? (x0 * c11 - x1 * c01) / det : 0, l = det > 1e-9 ? (c00 * x1 - c01 * x0) / det : 0; if (r < L * .01 || l < L * .01 || r > L * 1.5 || l > L * 1.5) r = l = (ch + L) / 6;
+    const P = [A.slice(0, 2), [A[0] + t1[0] * r, A[1] + t1[1] * r], [B[0] + t2[0] * l, B[1] + t2[1] * l], B.slice(0, 2)]; let off = press;
+    for (let i = 1; i < n; i++) { const q = bezier(P, u[i]); off = Math.max(off, Math.hypot(q[0] - S[i][0], q[1] - S[i][1])); }
+    if (!best || off < best.off) best = { P, off };
+    u = u.map((t, i) => { if (!i || i === n) return t; const m = 1 - t, q = bezier(P, t), e = [q[0] - S[i][0], q[1] - S[i][1]], d1 = [0, 1].map(k => 3 * (m * m * (P[1][k] - P[0][k]) + 2 * m * t * (P[2][k] - P[1][k]) + t * t * (P[3][k] - P[2][k]))), d2 = [0, 1].map(k => 6 * (m * (P[2][k] - 2 * P[1][k] + P[0][k]) + t * (P[3][k] - 2 * P[2][k] + P[1][k]))), f = d1[0] ** 2 + d1[1] ** 2 + e[0] * d2[0] + e[1] * d2[1]; return Math.abs(f) < 1e-9 ? t : Math.max(0, Math.min(1, t - (e[0] * d1[0] + e[1] * d1[1]) / f)); });
+  }
+  return best;
+}
+/** the nodes N without those numbered in gone, as long as the line strays no further than tol; tol Infinity: all of them go */
+export function without(N, gone, closed, tol) {
+  const c = N.length - (closed ? 1 : 0), least = closed ? 3 : 2, F = N.map(q => [...q, ...Array(Math.max(0, 8 - q.length)).fill(null)]);
+  for (let i = 0; i < N.length; i++) if (!F[i][3]) { const h = handles(N, i, closed); for (let k = 0; k < 4; k++) F[i][4 + k] ??= h[k]; }      // a neighbour may go, so automatic handles are written down
+  const way = Array.from({ length: closed ? c : c - 1 }, (_, i) => { const P = segment(N, i, closed), n = Math.max(6, Math.min(40, Math.round(Math.hypot(P[3][0] - P[0][0], P[3][1] - P[0][1]) / .7))), a = N[i][2] ?? 1, b = N[i + 1][2] ?? 1; return { P, S: Array.from({ length: n }, (_, k) => [...bezier(P, k / n), a + (b - a) * k / n]) }; });
+  let on = Array.from({ length: c }, (_, i) => i); const fits = new Map(), left = new Set([...gone].filter(i => i < c));
+  if (!closed && tol === Infinity) { while (on.length > least && left.has(on[0])) { left.delete(on.shift()); } while (on.length > least && left.has(on.at(-1))) left.delete(on.pop()); }
+  if (!closed) { left.delete(on[0]); left.delete(on.at(-1)); }
+  const over = (a, b) => { const k = a + ':' + b; if (!fits.has(k)) { const S = []; let i = a; do { S.push(...way[i].S); i = (i + 1) % c; } while (i !== b); S.push([N[b][0], N[b][1], N[b][2] ?? 1]); const A = way[a].P, B = way[(b - 1 + c) % c].P; fits.set(k, bridge(S, going(A[0], A[1], A[2]), going(B[3], B[2], B[1]))); } return fits.get(k); };
+  while (left.size && on.length > least) {                  // the least needed goes first
+    let best = null; on.forEach((i, k) => { if (!left.has(i)) return; const n = on.length, off = over(on[(k - 1 + n) % n], on[(k + 1) % n]).off; if (!best || off < best.off) best = { k, i, off }; });
+    if (best.off > tol) break; on.splice(best.k, 1); left.delete(best.i);
+  }
+  const out = on.map(i => F[i]); for (let k = 0; k < (closed ? on.length : on.length - 1); k++) {
+    const a = on[k], b = on[(k + 1) % on.length]; if ((a + 1) % c === b) continue; const { P } = over(a, b), A = out[k], B = out[(k + 1) % on.length], x = B[0] - A[0], y = B[1] - A[1], l = Math.hypot(x, y) || 1, flat = [1, 2].every(q => Math.abs((P[q][0] - A[0]) * y - (P[q][1] - A[1]) * x) / l < .08);
+    A[6] = P[1][0] - P[0][0]; A[7] = P[1][1] - P[0][1]; B[4] = P[2][0] - P[3][0]; B[5] = P[2][1] - P[3][1]; if (flat && A[3]) A[6] = A[7] = null; if (flat && B[3]) B[4] = B[5] = null;
+  }
+  if (closed) out.push([...out[0]]); else { out[0][4] = out[0][5] = null; out.at(-1)[6] = out.at(-1)[7] = null; } return out;
 }
 
 // Smooth a run of dense points [x, y, f] and lay new, fewer nodes on it. The ends stay put; ring: there are no ends.
