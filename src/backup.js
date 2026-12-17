@@ -1,0 +1,48 @@
+// All drawings in one file, to keep or to carry to another device: JSON, packed with gzip where the browser can.
+// A picture shared by several cells is written once. Everything read back is checked, since a broken drawing would be stored and break each visit.
+const num = Number.isFinite, nums = (a, n) => Array.isArray(a) && a.length > 0 && a.length % n === 0 && a.every(num);
+const b64 = a => { let s = ''; for (let i = 0; i < a.length; i += 32768) s += String.fromCharCode(...a.subarray(i, i + 32768)); return btoa(s); };
+const through = (blob, t) => new Response(blob.stream().pipeThrough(t));
+export class BackupError extends Error { constructor(why) { super(why); this.why = why; } }
+
+export async function pack({ cells, own, join, name }) {    // cells: [id, {strokes, mask, simp}]
+  const masks = [], at = new Map(), put = m => { if (!m) return null; if (!at.has(m)) { at.set(m, masks.length); masks.push({ x: m.x, y: m.y, w: m.w, h: m.h, a: b64(m.a) }); } return at.get(m); };
+  const items = l => l.filter(s => s.m !== 'snap').map(s => s.m === 'copy' ? { ...s, items: items(s.items), mask: put(s.mask) } : s);
+  const out = cells.map(([id, w]) => [id, { strokes: items(w.strokes), mask: put(w.mask), simp: w.simp || 0 }]);
+  const text = JSON.stringify({ yadawi: 1, date: new Date().toISOString(), name, join: { on: join.on, w: join.w }, own, cells: out, masks });
+  const blob = new Blob([text]); if (typeof CompressionStream === 'undefined') return blob;
+  return through(blob, new CompressionStream('gzip')).blob();
+}
+
+export async function isBackup(file) {
+  const h = new Uint8Array(await file.slice(0, 10).arrayBuffer()); return (h[0] === 0x1f && h[1] === 0x8b) || new TextDecoder().decode(h) === '{"yadawi":';
+}
+
+function nodesOk(l) { return Array.isArray(l) && l.length > 0 && l.every(q => Array.isArray(q) && q.length >= 3 && q.slice(0, 3).every(num) && q.slice(3).every(v => v == null || num(v) || typeof v === 'boolean')); }
+function line(s, closed) {
+  if (!s || !nums(s.p, 3)) throw 0; const o = { ...s }; if (closed) o.closed = 1; else delete o.closed;
+  if (!nodesOk(o.nodes) || !num(o.nl)) { delete o.nodes; delete o.nl; } if (!nums(o.turn, 2)) delete o.turn; if (!nums(o.lean, 3)) delete o.lean; if (!num(o.a)) delete o.a; return o;
+}
+function items(list, mask, deep = 0) {
+  if (!Array.isArray(list) || deep > 60) throw 0;
+  return list.map(s => {
+    if (s?.m === 'pen' || s?.m === 'reed' || s?.m === 'erase') { if (!num(s.w) || s.w <= 0) throw 0; return line(s); }
+    if (s?.m === 'shape' && Array.isArray(s.loops)) return { ...s, loops: s.loops.map(l => line(l, true)) };
+    if (!num(s?.x) || !num(s?.y)) throw 0; if (s.m === 'move') return { m: 'move', x: s.x, y: s.y };
+    if (s.m === 'copy') return { ...s, items: items(s.items, mask, deep + 1), mask: mask(s.mask) }; throw 0;
+  });
+}
+export async function unpack(file) {
+  let d; const h = new Uint8Array(await file.slice(0, 2).arrayBuffer()), zip = h[0] === 0x1f && h[1] === 0x8b;
+  if (zip && typeof DecompressionStream === 'undefined') throw new BackupError('old');
+  try { d = JSON.parse(await (zip ? through(file, new DecompressionStream('gzip')) : file).text()); } catch { throw new BackupError('bad'); }
+  if (!num(d?.yadawi) || !Array.isArray(d.cells) || !Array.isArray(d.masks)) throw new BackupError('bad'); if (d.yadawi > 1) throw new BackupError('new');
+  const masks = d.masks.map(m => {
+    try { const a = Uint8Array.from(atob(m.a), c => c.charCodeAt(0)); return [m.x, m.y, m.w, m.h].every(Number.isInteger) && m.w > 0 && m.h > 0 && a.length === m.w * m.h ? { x: m.x, y: m.y, w: m.w, h: m.h, a } : null; } catch { return null; }
+  }), mask = i => { if (i == null) return null; if (!masks[i]) throw 0; return masks[i]; };
+  const cells = []; let lost = 0;
+  for (const e of d.cells) try { const [id, w] = e; if (typeof id !== 'string') throw 0; cells.push([id, { strokes: items(w.strokes, mask), mask: mask(w.mask), simp: num(w.simp) ? Math.max(0, Math.min(10, w.simp)) : 0, redo: [] }]); } catch { lost++; }
+  const own = (Array.isArray(d.own) ? d.own : []).filter(o => typeof o?.t === 'string' && o.t && [...o.t].length <= 24 && (!o.blank || num(o.adv)))
+    .map(o => ({ id: 'own:' + o.t, t: o.t, n: String(o.n || o.t).slice(0, 60), ...(o.blank && { blank: true, adv: Math.max(0, Math.min(2000, o.adv)) }) }));
+  return { cells, own, lost, name: typeof d.name === 'string' ? d.name.slice(0, 40) : '', join: d.join && typeof d.join.on === 'boolean' ? { on: d.join.on, w: num(d.join.w) ? Math.max(2, Math.min(16, d.join.w)) : null } : null };
+}

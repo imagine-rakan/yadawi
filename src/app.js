@@ -2,6 +2,7 @@ import T from './template.json';
 import { Q, traceCell, outlines, joinWidths, joinShapes } from './trace.js';
 import { buildFont } from './font.js';
 import { Reader } from './read.js';
+import { pack, unpack, isBackup } from './backup.js';
 import { simplify, fewer, thin, curve, handles, segment, bezier, relax, soften, tolerance } from './simplify.js';
 
 const $ = id => document.getElementById(id), on = (e, t, f, o) => e.addEventListener(t, f, o);
@@ -611,7 +612,7 @@ function show(c, focus) {
 }
 function fullscreen(v) { document.body.classList.toggle('full', v); $('full').setAttribute('aria-pressed', v); fit(); }
 const step = d => { const c = T.cells[T.cells.indexOf(cur) + d]; if (c) show(c); };
-function touched(id) { const t = document.querySelector(`.tile[data-id="${CSS.escape(id)}"]`); traced.delete(id); widths.delete(id); shapes.delete(id); store.put(id); if (t) thumb(t); measureSoon(); }
+function touched(id) { const t = document.querySelector(`.tile[data-id="${CSS.escape(id)}"]`); traced.delete(id); widths.delete(id); shapes.delete(id); store.put(id); if (t && byId.has(id)) thumb(t); measureSoon(); }
 function changed() { touched(cur.id); redraw(); buttons(); count(); }
 const pos = e => {
   const r = $('ink').getBoundingClientRect(); let f = pen.pressure && e.pointerType === 'pen' ? .35 + 1.1 * Math.max(.05, e.pressure) : 1;
@@ -852,6 +853,7 @@ let reader, busy = false;
 function say(t, v) { const s = $('status'), bar = s.lastElementChild; s.hidden = !t; s.firstElementChild.textContent = t || ''; bar.hidden = v == null; if (v != null) bar.value = v; }
 async function take(files) {
   files = [...files]; if (!files.length || busy) return;
+  for (const f of files) if (await isBackup(f).catch(() => false)) return restore(f);             // a saved copy of the drawings, not a sheet
   busy = true; $('draw').scrollIntoView({ block: 'start' });
   try {
     say('أقرأ الملف…', 0); reader ||= new Reader(T, worksheet());
@@ -931,6 +933,43 @@ $('presets').append(...Object.entries(PRE).map(([k, v]) => { const b = el('butto
 $('family').value = 'خط يدي';
 try { $('family').value = localStorage.getItem('khat-name') || 'خط يدي'; on($('family'), 'change', () => localStorage.setItem('khat-name', $('family').value)); } catch { /* storage is off */ }
 
+// ---------- all drawings in one file ----------
+let loaded = null, undoBack = null, backTimer = 0;          // loaded: settles when the stored drawings are in
+function backSay(t, undo) { $('backtext').textContent = t; $('backmsg').hidden = !t; undoBack = undo || null; $('backundo').hidden = !undo; clearTimeout(backTimer); if (undo) backTimer = setTimeout(() => { undoBack = null; $('backundo').hidden = true; }, 60000); }
+on($('backup'), 'click', async () => {
+  await loaded; const cells = T.cells.filter(c => has(c.id)).map(c => [c.id, work.get(c.id)]); if (!cells.length && !own.length) return backSay('لا توجد رسومات بعد. ارسم حرفًا أولًا.');
+  try { download(await pack({ cells, own, join, name: familyName() }), 'application/octet-stream', familyName().replace(/[\\/:*?"<>|]/g, '') + '.yadawi'); backSay(`حفظت نسخة فيها كل رسوماتك (${cells.length}). افتحها من «استعد نسخة» على أي جهاز.`); }
+  catch (e) { console.error(e); backSay('تعذّر حفظ النسخة. جرّب مرة أخرى.'); }
+});
+on($('restore'), 'change', e => { const f = e.target.files[0]; if (f) restore(f); });
+async function restore(file) {
+  await loaded; let d; $('restore').value = ''; const see = () => $('backbox').scrollIntoView({ block: 'center' });
+  try { d = await unpack(file); } catch (e) { backSay({ old: 'هذا المتصفح قديم ولا يستطيع فتح النسخة. حدّثه ثم جرّب مرة أخرى.', new: 'هذه النسخة محفوظة من إصدار أحدث للموقع. حدّث الصفحة ثم جرّب مرة أخرى.' }[e.why] || 'هذا الملف ليس نسخة رسومات من هذا الموقع، أو أنه تالف.'); return see(); }
+  const was = { own: own.map(o => ({ ...o })), join: { ...join }, name: $('family').value, work: new Map() }, moved = new Map();
+  for (const o of d.own) {
+    const i = own.findIndex(q => q.id === o.id);
+    if (i >= 0 && own[i].n !== o.n && /^[\ue000-\uf8ff]$/.test(o.t)) {                                     // two devices gave the same private code to different shapes
+      const same = own.find(q => q.n === o.n && /^[\ue000-\uf8ff]$/.test(q.t)); let u = 0xE000; while (own.some(q => q.t === String.fromCharCode(u)) || d.own.some(q => q.t === String.fromCharCode(u))) u++;
+      const id = o.id; o.t = same?.t || String.fromCharCode(u); o.id = 'own:' + o.t; moved.set(id, o.id); if (same) own[own.indexOf(same)] = o; else own.push(o);
+    } else if (i >= 0) own[i] = o; else if (!byId.has(o.id) && !T.cells.some(c => c.t === o.t && c.k !== 'swash')) own.push(o);
+  }
+  syncOwn(); let n = 0, over = 0, lost = d.lost;
+  for (const [k, w] of d.cells) { const id = moved.get(k) || k; if (!byId.has(id)) { lost++; continue; } if (has(id)) over++; was.work.set(id, work.get(id)); work.set(id, w); n++; }
+  const settle = () => { $('result').hidden = true; for (const id of was.work.keys()) touched(id); if (!byId.has(cur.id)) cur = T.cells.find(c => c.t === 'ب'); warn(null); sel.clear(); joinChanged(); saveName(); tabs(); tiles(); show(cur); count(); };
+  if (d.join) Object.assign(join, d.join); if (d.name) $('family').value = d.name; settle();
+  const first = T.cells.find(c => has(c.id) && d.cells.some(([k]) => (moved.get(k) || k) === c.id)); if (first && !has(cur.id)) show(first);
+  backSay(`استعدت ${n === 1 ? 'شكلًا واحدًا' : `رسومات ${n} من الأشكال`}.${over ? ` حلّت ${over} منها محل رسومات كانت هنا.` : ''}${lost ? ` وتخطيت ${lost} لأنها تالفة أو غير معروفة.` : ''}`, () => {
+    own.splice(0, own.length, ...was.own); for (const [id, w] of was.work) if (w) work.set(id, w); else work.delete(id);
+    syncOwn(); Object.assign(join, was.join); $('family').value = was.name; settle(); backSay('تراجعت، وعادت رسوماتك كما كانت.');
+  }); see();
+}
+function syncOwn() {                                        // the cells of one's own glyphs follow the list
+  for (const c of T.cells.filter(c => c.k === 'own')) byId.delete(c.id); T.cells.splice(0, T.cells.length, ...T.cells.filter(c => c.k !== 'own'), ...own.map(cellOf)); for (const c of T.cells) byId.set(c.id, c);
+  cur = byId.get(cur.id) || cur; saveOwn();
+}
+function saveName() { try { localStorage.setItem('khat-name', $('family').value); } catch { /* storage is off */ } }
+on($('backundo'), 'click', () => undoBack?.());
+
 // ---------- quick taps never zoom the page ----------
 // touch-action alone does not stop it on every iPad. The second of two quick taps is taken from the browser and the click is made here instead.
 {
@@ -950,5 +989,5 @@ panel();
 show(cur); theme(root.dataset.theme); count();
 let width = 0;
 new ResizeObserver(() => { if (width === innerWidth || live) return; width = innerWidth; fit(); grow(); }).observe(document.body);
-store.load().then(() => { tiles(); fit(); count(); measureSoon(); });
+loaded = store.load().then(() => { tiles(); fit(); count(); measureSoon(); });
 document.fonts?.ready.then(() => fit());
