@@ -34,6 +34,7 @@
     <div class="sheet">
       <div class="cap"><b id="cname"></b><span id="cform"></span><div class="move"><button id="undo" class="sq" title="تراجع" aria-label="تراجع"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5L3.500 9.500L8 14 M4 9.500h10a5.500 5.500 0 0 1 0 11h-4"/></svg></button><button id="redo" class="sq" title="إعادة" aria-label="إعادة"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5l4.500 4.500L16 14 M20 9.500H10a5.500 5.500 0 0 0 0 11h4"/></svg></button><button id="full" class="sq" aria-pressed="false" title="لوحة بملء الشاشة" aria-label="تكبير اللوحة"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button><button id="prev">السابق</button><button id="next">التالي</button></div></div>
       <div id="paper"><canvas id="guide"></canvas><canvas id="ink" tabindex="0" aria-label="لوحة رسم الحرف"></canvas><i id="tip" hidden></i><button id="zoom" hidden title="ارجع إلى الحجم الكامل"><span>100%</span> <b>رجوع</b></button><div id="dial" hidden title="اتجاه ميل قلمك"><i id="needle"></i></div></div>
+      <button id="totext" hidden>ارجع إلى نص التجربة</button>
       <div id="livebox"><label class="chk"><input id="liveon" type="checkbox"> معاينة حية</label><input id="livetry" dir="rtl" autocomplete="off" spellcheck="false" aria-label="معاينة الخط، اكتب ما تريد" hidden><span id="livehint">ارسم حرفًا وسيظهر هنا في كلمة.</span></div>
     </div>
     <div class="tools">
@@ -75,7 +76,7 @@
         <div id="joinset"><label>سُمكها <input id="joinw" type="range" min="2" max="16" step=".1"> <output id="joinv" for="joinw"></output></label><button id="jointake" title="يأخذ سمك الوصلة المرسومة في هذه الخانة">خذها من هذا الحرف</button><button id="joinauto">تلقائي</button></div>
         <label id="joinlenbox">طولها <input id="joinlen" type="range" min="2" max="24" step="1"> <output id="joinlenv" for="joinlen"></output></label>
       </div></div>
-      <fieldset id="viewbox"><legend>على اللوحة</legend><label class="chk" title="كل قطعة بلون شفاف مختلف، فترى أين تتداخل. الألوان للوحة فقط ولا تدخل في الخط."><input id="tint" type="checkbox"> لون لكل قطعة</label><label class="chk" title="رقما بداية الخط ونهايته"><input id="nums" type="checkbox"> الأرقام</label><label class="chk" title="النقاط الحمراء المساعدة على شكل الحرف"><input id="dots" type="checkbox"> النقاط</label></fieldset>
+      <fieldset id="viewbox"><legend>على اللوحة</legend><label class="chk" title="كل قطعة بلون شفاف مختلف، فترى أين تتداخل. الألوان للوحة فقط ولا تدخل في الخط."><input id="tint" type="checkbox"> لون لكل قطعة</label><label class="chk" title="رقما بداية الخط ونهايته"><input id="nums" type="checkbox"> الأرقام</label><label class="chk" title="النقاط الحمراء المساعدة على شكل الحرف"><input id="dots" type="checkbox"> النقاط</label><label class="chk" title="اسحب العلامة أعلى كل خط: في الجهة الحرة تغيّر المسافة بجانب الحرف، وفي الجهة المتصلة تحدد أين تنتهي الوصلة"><input id="edges" type="checkbox"> خطّا الجانبين</label><label class="chk" title="اختياري: اسحب العلامة لتحدد أين تقع الحركات فوق الحرف وتحته. وفي خانة الحركة نفسها تحدد النقطة التي تلتقي بالحرف"><input id="anchors" type="checkbox"> مواضع الحركات</label><button id="edgereset" class="link" hidden>أرجع جانبي هذا الحرف ومواضع حركاته تلقائية</button></fieldset>
       <div class="acts"><button id="clear">مسح الخانة</button><button id="wipe">حذف كل الرسومات</button></div>
     </div>
   </div>
@@ -92,7 +93,11 @@
 
 <section id="result" hidden>
   <div class="top"><h2 id="rtitle">خطك جاهز، جرّبه</h2><div class="dl"><label>اسم الخط <input id="family" dir="auto" maxlength="40" autocomplete="off"></label><button id="save" class="ink">نزّل الخط TTF</button></div></div>
+  <div class="seg" id="mode" role="group" aria-label="ماذا تفعل بالنص"><button data-m="type" aria-pressed="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M12 6v13M9 19h6"/></svg><span>اكتب</span></button><button data-m="edit" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4a2.1 2.1 0 0 1 3 0l1 1a2.1 2.1 0 0 1 0 3L9 19z M14 6l4 4"/></svg><span>عدّل حرفًا</span></button><button data-m="space" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v14M20 5v14M8 12h8M10.500 9.500L8 12l2.500 2.500M13.500 9.500L16 12l-2.500 2.500"/></svg><span>التباعد</span></button></div>
+  <p id="modehint" hidden></p>
   <textarea id="try" dir="rtl" rows="1" spellcheck="false" aria-label="نص التجربة"></textarea>
+  <div id="proof" hidden><div id="prooftext" dir="rtl"></div><div id="hits"></div></div>
+  <div id="spacebox" hidden><div id="roomall"></div><div id="spot" hidden><b id="spotname"></b><div id="roomrows"></div><p id="spotnote"></p><div class="spotacts"><button id="spotedit">عدّل رسمته</button><button id="spotreset">أرجعه كما كان</button></div></div><button id="roomreset" hidden>أزل كل تعديلات التباعد</button></div>
   <div class="opts">
     <div class="chips" id="presets"></div>
     <label>الحجم <input id="fs" type="range" min="24" max="220" value="104"></label>
@@ -112,6 +117,8 @@
   <div><h2>التحريك والنقاط</h2><p>بأداة «تحريك» اضغط خطًا أو نقطة واسحبها، أو اسحب من مكان فارغ لتحديد عدة قطع. انسخ المحدد (Ctrl+C) وافتح حرفًا آخر والصقه فيه (Ctrl+V)، أو كرّره في مكانه (Ctrl+D)، أو اعكسه أفقيًا وعموديًا. بأداة «نقاط» اسحب النقاط أو اسحب الخط لثنيه. وزر «حوّل الحرف إلى شكل» يحوّل الخطوط إلى حواف تعدّل نقاطها واحدة واحدة.</p></div>
   <div><h2>الوصلة الموحّدة</h2><p>ارسم الوصلة كما تحب، أو ارسم جسم الحرف وحده وسأضيفها. رسمتك تبقى كما هي، ولا يُضبط إلا طرفها حتى يلتقي بالحرف المجاور. ما تراه على اللوحة هو ما يخرج في الخط، والظل الباهت زائد لن يظهر. من قسم «الوصلة» اسحب الدائرة الزرقاء لتحدد أين تنتهي، والبيضاء لتحدد من أين يبدأ الضبط، أو غيّر الطول والسُّمك لكل الحروف دفعة واحدة.</p></div>
   <div><h2>التحديث الحي</h2><p>إذا نسخت هيكل حرف إلى أخواته، فأي تعديل في أحدها يصل إليها كلها فورًا مع بقاء نقاط كل حرف. لتعديل حرف وحده، أوقف «هذا الحرف يتبع هيكل» من قسم «نسخ الهيكل». والمعاينة الحية تحت اللوحة تعرض خطك بعد كل تعديل.</p></div>
+  <div><h2>التعديل من النص والتباعد</h2><p>بعد إنشاء الخط، اختر «عدّل حرفًا» فوق نص التجربة ثم اضغط أي حرف أو حركة، فتنتقل إلى رسمتها في اللوحة. ومن «التباعد» اضغط حرفًا لتغيّر المسافة حوله في كل الكلمات، أو اسحب العلامة ↔ بين حرفين لتقرّبهما أو تبعدهما وحدهما (كيرنينغ). المسافات تُحفظ داخل ملف الخط.</p></div>
+  <div><h2>الجانبان ومواضع الحركات</h2><p>على جانبي الحرف في اللوحة خطّان، في أعلى كل منهما علامة تسحبها. الخط البرتقالي في جهة حرة: يقرّب الحرف المجاور أو يبعده. والأزرق في جهة متصلة: يحدد أين تنتهي الوصلة. ولتتحكم في أماكن الحركات فعّل «مواضع الحركات» من «على اللوحة»، ثم اسحب العلامة فوق الحرف أو تحته. وإن لم تفعل وضعتها أنا تلقائيًا.</p></div>
   <div><h2>محارفك الخاصة</h2><p>من مجموعة «محارفي» أضف حرفًا ليس في القائمة، أو كلمة كاملة ترسمها قطعة واحدة مثل اسمك، أو زخرفة خاصة بك، أو مسافة فارغة بعرض تختاره.</p></div>
   <div><h2>ما الذي يدخل في الخط</h2><p>كل خانة فيها رسم تدخل، والفارغة تُترك. الحرف المرسوم بشكل واحد يُستعمل في كل مواضعه إلى أن ترسم بقية أشكاله. وإذا نسخت هيكلًا إلى حرف منقوط، فلن يدخل الخط حتى ترسم نقاطه. صفحات الكلمات للتدريب فقط ولا يقرؤها الموقع.</p></div>
   <div><h2>تثبيت الخط</h2><p>في ويندوز: افتح الملف واضغط «تثبيت». في ماك: افتحه واضغط «Install Font». بعدها أعد تشغيل Word أو برنامج التصميم. السواش يظهر في البرامج التي تدعم ميزات OpenType.</p></div>

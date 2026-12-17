@@ -5,19 +5,28 @@ const hex = s => [...s].map(c => c.codePointAt(0).toString(16).toUpperCase().pad
 const FEAT = { iso: '', ini: '.init', med: '.medi', fin: '.fina' };
 const BELOW = new Set(['\u0650', '\u064d', '\u0655', '\u0656', '\u08f2', '\u0655\u0650']);
 
-/** drawn: Map(cell id -> traced glyph) */
-export function buildFont(T, drawn, family) {
+const TATWEEL = '\u0640', LTR = /[\p{Nd}\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}]/u;
+// Room can be added only where a glyph is not joined to its neighbour: [right, left]
+export const loose = c => c.k === 'mark' || c.t === TATWEEL ? [false, false] : [c.f === 'iso' || c.f === 'ini', c.f === 'iso' || c.f === 'fin'];
+export const pairKey = (a, b) => a + '\n' + b;
+
+export const isLow = t => BELOW.has(t);
+/** drawn: Map(cell id -> traced glyph); room: {track, space, side: {id: [right, left]}, kern: {pairKey: value}} */
+export function buildFont(T, drawn, family, room = { track: 0, space: 260, side: {}, kern: {}, anc: {} }) {
+  const at = new Map();                                    // gid -> a spot on the sheet, in points, as a spot of the glyph
   const glyphs = [{ name: '.notdef', adv: 500, box: [60, 0, 440, 700], contours: frame(60, 0, 440, 700, 40) }], uni = new Map(), gid = new Map();
   const add = g => glyphs.push(g) - 1;
-  uni.set(32, add({ name: 'space', adv: 260 })); uni.set(0xA0, uni.get(32));
+  uni.set(32, add({ name: 'space', adv: room.space })); uni.set(0xA0, uni.get(32));
   for (const c of T.cells) {
     const g = drawn.get(c.id); if (!g) continue;
     const o = { name: 'uni' + hex(c.t) + (FEAT[c.f] || '') + (c.k === 'swash' ? '.swsh' : ''), adv: g.adv, contours: g.contours, box: g.box, cls: c.k === 'mark' ? 3 : c.k === 'lig' || [...c.t].length > 1 ? 2 : 1 };
-    if (c.k === 'mark') {                                  // centre a mark on x = 0, no width
+    let dx = 0; if (c.k === 'mark') {                      // centre a mark on x = 0, no width
       const d = Math.round((g.box[0] + g.box[2]) / 2);
-      o.adv = 0; o.contours = g.contours.map(k => k.map(p => ({ ...p, x: p.x - d }))); o.box = [g.box[0] - d, g.box[1], g.box[2] - d, g.box[3]];
+      dx = -d; o.adv = 0; o.contours = g.contours.map(k => k.map(p => ({ ...p, x: p.x - d }))); o.box = [g.box[0] - d, g.box[1], g.box[2] - d, g.box[3]];
     }
-    gid.set(c.id, add(o));
+    const [r, l] = loose(c), s = room.side[c.id] || [0, 0], right = r ? s[0] : 0, left = l ? s[1] + room.track : 0;
+    if (right || left) { o.adv = Math.max(0, o.adv + right + left); if (left) { o.contours = o.contours.map(k => k.map(p => ({ ...p, x: p.x + left }))); o.box = [o.box[0] + left, o.box[1], o.box[2] + left, o.box[3]]; } }
+    const i = add(o); gid.set(c.id, i); if (g.x0 != null) at.set(i, p => [Math.round((p[0] - g.x0) / T.S + dx + left), Math.round((c.base - p[1]) / T.S)]);
   }
   for (const c of T.cells) if (c.k === 'own' && gid.has(c.id) && [...c.t].length === 1) uni.set(c.t.codePointAt(0), gid.get(c.id));
   const L = (ch, f) => gid.get(`letter:${ch}:${f}`), letters = Object.keys(T.names);
@@ -58,10 +67,41 @@ export function buildFont(T, drawn, family) {
   const marks = new Map(), mk = new Map(), bases = new Map();
   for (const c of T.cells) if (c.k === 'mark' && gid.has(c.id)) {
     const i = gid.get(c.id), b = glyphs[i].box, low = BELOW.has(c.t);
-    marks.set(i, low ? { c: 1, x: 0, y: b[3] } : { c: 0, x: 0, y: b[1] }); mk.set(i, [[0, b[3] + 30], [0, b[1] - 30]]);
+    const own = room.anc[c.id]?.[+low], [mx, my] = own && at.has(i) ? at.get(i)(own) : [0, low ? b[3] : b[1]]; marks.set(i, { c: +low, x: mx, y: my }); mk.set(i, [[0, b[3] + 30], [0, b[1] - 30]]);
   }
   if (marks.size) glyphs.forEach((g, i) => { if (i && g.cls !== 3 && g.contours?.length) { const x = Math.round((Math.max(0, g.box[0]) + Math.min(g.adv, g.box[2])) / 2); bases.set(i, [[x, Math.max(330, g.box[3] + 60)], [x, Math.min(0, g.box[1]) - 60]]); } });
-  return { bytes: writeTTF({ glyphs, uni, gsub, feats, pos: marks.size && bases.size ? { marks, mk, bases } : null, family }), count: gid.size, codes: new Set(uni.keys()), missing: new Set(glyphs.filter(g => g.name.startsWith('missing')).map(g => String.fromCodePoint(parseInt(g.name.slice(7), 16)))) };
+  for (const [id, v] of Object.entries(room.anc)) { const b = bases.get(gid.get(id)), f = at.get(gid.get(id)); if (b && f) [0, 1].forEach(k => { if (v[k]) b[k] = f(v[k]); }); }
+  const kern = new Map(), gidOf = id => gid.get(id) ?? (/^letter:.+:iso$/su.test(id) ? base([...id.slice(7)][0]) : null);
+  for (const [k, v] of Object.entries(room.kern)) {
+    const [a, b] = k.split('\n'), ga = gidOf(a), gb = gidOf(b); if (!v || ga == null || gb == null) continue;
+    const ltr = [a, b].some(id => LTR.test(T.cells.find(c => c.id === id)?.t || '')), l = kern.get(ga) || kern.set(ga, []).get(ga); if (!l.some(q => q[0] === gb)) l.push([gb, ltr ? 0 : v, v]);
+  }
+  const pos = { ...(marks.size && bases.size && { marks, mk, bases }), ...(kern.size && { kern }) };
+
+  // What the font makes of a text: which drawing stands where, so that a press on a letter can find it. Follows the rules written above, in their order.
+  const idOf = new Map([...gid].map(([id, g]) => [g, id])), arabic = c => c in T.names && c !== 'ء', byLength = l => l.slice().sort((a, b) => b.from.length - a.from.length);
+  const other = new Map(); for (const c of T.cells) if (c.k !== 'letter' && c.k !== 'swash' && !other.has(c.t)) other.set(c.t, c.id);
+  const rlig = byLength(rules.rlig), liga = byLength(rules.liga);
+  function shape(text, { ligatures = true, swash = false } = {}) {
+    let at = 0, l = [...text].map(t => ({ t, from: at, to: at += t.length, mark: /\p{M}/u.test(t), g: uni.get(t.codePointAt(0)), id: other.get(t) }));
+    for (let i = 0; i + 1 < l.length; i++) { const c = l[i].mark && l[i + 1].mark && pairs.find(c => c.t === l[i].t + l[i + 1].t || c.t === l[i + 1].t + l[i].t); if (c) l.splice(i, 2, { ...l[i], t: c.t, to: l[i + 1].to, g: gid.get(c.id), id: c.id }); }
+    const b = l.filter(o => !o.mark), dual = o => !!o && (o.t === TATWEEL || (arabic(o.t) && !T.rightOnly.includes(o.t))), any = o => !!o && (o.t === TATWEEL || arabic(o.t));
+    b.forEach((o, i) => {
+      o.pre = dual(b[i - 1]) && any(o); o.post = dual(o) && any(b[i + 1]); if (!(o.t in T.names)) return;
+      const k = o.pre && o.post ? 'med' : o.pre ? 'fin' : o.post ? 'ini' : 'iso'; o.id = `letter:${o.t}:${k}`; if (k !== 'iso') o.g = subs[k].get(o.g) ?? o.g;
+    });
+    const join = (list, past) => {
+      for (let i = 0; i < l.length; i++) for (const r of list) {
+        if (l[i].g !== r.from[0]) continue; const hit = [i]; for (let j = i + 1; hit.length < r.from.length && j < l.length; j++) { if (past && l[j].mark) continue; if (l[j].g !== r.from[hit.length]) break; hit.push(j); }
+        if (hit.length < r.from.length) continue; const z = l[hit.at(-1)]; Object.assign(l[i], { g: r.to, id: idOf.get(r.to), to: z.to, post: z.post }); l = l.filter((_, j) => j === i || !hit.includes(j)); break;
+      }
+    };
+    join(rlig, true); if (ligatures) join(liga, false);
+    if (swash) for (const o of l) if (sw.has(o.g)) { o.g = sw.get(o.g); o.id = idOf.get(o.g); }
+    const run = l.filter(o => !o.mark); run.forEach((o, i) => { const n = run[i + 1]; o.ltr = LTR.test(o.t); if (n && o.id && n.id && o.g != null && n.g != null && !o.post && o.t !== TATWEEL && n.t !== TATWEEL) { o.next = pairKey(o.id, n.id); o.gapLtr = o.ltr || LTR.test(n.t); o.kern = room.kern[o.next] || 0; } });
+    return l;
+  }
+  return { shape, glyphs, marks, mk, bases, bytes: writeTTF({ glyphs, uni, gsub, feats, pos: pos.marks || pos.kern ? pos : null, family }), count: gid.size, codes: new Set(uni.keys()), missing: new Set(glyphs.filter(g => g.name.startsWith('missing')).map(g => String.fromCodePoint(parseInt(g.name.slice(7), 16)))) };
 }
 
 function frame(x0, y0, x1, y1, t) {

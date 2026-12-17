@@ -3,9 +3,9 @@ import X from './extra.json';
 import { Q, traceCell, joinWidths } from './trace.js';
 import { setPaint, loopsOf, shifted, shift, inside, clean, flat, open, box as boxOf, erase, toShapes, onlyShapes, mirror } from './shape.js';
 import { tr, en, comma, many, named } from './lang.js';
-import { buildFont } from './font.js';
+import { buildFont, loose, isLow } from './font.js';
 import { Reader } from './read.js';
-import { pack, unpack, isBackup } from './backup.js';
+import { pack, unpack, isBackup, roomOf } from './backup.js';
 import { simplify, fewer, thin, without, curve, handles, segment, bezier, relax, soften, tolerance } from './simplify.js';
 import { perfect, turned } from './perfect.js';
 
@@ -204,6 +204,8 @@ function alphaOf(c, paint, h = T.h) {
   const W = gB.canvas.width = Math.round(c.w * Q), H = gB.canvas.height = Math.round(h * Q); paint(gB);
   const d = gB.getImageData(0, 0, W, H).data, a = new Uint8ClampedArray(W * H); for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3]; return [a, W, H];
 }
+let gaps = roomOf(), gapsWas = null;                        // the room around and between letters in font units, and where marks sit
+try { gaps = roomOf(JSON.parse(localStorage.getItem('khat-space'))); } catch { /* storage is off */ }
 // Ink may lie anywhere in the space around the model letter. far: how far from it, in points; room: how much is needed on each side.
 const FAR = 340;
 function room(c, w) {                                       // -> left, top, right, bottom
@@ -326,7 +328,7 @@ function fill(pairs) {
   $('notetext').textContent = tr(`نسخت ${parts.size === 1 ? 'الهيكل' : `الهياكل (${parts.size})`} إلى ${n} ${n > 2 && n < 11 ? 'أشكال' : 'شكلًا'}.${left ? ` بقيت النقاط على ${left} منها.` : ''}`, `Copied ${parts.size === 1 ? 'the body' : many(parts.size, 'body', 'bodies')} to ${many(n, 'glyph')}.${left ? ` Still waiting for dots: ${left}.` : ''}`);
   $('note').hidden = false; clearTimeout(noteTimer); noteTimer = setTimeout(() => { $('note').hidden = true; }, 12000); count(); fit();
 }
-on($('unfill'), 'click', () => { if (!before) return; for (const [id, w] of before) { if (w) work.set(id, w); else work.delete(id); touched(id); } before = null; $('note').hidden = true; count(); fit(); });
+on($('unfill'), 'click', () => { if (!before) return; for (const [id, w] of before) { if (w) work.set(id, w); else work.delete(id); touched(id); } before = null; if (gapsWas) { gaps = gapsWas; gapsWas = null; saveRoom(); } $('note').hidden = true; count(); fit(); });
 function sources() {
   const src = related(), to = targets(cur), wait = siblings(cur).filter(pending), box = $('from'), fresh = to.filter(o => !has(o.id)), more = allPairs().filter(([c, o]) => !has(o.id) && c !== cur).length;
   const sig = o => o.id + work.get(o.id)?.strokes.length, key = [cur.id, ...src.map(sig), '>', ...to.map(sig), '>', ...wait.map(sig), '>', more].join();
@@ -369,12 +371,12 @@ on($('same'), 'click', () => {
 on($('keep'), 'click', () => { if (odd) accepted.add(odd.s.w); warn(null); });
 on($('size'), 'input', () => { setSize($('size').value); if (draft) redraw(); }); on($('size'), 'change', () => relay());
 function panel() {
-  nibInfo(); $('options').setAttribute('aria-expanded', pen.open); $('pressure').checked = pen.pressure; $('fewauto').checked = pen.few; $('exact').checked = pen.exact; for (const k of ['tint', 'nums', 'dots']) $(k).checked = pen[k]; $('tilt').checked = pen.tilt; $('penonly').checked = !!pen.only; $('steady').value = pen.steady; $('steadyv').textContent = pen.steady || tr('متوقف', 'Off');
+  for (const k of ['edges', 'anchors']) $(k).checked = pen[k]; nibInfo(); $('options').setAttribute('aria-expanded', pen.open); $('pressure').checked = pen.pressure; $('fewauto').checked = pen.few; $('exact').checked = pen.exact; for (const k of ['tint', 'nums', 'dots']) $(k).checked = pen[k]; $('tilt').checked = pen.tilt; $('penonly').checked = !!pen.only; $('steady').value = pen.steady; $('steadyv').textContent = pen.steady || tr('متوقف', 'Off');
 }
 on($('options'), 'click', () => { pen.open = !pen.open; panel(); savePen(); });
 on($('pressure'), 'change', () => { pen.pressure = $('pressure').checked; savePen(); });
 on($('penonly'), 'change', () => { pen.only = $('penonly').checked; savePen(); });
-for (const k of ['tint', 'nums', 'dots']) on($(k), 'change', () => { pen[k] = $(k).checked; savePen(); repaint(); });
+for (const k of ['tint', 'nums', 'dots', 'edges', 'anchors']) on($(k), 'change', () => { pen[k] = $(k).checked; savePen(); repaint(); });
 on($('exact'), 'change', () => { pen.exact = $('exact').checked; savePen(); });
 on($('tilt'), 'change', () => { pen.tilt = $('tilt').checked; $('dial').hidden = true; nibInfo(); savePen(); });
 on($('steady'), 'input', () => { pen.steady = +$('steady').value; panel(); savePen(); });
@@ -452,6 +454,51 @@ on($('joinlen'), 'input', () => { join.len = +$('joinlen').value; joinChanged();
 on($('joinauto'), 'click', () => { join.w = null; joinChanged(); });
 on($('jointake'), 'click', () => { const l = measure(cur); if (l.length) { join.w = Math.round(l.reduce((a, b) => a + b) / l.length * 10) / 10; joinChanged(); } });
 
+// ---------- the sides of a glyph and the spots where marks sit ----------
+// Two lines on the board: at a free side the line sets the room beside the letter, at a joined side where its join ends. The spots, shown on request,
+// tell where vowel marks go above and below a letter, or which point of a mark lands there.
+const snapTop = () => (18 * Math.min(3, devicePixelRatio || 1) - view.y) / scale;                             // the tabs stay at the top of the board
+function sideLines() {
+  if (!pen.edges || cur.k === 'mark' || cur.blank || cur.t === '\u0640' || !has(cur.id)) return []; const o = live?.s ? traced.get(cur.id)?.g : glyph(cur); if (!o) return [];
+  const free = loose(cur), s = gaps.side[cur.id] || [0, 0], out = [];
+  for (const [i, side] of [[0, 'r'], [1, 'l']]) {
+    const way = i ? -1 : 1, x = i ? o.x0 : o.x0 + o.adv * T.S;
+    if (free[i]) out.push({ side, x: x + way * s[i] * T.S, v: s[i], get: () => gaps.side[cur.id]?.[i] || 0, set: (v, d) => { const n = [...(gaps.side[cur.id] || [0, 0])]; n[i] = Math.round(Math.max(-300, Math.min(500, v + way * d[0] / T.S))); if (n[0] || n[1]) gaps.side[cur.id] = n; else delete gaps.side[cur.id]; } });
+    else { const j = o.joins.find(q => q.side === side); if (j) out.push({ side, x: j.end, grip: { side, kind: 'end', x: j.end, s: j } }); }
+  }
+  return out;
+}
+function anchors() {                                        // [{k: 0 above, 1 below; x, y in points; mine: placed by hand}]
+  if (!pen.anchors || cur.blank || cur.t === '\u0640' || !has(cur.id)) return []; const o = live?.s ? traced.get(cur.id)?.g : glyph(cur); if (!o) return [];
+  const mark = cur.k === 'mark', b = o.box, mid = mark ? (b[0] + b[2]) / 2 : (Math.max(0, b[0]) + Math.min(o.adv, b[2])) / 2;
+  return (mark ? [+isLow(cur.t)] : [0, 1]).map(k => { const own = gaps.anc[cur.id]?.[k], y = mark ? (k ? b[3] : b[1]) : k ? Math.min(0, b[1]) - 60 : Math.max(330, b[3] + 60), p = own || [o.x0 + mid * T.S, cur.base - y * T.S];
+    return { k, x: p[0], y: p[1], mine: !!own, get: () => [p[0], p[1]], set: (v, d) => { const n = [...(gaps.anc[cur.id] || [null, null])]; n[k] = [Math.max(-FAR, Math.min(cur.w + FAR, v[0] + d[0])), Math.max(-FAR, Math.min(T.h + FAR, v[1] + d[1]))].map(q => Math.round(q * 100) / 100); gaps.anc[cur.id] = n; } }; });
+}
+function edgeAt(a, near) {
+  const u = 1 / cssPt(), y = snapTop(), l = [...anchors().map(q => [Math.hypot(q.x - a[0], q.y - a[1]) / 1.3, q]), ...sideLines().map(q => [Math.max(Math.abs(q.x - a[0]) - 8 * u, Math.abs(y - a[1]) - 4 * u), q])];
+  return l.filter(q => q[0] < Math.max(near, 10 * u)).sort((p, q) => p[0] - q[0])[0]?.[1];
+}
+function paintEdges(g) {
+  const u = 1 / cssPt(), top = -view.y / scale, end = top + g.canvas.height / scale, y = snapTop(), dark = root.dataset.theme === 'dark'; g.save(); g.direction = 'ltr';
+  for (const q of sideLines()) {
+    const col = q.grip ? K.join : dark ? '#ff9a5c' : '#d9480f'; g.strokeStyle = g.fillStyle = col; g.lineWidth = 1.2 * u; g.setLineDash([4 * u, 3 * u]); g.beginPath(); g.moveTo(q.x, top); g.lineTo(q.x, end); g.stroke(); g.setLineDash([]);
+    g.beginPath(); g.roundRect(q.x - 15 * u, y - 11 * u, 30 * u, 22 * u, 7 * u); g.fill(); g.strokeStyle = dark ? '#12141a' : '#fff'; g.lineWidth = 2 * u; g.lineCap = g.lineJoin = 'round'; g.beginPath(); g.moveTo(q.x - 8 * u, y); g.lineTo(q.x + 8 * u, y); for (const s of [-1, 1]) { g.moveTo(q.x + s * 4.5 * u, y - 4 * u); g.lineTo(q.x + s * 8.5 * u, y); g.lineTo(q.x + s * 4.5 * u, y + 4 * u); } g.stroke();
+    if (q.v) { g.fillStyle = col; g.font = `700 ${12 * u}px Alexandria, sans-serif`; g.textBaseline = 'middle'; g.textAlign = q.side === 'r' ? 'left' : 'right'; g.fillText((q.v > 0 ? '+' : '−') + Math.abs(q.v), q.x + (q.side === 'r' ? 20 : -20) * u, y); }
+  }
+  const spots = anchors();
+  for (const q of spots) {
+    if (cur.k !== 'mark') {                                 // a mark of one's own, faint, as it will sit there
+      const m = T.cells.find(c => c.k === 'mark' && [...c.t].length === 1 && +isLow(c.t) === q.k && ready(c) && has(c.id)), o = m && (live?.s ? traced.get(m.id)?.g : glyph(m));
+      if (o) { const own = gaps.anc[m.id]?.[q.k], dx = own ? own[0] - o.x0 : (o.box[0] + o.box[2]) / 2 * T.S, dy = own ? m.base - own[1] : o.box[q.k ? 3 : 1] * T.S; g.save(); g.translate(q.x - dx, q.y + dy); g.scale(T.S, -T.S); g.globalAlpha = .3; g.fillStyle = K.ink; g.fill(glyphPath(o)); g.restore(); }
+    }
+    const r = 9 * u; for (const [w, c] of [[4.5, dark ? '#12141a' : '#fff'], [2, q.mine ? '#c11574' : dark ? '#eef1f8' : '#12141a']]) { g.strokeStyle = c; g.lineWidth = w * u; g.beginPath(); g.moveTo(q.x - r, q.y); g.lineTo(q.x + r, q.y); g.moveTo(q.x, q.y - r); g.lineTo(q.x, q.y + r); g.rect(q.x - 4 * u, q.y - 4 * u, 8 * u, 8 * u); g.stroke(); }
+    const t = cur.k === 'mark' ? tr('تقع على الحرف هنا', 'Meets the letter here') : q.k ? tr('حركات تحت', 'Marks below') : tr('حركات فوق', 'Marks above'); g.font = `600 ${12 * u}px Alexandria, sans-serif`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineWidth = 3 * u; g.strokeStyle = dark ? '#12141a' : '#fff'; g.strokeText(t, q.x + 14 * u, q.y); g.fillStyle = q.mine ? (dark ? '#ff8ac4' : '#c11574') : K.ink; g.fillText(t, q.x + 14 * u, q.y);
+  }
+  g.restore();
+}
+function edgeInfo() { $('edgereset').hidden = !gaps.side[cur.id] && !gaps.anc[cur.id]; }
+on($('edgereset'), 'click', () => { delete gaps.side[cur.id]; delete gaps.anc[cur.id]; roomed(); });
+
 // ---------- the points of a shape ----------
 // Every stroke, and every outline of an uploaded letter, is listed with the shift that places it on the sheet.
 function entries(w) {
@@ -523,7 +570,7 @@ function tintFinal(g, c) {                                  // what the font lea
   g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'destination-over'; g.globalAlpha = .75; g.drawImage(d, 0, 0); g.restore();
 }
 function redraw() {
-  const w = work.get(cur.id); if (pen.tint) { gI.setTransform(scale, 0, 0, scale, view.x, view.y); paintTinted(gI, w); } else paintInk(gI, scale, w, view); gI.setTransform(scale, 0, 0, scale, view.x, view.y); if ((!onNodes() || paneNow === 'join') && (!live || live.jh || live.path) && has(cur.id) && joins(cur)) { (pen.tint ? tintFinal : paintFinal)(gI, cur); paintGrips(gI); } if (tool === 'move' && w) paintPicked(gI, w); if (tool === 'path') paintDraft(gI); if (!onNodes() || !w || paneNow === 'join') return;
+  const w = work.get(cur.id); if (pen.tint) { gI.setTransform(scale, 0, 0, scale, view.x, view.y); paintTinted(gI, w); } else paintInk(gI, scale, w, view); gI.setTransform(scale, 0, 0, scale, view.x, view.y); if ((!onNodes() || paneNow === 'join') && (!live || live.jh || live.path || live.edge) && has(cur.id) && joins(cur)) { (pen.tint ? tintFinal : paintFinal)(gI, cur); paintGrips(gI); } paintEdges(gI); if (tool === 'move' && w) paintPicked(gI, w); if (tool === 'path') paintDraft(gI); if (!onNodes() || !w || paneNow === 'join') return;
   const g = gI, u = 1 / cssPt(), few = sel.size <= 8; g.setTransform(scale, 0, 0, scale, view.x, view.y);
   const all = entries(w).map(e => [e, nodesOf(e.s, level())]);
   for (const [e, N] of all) {
@@ -854,7 +901,7 @@ function show(c, focus) {
   if (!wanted(c)) { pen.langs = [...pen.langs, c.langs[0]]; savePen(); }
   cur = c; $('cname').textContent = title(c);
   if (group !== sect(c)) { group = sect(c); tabs(); tiles(); } else document.querySelectorAll('.tile').forEach(t => t.setAttribute('aria-current', t.dataset.id === c.id));
-  fit(); liveText(); if (focus) document.querySelector('.studio').scrollIntoView({ block: 'start' });
+  fit(); edgeInfo(); liveText(); if (focus) document.querySelector('.studio').scrollIntoView({ block: 'start' });
 }
 function fullscreen(v) { document.body.classList.toggle('full', v); $('full').setAttribute('aria-pressed', v); fit(); }
 const step = d => { let i = T.cells.indexOf(cur) + d; while (T.cells[i] && !wanted(T.cells[i])) i += d; if (T.cells[i]) show(T.cells[i]); };
@@ -867,7 +914,7 @@ const pos = e => {
   return [lim(((e.clientX - r.left) * $('ink').width / r.width - view.x) / scale, cur.w), lim(((e.clientY - r.top) * $('ink').height / r.height - view.y) / scale, T.h), +f.toFixed(2)];
 };
 // Pen options. Pressure only comes from real pens (Apple Pencil, Wacom, S Pen); mouse and finger report none.
-const pen = { v: 2, few: true, pressure: true, tilt: true, angle: 60, steady: 2, rub: 10, rubs: 'ink', slack: .5, path: 'pen', sync: true, preview: true, langs: [], only: null, exact: true, tint: true, nums: true, dots: true, open: innerWidth > 700 && innerHeight > 940 };      // only: draw with the pen alone; null until a pen is seen
+const pen = { v: 2, few: true, pressure: true, tilt: true, angle: 60, steady: 2, rub: 10, rubs: 'ink', slack: .5, path: 'pen', sync: true, preview: true, langs: [], only: null, exact: true, tint: true, nums: true, dots: true, edges: true, anchors: false, open: innerWidth > 700 && innerHeight > 940 };      // only: draw with the pen alone; null until a pen is seen
 try { const old = JSON.parse(localStorage.getItem('khat-pen') || '{}'); if (old.v !== 2) { delete old.tilt; old.v = 2; } if (old.whole) old.rubs = 'piece'; delete old.whole; Object.assign(pen, old); } catch { /* storage is off */ }      // tilt used to be off unless asked for
 const savePen = () => { try { localStorage.setItem('khat-pen', JSON.stringify(pen)); } catch { /* storage is off */ } };
 // Stabiliser: the ink is pulled by a short string, so tremor inside its length never shows, then eased a little.
@@ -999,6 +1046,7 @@ on($('ink'), 'pointerdown', e => {
   if (e.button || live || (pen.only && e.pointerType === 'touch')) return;
   e.preventDefault(); $('ink').focus({ preventScroll: true }); try { $('ink').setPointerCapture(e.pointerId); } catch { /* synthetic event */ }
   const start = { id: e.pointerId, touch: e.pointerType === 'touch' }, near = (e.pointerType === 'touch' ? 22 : e.pointerType === 'pen' ? 14 : 8) / cssPt();
+  const edge = edgeAt(pos(e), near); if (edge) { if (edge.grip) live = { ...start, from0: pos(e), prev: work.get(cur.id), jh: edge.grip }; else live = { ...start, from0: pos(e), edge, v: edge.get() }; return; }
   if (paneNow === 'join' || tool === 'move') {              // the two handles of a join
     const a = pos(e), q = joinGrips().map(g => [Math.hypot(g.x - a[0], g.y - a[1]), g]).filter(g => g[0] < near * 1.4).sort((x, y) => x[0] - y[0])[0]?.[1]; if (q) live = { ...start, from0: a, prev: work.get(cur.id), jh: q }; if (q || (paneNow === 'join' && has(cur.id))) return;
   }
@@ -1022,6 +1070,7 @@ function wipePiece(a) {                                     // the eraser that t
 on($('ink'), 'pointermove', e => {
   if (!live && tool === 'path' && draft && e.pointerType !== 'touch') { const a = pos(e); draft.hover = e.shiftKey ? evenAngle(a, draft.N.at(-1)) : a; redraw(); return; }
   if (!live || e.pointerId !== live.id) return; if (live.path) return pathMove(e);
+  if (live.edge) { const a = pos(e), d = [a[0] - live.from0[0], a[1] - live.from0[1]]; if (!live.on && Math.hypot(...d) * cssPt() < 3) return; live.on = true; live.edge.set(live.v, d); roomed(); redraw(); return; }
   if (live.prev) {                                          // dragging a point or one piece
     const a = pos(e); if (live.rubs) { if (!live.go && Math.hypot(a[0] - live.from0[0], a[1] - live.from0[1]) * cssPt() < 4) return; live.go = true; for (const q of e.getCoalescedEvents?.() || []) rubNodes(pos(q)); rubNodes(a); return; }
     if (live.wipe) { for (const q of e.getCoalescedEvents?.() || []) wipePiece(pos(q)); wipePiece(a); return; }
@@ -1043,6 +1092,7 @@ on($('ink'), 'pointermove', e => {
   redraw();
 });
 for (const t of ['pointerup', 'pointercancel']) on($('ink'), t, e => { if (!live || e.pointerId !== live.id) return; const s = live.s;
+  if (live.edge) { live = null; edgeInfo(); redraw(); return; }
   if (live.path) { const k = live.path; live = null; if (k === 'close') endPath(true); else { redraw(); buttons(); } return; }
   if (live.rubs && !live.go && t === 'pointerup') rubTap((live.touch ? 22 : 10) / cssPt());
   if (live.edit) return editUp(e);
@@ -1164,7 +1214,7 @@ let armed = 0, making = false;
 on($('wipe'), 'click', () => {
   const reset = () => { clearTimeout(armed); armed = 0; $('wipe').textContent = tr('حذف كل الرسومات', 'Delete all drawings'); $('wipe').classList.remove('sure'); };
   if (!armed) { $('wipe').textContent = tr('اضغط مرة أخرى لتأكيد الحذف', 'Press again to delete'); $('wipe').classList.add('sure'); armed = setTimeout(reset, 4000); return; }
-  reset(); before = new Map(work); const n = T.cells.filter(c => has(c.id)).length; work.clear(); traced.clear(); widths.clear(); store.clear(); $('result').hidden = true; tiles(); fit(); count();
+  reset(); before = new Map(work); gapsWas = gaps; gaps = roomOf(); saveRoom(); const n = T.cells.filter(c => has(c.id)).length; work.clear(); traced.clear(); widths.clear(); store.clear(); $('result').hidden = true; tiles(); fit(); count();
   if (n) { $('notetext').textContent = tr(`حُذفت كل الرسومات (${n}).`, `All drawings deleted (${n}).`); $('note').hidden = false; clearTimeout(noteTimer); noteTimer = setTimeout(() => { $('note').hidden = true; }, 30000); $('note').scrollIntoView({ block: 'nearest' }); }
 });
 
@@ -1208,7 +1258,7 @@ const PRE = {
   [tr('نص كامل', 'Full text')]: 'نص حكيم له سر قاطع وذو شأن عظيم مكتوب على ثوب أخضر ومغلف بجلد أزرق', [tr('بسملة', 'Basmala')]: 'بسم الله الرحمن الرحيم',
   [tr('تشكيل', 'Marks')]: 'الْعِلْمُ نُورٌ وَالْجَهْلُ ظَلَامٌ', [tr('أرقام', 'Digits')]: '٠١٢٣٤٥٦٧٨٩ 0123456789', [tr('تراكيب', 'Ligatures')]: 'محمد في الجبل، لمحة من الحب، كل سلام',
 };
-let font = null, face = null, seq = 0;
+let font = null, face = null, seq = 0, lastDrawn = null;
 function glyph(c) {
   if (c.blank) return { contours: [], adv: c.adv, box: [0, 0, 0, 0] };
   const th = join.on && (joins(c) || c.t === '\u0640') ? joinWidth() : 0, key = th + '/' + join.len;
@@ -1231,14 +1281,16 @@ function lend(drawn) {
   }
 }
 let building = false;
+async function install() {
+  const o = buildFont(T, lastDrawn, familyName(), gaps), name = 'mine' + ++seq, f = new FontFace(name, o.bytes); await f.load(); font = o; document.fonts.add(f); if (face) document.fonts.delete(face); face = f;
+  $('try').style.fontFamily = $('livetry').style.fontFamily = `${name}, Alexandria, sans-serif`;
+}
 async function build(step) {                                // everything drawn -> a font, ready for use on the page
   const todo = T.cells.filter(ready), drawn = new Map(); building = true;
   try {
     if (join.on) for (let i = 0; i < todo.length; i++) if (joins(todo[i]) && !widths.has(todo[i].id)) { measure(todo[i]); if (i % (step ? 12 : 3) === 0) { step?.(tr('أقيس الوصلات…', 'Measuring the joins…')); await new Promise(r => setTimeout(r)); } }
     let t = performance.now(); for (let i = 0; i < todo.length; i++) { while (live && !step) await new Promise(r => setTimeout(r, 60)); if (!has(todo[i].id) && !todo[i].blank) continue; const g = glyph(todo[i]); if (g) drawn.set(todo[i].id, g); if (performance.now() - t > 24) { step?.(tr(`أركّب الخط ${Math.round(i / todo.length * 100)}%`, `Building the font ${Math.round(i / todo.length * 100)}%`)); await new Promise(r => setTimeout(r)); t = performance.now(); } }
-    if (!drawn.size) return null; lend(drawn); font = buildFont(T, drawn, familyName());
-    const name = 'mine' + ++seq, f = new FontFace(name, font.bytes); await f.load(); document.fonts.add(f); if (face) document.fonts.delete(face); face = f;
-    $('try').style.fontFamily = $('livetry').style.fontFamily = `${name}, Alexandria, sans-serif`; return todo;
+    if (!drawn.size) return null; lend(drawn); lastDrawn = drawn; await install(); return todo;
   } finally { building = false; }
 }
 const usable = c => !!font && font.codes.has(c.codePointAt(0)) && !font.missing.has(c);
@@ -1280,6 +1332,7 @@ function grow() {
   t.style.fontSize = $('fs').value + 'px'; t.style.lineHeight = $('lh').value;
   t.style.fontFeatureSettings = `"liga" ${+$('liga').checked}, "swsh" ${+$('swsh').checked}`;
   t.style.height = 'auto'; t.style.height = t.scrollHeight + 4 + 'px';
+  proof();
   const miss = [...new Set(t.value)].filter(c => /\S/.test(c) && (!font.codes.has(c.codePointAt(0)) || font.missing.has(c)));
   const word = own.filter(o => [...o.t].length > 1 && t.value.includes(o.t) && has(o.id)).map(o => o.t).join(''), rest = miss.filter(ch => !word.includes(ch)); miss.splice(0, miss.length, ...rest); const known = miss.map(ch => T.cells.find(c => c.t === ch)).filter(Boolean), lack = miss.length ? [] : neededForms(t.value); $('miss').hidden = !miss.length && !lack.length;
   const go = c => { const b = el('button', { textContent: [title(c), sub(c)].filter(Boolean).join(comma) }); on(b, 'click', () => show(c, true)); return b; }; if (lack.length) { $('miss').replaceChildren(tr('أشكال في النص لم ترسمها بعد، فوضعت مكانها أقرب شكل رسمته. اضغط لرسمها: ', 'Some forms in this text aren’t drawn yet, so the nearest one you drew stands in. Press to draw: '), ...lack.slice(0, 12).map(go)); return; }
@@ -1294,13 +1347,90 @@ $('presets').append(...Object.entries(PRE).map(([k, v]) => { const b = el('butto
 $('family').value = tr('خط يدي', 'My Handwriting');
 try { $('family').value = localStorage.getItem('khat-name') || tr('خط يدي', 'My Handwriting'); on($('family'), 'change', () => localStorage.setItem('khat-name', $('family').value)); } catch { /* storage is off */ }
 
+// ---------- the text as a way in: press a letter to redraw it, or set the room between letters ----------
+let mode = 'type', chosenSpot = null, spots = [], sig = '', spacing = false, again = false, roomUndo = null;      // chosenSpot: {id} or {pair, a, b}
+const fontScale = () => $('fs').value / 1000, label = c => [title(c), sub(c)].filter(Boolean).join(comma);
+function setMode(m) { mode = m; chosenSpot = null; sig = ''; for (const b of $('mode').children) b.setAttribute('aria-pressed', b.dataset.m === m); grow(); }
+on($('mode'), 'click', e => { const b = e.target.closest('[data-m]'); if (b) setMode(b.dataset.m); });
+function proof() {
+  const active = mode !== 'type', space = mode === 'space'; $('try').hidden = active; $('proof').hidden = !active; $('spacebox').hidden = !space; $('modehint').hidden = !active; if (!active) return;
+  $('modehint').textContent = space ? tr('اضغط حرفًا لتغيّر المسافة حوله في كل الكلمات، أو اسحب العلامة ↔ بين حرفين لتغيّر المسافة بينهما فقط.', 'Press a letter to change the gaps around it in every word, or drag the ↔ mark between two letters to change that pair only.') : tr('اضغط أي حرف أو حركة لتفتح رسمتها في اللوحة.', 'Press any letter or mark to open its drawing on the board.');
+  const p = $('prooftext'), t = $('try'), text = t.value, s = fontScale(); for (const k of ['fontFamily', 'fontSize', 'lineHeight', 'fontFeatureSettings']) p.style[k] = t.style[k]; if (p.textContent !== text) p.textContent = text;
+  const items = text ? font.shape(text, { ligatures: $('liga').checked, swash: $('swsh').checked }) : [], node = p.firstChild, o = $('proof').getBoundingClientRect(), r = document.createRange(), bases = items.filter(i => !i.mark); spots = [];
+  bases.forEach((b, i) => {                                 // measured with the marks on it: the two cannot be told apart in the page
+    r.setStart(node, b.from); r.setEnd(node, Math.max(b.to, bases[i + 1]?.from ?? text.length)); const l = [...r.getClientRects()].filter(q => q.width > 0); b.rect = l[0] && { left: Math.min(...l.filter(q => Math.abs(q.top - l[0].top) < 4).map(q => q.left)), right: Math.max(...l.filter(q => Math.abs(q.top - l[0].top) < 4).map(q => q.right)), top: l[0].top, bottom: l[0].bottom };
+    if (!b.rect) return; const g = b.g != null && font.glyphs[b.g], ink = g && g.contours?.length; b.line = b.rect.top + font.bytes.asc * s; b.x0 = b.rect.left + (b.next && !b.gapLtr ? b.kern * s : 0);
+    b.ink = ink && !g.name.startsWith('missing') ? [b.x0 + g.box[0] * s, b.line - g.box[3] * s, b.x0 + g.box[2] * s, b.line - g.box[1] * s] : [b.rect.left, b.rect.top, b.rect.right, b.rect.bottom];
+    if (byId.has(b.id)) spots.push({ id: b.id, box: b.ink });
+  });
+  if (space) bases.forEach((b, i) => {
+    const n = bases[i + 1]; if (!b.next || !b.rect || !n?.rect || Math.abs(b.rect.top - n.rect.top) > 4) return; const x = b.gapLtr ? (b.ink[2] + n.ink[0]) / 2 : (b.ink[0] + n.ink[2]) / 2;
+    spots.push({ pair: b.next, a: b.id, b: n.id, ltr: b.gapLtr, x, y0: Math.min(b.ink[1], n.ink[1]), y1: Math.max(b.line, b.ink[3], n.ink[3]) + 6 });
+  }); else {
+    let base = null, top = 0, low = 0;
+    for (const m of items) {
+      if (!m.mark) { base = m; top = low = null; continue; } const k = font.marks.get(m.g), a = base?.rect && font.bases.get(base.g); if (!k || !a || !byId.has(m.id)) continue;
+      const [x, y0] = a[k.c], y = (k.c ? low : top) ?? y0, g = font.glyphs[m.g].box, d = y - k.y; if (k.c) low = g[1] - 30 + d; else top = g[3] + 30 + d;
+      const z = x - k.x; spots.push({ id: m.id, mark: true, box: [base.x0 + (z + g[0]) * s, base.line - (g[3] + d) * s, base.x0 + (z + g[2]) * s, base.line - (g[1] + d) * s] });
+    }
+  }
+  const h = $('hits'), now = mode + spots.map(q => q.pair ? 'p' : 'c').join('');
+  if (sig !== now) { sig = now; h.replaceChildren(...spots.map(q => el('button', { type: 'button', className: q.pair ? 'gap' : 'hit' }))); }
+  spots.forEach((q, i) => {                                 // the same buttons move with the letters, so a drag or the focus is not lost
+    const b = h.children[i], y = b.style; b.dataset.i = i; let t;
+    if (q.pair) { t = tr(`المسافة بين ${label(byId.get(q.a))} و${label(byId.get(q.b))}`, `Room between ${label(byId.get(q.a))} and ${label(byId.get(q.b))}`); y.left = q.x - o.left - 14 + 'px'; y.top = q.y0 - o.top + 'px'; y.height = q.y1 - q.y0 + 28 + 'px'; b.classList.toggle('set', !!gaps.kern[q.pair]); }
+    else { t = space ? label(byId.get(q.id)) : tr(`عدّل ${label(byId.get(q.id))}`, `Edit ${label(byId.get(q.id))}`); let [x0, y0, x1, y1] = q.box; const w = Math.max(0, (q.mark ? 20 : 24) - (x1 - x0)) / 2 + 3, v = Math.max(0, (q.mark ? 20 : 24) - (y1 - y0)) / 2 + 3; x0 -= w; x1 += w; y0 -= v; y1 += v; Object.assign(y, { left: x0 - o.left + 'px', top: y0 - o.top + 'px', width: x1 - x0 + 'px', height: y1 - y0 + 'px', zIndex: q.mark ? 3 : (x1 - x0) * (y1 - y0) < (70 * 70) ? 2 : 1 }); b.classList.toggle('set', space && !!gaps.side[q.id]); }
+    b.title = t; b.setAttribute('aria-label', t); if (space) b.setAttribute('aria-pressed', !!chosenSpot && (q.pair ? q.pair === chosenSpot.pair : q.id === chosenSpot.id));
+  });
+  if (space) spaceInfo();
+}
+let dragGap = null;
+on($('hits'), 'click', e => {
+  const b = e.target.closest('button'), q = b && spots[b.dataset.i]; if (!q) return;
+  if (mode === 'space') { chosenSpot = q.pair ? { pair: q.pair, a: q.a, b: q.b } : { id: q.id }; proof(); return; }
+  $('totext').hidden = false; show(byId.get(q.id), true);
+});
+on($('totext'), 'click', () => { $('totext').hidden = true; if (document.body.classList.contains('full')) fullscreen(false); $('result').scrollIntoView({ block: 'start' }); });
+on($('hits'), 'pointerdown', e => { const b = e.target.closest('.gap'), q = b && spots[b.dataset.i]; if (!q || e.button) return; b.setPointerCapture(e.pointerId); dragGap = { x: e.clientX, v: gaps.kern[q.pair] || 0, pair: q.pair, way: q.ltr ? 1 : -1 }; chosenSpot = { pair: q.pair, a: q.a, b: q.b }; proof(); });
+on($('hits'), 'pointermove', e => { if (!dragGap) return; const d = e.clientX - dragGap.x; if (!dragGap.on && Math.abs(d) < 4) return; dragGap.on = true; setKern(dragGap.pair, dragGap.v + dragGap.way * d / fontScale()); });
+for (const t of ['pointerup', 'pointercancel']) on($('hits'), t, () => { dragGap = null; });
+function saveRoom() { try { localStorage.setItem('khat-space', JSON.stringify(gaps)); } catch { /* storage is off */ } }
+function roomed() { roomUndo = null; saveRoom(); spaceInfo(); respace(); edgeInfo(); if (!live) redraw(); }
+async function respace() {                                  // same drawings, other room: no need to trace anything again
+  again = true; if (spacing) return; spacing = true;
+  try { while (again) { again = false; if (building || making || !lastDrawn || !font) { freshSoon(); break; } building = true; try { await install(); } finally { building = false; } grow(); } } catch (e) { console.error(e); } finally { spacing = false; }
+}
+const cut = (v, d) => Math.round(Math.max(d.min, Math.min(d.max, v)));
+function setKern(k, v) { v = cut(v, dials.kern); if (v) gaps.kern[k] = v; else delete gaps.kern[k]; roomed(); }
+function setSide(i, v) { const s = [...(gaps.side[chosenSpot.id] || [0, 0])]; s[i] = v; if (s[0] || s[1]) gaps.side[chosenSpot.id] = s; else delete gaps.side[chosenSpot.id]; roomed(); }
+const dials = {
+  track: { text: tr('بين كل الحروف', 'Between all letters'), min: -120, max: 300, get: () => gaps.track, set: v => { gaps.track = v; roomed(); } }, words: { text: tr('بين الكلمات', 'Between words'), min: 60, max: 900, get: () => gaps.space, set: v => { gaps.space = v; roomed(); } },
+  kern: { text: tr('المسافة بينهما', 'Room between them'), min: -500, max: 500, get: () => gaps.kern[chosenSpot?.pair] || 0, set: v => setKern(chosenSpot.pair, v) },
+  right: { text: tr('يمين الحرف', 'Right of the letter'), min: -300, max: 500, get: () => gaps.side[chosenSpot?.id]?.[0] || 0, set: v => setSide(0, v) }, left: { text: tr('يسار الحرف', 'Left of the letter'), min: -300, max: 500, get: () => gaps.side[chosenSpot?.id]?.[1] || 0, set: v => setSide(1, v) },
+};
+for (const [k, d] of Object.entries(dials)) {
+  d.bar = el('input', { type: 'range', min: d.min, max: d.max, step: 5, id: 'd-' + k }); d.out = el('output'); const nudge = (t, n, w) => { const b = el('button', { type: 'button', textContent: t, className: 'nudge' }); b.setAttribute('aria-label', w + comma + d.text); on(b, 'click', () => d.set(cut(d.get() + n, d))); return b; };
+  d.row = el('div', { className: 'dial' }, el('label', { htmlFor: d.bar.id, textContent: d.text }), nudge('−', -5, tr('أقل', 'Less')), d.bar, nudge('+', 5, tr('أكثر', 'More')), d.out); on(d.bar, 'input', () => d.set(cut(+d.bar.value, d)));
+  $(k === 'track' || k === 'words' ? 'roomall' : 'roomrows').append(d.row);
+}
+function spaceInfo() {
+  for (const d of Object.values(dials)) { d.bar.value = d.get(); d.out.textContent = d.get(); }
+  const c = chosenSpot?.id && byId.get(chosenSpot.id), free = c ? loose(c) : [false, false]; $('spot').hidden = !chosenSpot; $('roomreset').textContent = roomUndo ? tr('تراجع', 'Undo') : tr('أزل كل تعديلات التباعد', 'Remove all spacing changes'); $('roomreset').hidden = !roomUndo && !gaps.track && gaps.space === 260 && !Object.keys(gaps.side).length && !Object.keys(gaps.kern).length; if (!chosenSpot) return;
+  $('spotname').textContent = c ? label(c) : `${label(byId.get(chosenSpot.a))} + ${label(byId.get(chosenSpot.b))}`; dials.kern.row.hidden = !!c; dials.right.row.hidden = !free[0]; dials.left.row.hidden = !free[1]; $('spotedit').hidden = !c;
+  $('spotnote').textContent = !c ? tr('يتغير هذان الحرفان فقط عندما يتجاوران بهذا الشكل.', 'Changes only these two, when they stand side by side in these forms.') : !free[0] && !free[1] ? tr('هذا الحرف متصل من الجهتين. طول الوصلة يتغير من قسم «الوصلة» في أدوات اللوحة.', 'This letter is joined on both sides. The length of the join is set under “Join” in the board tools.') : free[0] && free[1] ? tr('يتغير في كل كلمة فيها هذا الشكل.', 'Changes every word with this form.') : tr('يتغير في كل كلمة فيها هذا الشكل. الجهة الأخرى متصلة، وطولها من قسم «الوصلة».', 'Changes every word with this form. The other side is joined; its length is set under “Join”.');
+  $('spotreset').hidden = c ? !gaps.side[chosenSpot.id] : !gaps.kern[chosenSpot.pair];
+}
+on($('spotreset'), 'click', () => { if (chosenSpot.pair) delete gaps.kern[chosenSpot.pair]; else delete gaps.side[chosenSpot.id]; roomed(); });
+on($('spotedit'), 'click', () => { $('totext').hidden = false; show(byId.get(chosenSpot.id), true); });
+on($('roomreset'), 'click', () => { const was = gaps; gaps = roomUndo || { ...roomOf(), anc: gaps.anc }; const back = roomUndo ? null : was; roomed(); roomUndo = back; spaceInfo(); });
+
 // ---------- all drawings in one file ----------
 let loaded = null, undoBack = null, backTimer = 0;          // loaded: settles when the stored drawings are in
 function backSay(t, undo) { $('backtext').textContent = t; $('backmsg').hidden = !t; undoBack = undo || null; $('backundo').hidden = !undo; clearTimeout(backTimer); if (t) backTimer = setTimeout(() => { undoBack = null; $('backmsg').hidden = true; }, undo ? 60000 : 12000); }
 on($('backup'), 'click', async () => {
   endPath(false);
   await loaded; const cells = T.cells.filter(c => has(c.id)).map(c => [c.id, work.get(c.id)]); if (!cells.length && !own.length) return backSay(tr('لا توجد رسومات بعد. ارسم حرفًا أولًا.', 'No drawings yet. Draw a letter first.'));
-  try { download(await pack({ cells, own, join, name: familyName() }), 'application/octet-stream', familyName().replace(/[\\/:*?"<>|]/g, '') + '.yadawi'); backSay(tr(`حفظت نسخة فيها كل رسوماتك (${cells.length}). افتحها من «استعد نسخة» على أي جهاز.`, `Saved a copy with all your drawings (${cells.length}). Open it with “Restore a copy” on any device.`)); }
+  try { download(await pack({ cells, own, join, name: familyName(), room: gaps }), 'application/octet-stream', familyName().replace(/[\\/:*?"<>|]/g, '') + '.yadawi'); backSay(tr(`حفظت نسخة فيها كل رسوماتك (${cells.length}). افتحها من «استعد نسخة» على أي جهاز.`, `Saved a copy with all your drawings (${cells.length}). Open it with “Restore a copy” on any device.`)); }
   catch (e) { console.error(e); backSay(tr('تعذّر حفظ النسخة. جرّب مرة أخرى.', 'Couldn’t save the copy. Try again.')); }
 });
 on($('restore'), 'change', e => { const f = e.target.files[0]; if (f) restore(f); });
@@ -1308,7 +1438,7 @@ async function restore(file) {
   endPath(false);
   await loaded; let d; $('restore').value = ''; const see = () => $('backmsg').scrollIntoView({ block: 'nearest' });
   try { d = await unpack(file); } catch (e) { backSay({ old: tr('هذا المتصفح قديم ولا يستطيع فتح النسخة. حدّثه ثم جرّب مرة أخرى.', 'This browser is too old to open the copy. Update it and try again.'), new: tr('هذه النسخة محفوظة من إصدار أحدث للموقع. حدّث الصفحة ثم جرّب مرة أخرى.', 'This copy was saved by a newer version of the site. Refresh the page and try again.') }[e.why] || tr('هذا الملف ليس نسخة رسومات من هذا الموقع، أو أنه تالف.', 'This file isn’t a copy of drawings from this site, or it is damaged.')); return see(); }
-  const was = { own: own.map(o => ({ ...o })), join: { ...join }, name: $('family').value, work: new Map() }, moved = new Map();
+  const was = { own: own.map(o => ({ ...o })), join: { ...join }, gaps, name: $('family').value, work: new Map() }, moved = new Map();
   for (const o of d.own) {
     const i = own.findIndex(q => q.id === o.id);
     if (i >= 0 && own[i].n !== o.n && /^[\ue000-\uf8ff]$/.test(o.t)) {                                     // two devices gave the same private code to different shapes
@@ -1319,11 +1449,11 @@ async function restore(file) {
   syncOwn(); let n = 0, over = 0, lost = d.lost;
   for (const [k, w] of d.cells) { const id = moved.get(k) || k; if (!byId.has(id)) { lost++; continue; } if (has(id)) over++; was.work.set(id, work.get(id)); work.set(id, w); n++; }
   const settle = () => { $('result').hidden = true; for (const id of was.work.keys()) touched(id); if (!byId.has(cur.id)) cur = T.cells.find(c => c.t === 'ب'); warn(null); sel.clear(); joinChanged(); saveName(); tabs(); tiles(); show(cur); count(); };
-  if (d.join) Object.assign(join, d.join); if (d.name) $('family').value = d.name; settle();
+  if (d.join) Object.assign(join, d.join); if (d.room) { gaps = d.room; for (const [a, b] of moved) gaps = JSON.parse(JSON.stringify(gaps).replaceAll(JSON.stringify(a).slice(1, -1), () => JSON.stringify(b).slice(1, -1))); saveRoom(); } if (d.name) $('family').value = d.name; settle();
   const first = T.cells.find(c => has(c.id) && d.cells.some(([k]) => (moved.get(k) || k) === c.id)); if (first && !has(cur.id)) show(first);
   backSay(tr(`استعدت ${n === 1 ? 'شكلًا واحدًا' : `رسومات ${n} من الأشكال`}.${over ? ` حلّت ${over} منها محل رسومات كانت هنا.` : ''}${lost ? ` وتخطيت ${lost} لأنها تالفة أو غير معروفة.` : ''}`, `Restored ${many(n, 'glyph')}.${over ? ` ${over} of them replaced drawings that were here.` : ''}${lost ? ` Skipped ${lost} that were damaged or unknown.` : ''}`), () => {
     own.splice(0, own.length, ...was.own); for (const [id, w] of was.work) if (w) work.set(id, w); else work.delete(id);
-    syncOwn(); Object.assign(join, was.join); $('family').value = was.name; settle(); backSay(tr('تراجعت، وعادت رسوماتك كما كانت.', 'Undone. Your drawings are back as they were.'));
+    syncOwn(); gaps = was.gaps; saveRoom(); Object.assign(join, was.join); $('family').value = was.name; settle(); backSay(tr('تراجعت، وعادت رسوماتك كما كانت.', 'Undone. Your drawings are back as they were.'));
   }); see();
 }
 function syncOwn() {                                        // the cells of one's own glyphs follow the list

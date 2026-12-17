@@ -5,11 +5,20 @@ const b64 = a => { let s = ''; for (let i = 0; i < a.length; i += 32768) s += St
 const through = (blob, t) => new Response(blob.stream().pipeThrough(t));
 export class BackupError extends Error { constructor(why) { super(why); this.why = why; } }
 
-export async function pack({ cells, own, join, name }) {    // cells: [id, {strokes, mask, simp}]
+const within = (v, a, b, or) => num(v) ? Math.round(Math.max(a, Math.min(b, v))) : or;
+export function roomOf(d) {                                // spacing as kept or read back: {track, space, side, kern}, all in font units
+  const o = { track: within(d?.track, -120, 300, 0), space: within(d?.space, 60, 900, 260), side: {}, kern: {}, anc: {} };
+  for (const [k, v] of Object.entries(d?.side || {})) if (Array.isArray(v)) { const s = [within(v[0], -300, 500, 0), within(v[1], -300, 500, 0)]; if (s[0] || s[1]) o.side[k] = s; }
+  for (const [k, v] of Object.entries(d?.kern || {})) { const n = within(v, -500, 500, 0); if (n && k.split('\n').length === 2) o.kern[k] = n; }
+  for (const [k, v] of Object.entries(d?.anc || {})) if (Array.isArray(v)) { const s = [0, 1].map(i => Array.isArray(v[i]) && v[i].length === 2 && v[i].every(num) ? v[i].map(n => Math.max(-2000, Math.min(2000, n))) : null); if (s[0] || s[1]) o.anc[k] = s; }      // where marks sit, in points on the sheet
+  return o;
+}
+
+export async function pack({ cells, own, join, name, room }) {    // cells: [id, {strokes, mask, simp}]
   const masks = [], at = new Map(), put = m => { if (!m) return null; if (!at.has(m)) { at.set(m, masks.length); masks.push({ x: m.x, y: m.y, w: m.w, h: m.h, a: b64(m.a) }); } return at.get(m); };
   const items = l => l.filter(s => s.m !== 'snap').map(s => s.m === 'copy' ? { ...s, items: items(s.items), mask: put(s.mask) } : s);
   const out = cells.map(([id, w]) => [id, { strokes: items(w.strokes), mask: put(w.mask), simp: w.simp || 0, ...(w.jn && { jn: w.jn }) }]);
-  const text = JSON.stringify({ yadawi: 1, date: new Date().toISOString(), name, join: { on: join.on, w: join.w, len: join.len }, own, cells: out, masks });
+  const text = JSON.stringify({ yadawi: 1, date: new Date().toISOString(), name, join: { on: join.on, w: join.w, len: join.len }, room, own, cells: out, masks });
   const blob = new Blob([text]); if (typeof CompressionStream === 'undefined') return blob;
   return through(blob, new CompressionStream('gzip')).blob();
 }
@@ -45,5 +54,5 @@ export async function unpack(file) {
   for (const e of d.cells) try { const [id, w] = e; if (typeof id !== 'string') throw 0; cells.push([id, { strokes: items(w.strokes, mask), mask: mask(w.mask), simp: num(w.simp) ? Math.max(0, Math.min(10, w.simp)) : 0, jn: grips(w.jn), redo: [] }]); } catch { lost++; }
   const own = (Array.isArray(d.own) ? d.own : []).filter(o => typeof o?.t === 'string' && o.t && [...o.t].length <= 24 && (!o.blank || num(o.adv)))
     .map(o => ({ id: 'own:' + o.t, t: o.t, n: String(o.n || o.t).slice(0, 60), ...(o.blank && { blank: true, adv: Math.max(0, Math.min(2000, o.adv)) }) }));
-  return { cells, own, lost, name: typeof d.name === 'string' ? d.name.slice(0, 40) : '', join: d.join && typeof d.join.on === 'boolean' ? { on: d.join.on, w: num(d.join.w) ? Math.max(2, Math.min(16, d.join.w)) : null, len: num(d.join.len) ? Math.max(2, Math.min(24, d.join.len)) : 6 } : null };
+  return { cells, own, lost, room: d.room ? roomOf(d.room) : null, name: typeof d.name === 'string' ? d.name.slice(0, 40) : '', join: d.join && typeof d.join.on === 'boolean' ? { on: d.join.on, w: num(d.join.w) ? Math.max(2, Math.min(16, d.join.w)) : null, len: num(d.join.len) ? Math.max(2, Math.min(24, d.join.len)) : 6 } : null };
 }

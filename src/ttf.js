@@ -38,6 +38,11 @@ function layout(lookups, feats) {                          // feats: [[tag, [loo
   const fl = recs(feats, f => new Buf().u16(0, f[1].length, ...f[1]));
   return tbl(1, 0, scripts, fl, tbl(lookups.length, ...lookups));
 }
+// Pairs: first gid -> [[second gid, shift, advance]]. In a right-to-left run the first glyph moves along with its wider advance, so that the room opens between the two.
+function pairPos(by) {
+  const k = [...by.keys()].sort(num);
+  return tbl(1, coverage(k), 5, 0, k.length, ...k.map(g => { const l = by.get(g).sort((a, b) => a[0] - b[0]); return new Buf().u16(l.length, ...l.flat()); }));
+}
 const anchor = (x, y) => new Buf().u16(1, x, y);
 function markPos(marks, bases, classes) {                  // marks: gid -> {c,x,y}; bases: gid -> [[x,y]..] per class
   const m = [...marks.keys()].sort(num), b = [...bases.keys()].sort(num);
@@ -96,8 +101,10 @@ export function writeTTF({ glyphs, uni, gsub, feats, pos, family }) {
   T.GDEF = tbl(1, 0, new Buf().u16(2, cls.length, ...cls.flatMap(([i, c]) => [i, i, c])), 0, 0, 0);
   if (gsub.length) T.GSUB = layout(gsub, feats);
   if (pos) {
-    const l = [lookup(4, 0, markPos(pos.marks, pos.bases, 2))]; l.push(lookup(6, 0, markPos(pos.marks, pos.mk, 2)));
-    T.GPOS = layout(l, [['mark', [0]], ['mkmk', [1]]]);
+    const l = [], f = [], put = (tag, ...a) => f.push([tag, [l.push(lookup(...a)) - 1]]);
+    if (pos.kern) put('kern', 2, 8, pairPos(pos.kern));                                   // looks past vowel marks
+    if (pos.marks) { put('mark', 4, 0, markPos(pos.marks, pos.bases, 2)); put('mkmk', 6, 0, markPos(pos.marks, pos.mk, 2)); }
+    T.GPOS = layout(l, f);
   }
   const tags = Object.keys(T).sort(), k = tags.length, p = 2 ** Math.floor(Math.log2(k)) * 16;
   const sum = b => { let s = 0; for (let i = 0; i < b.length; i += 4) s = (s + ((b[i] << 24 | b[i + 1] << 16 | b[i + 2] << 8 | b[i + 3]) >>> 0)) >>> 0; return s; };
@@ -106,6 +113,6 @@ export function writeTTF({ glyphs, uni, gsub, feats, pos, family }) {
   tags.forEach((t, i) => { if (t === 'head') head = at; o.tag(t).u32(sum(T[t].b), at, size[i]); at += T[t].n; });
   tags.forEach(t => o.add(T[t]));
   const out = Uint8Array.from(o.b), adj = (0xB1B0AFBA - sum(out)) >>> 0;
-  new DataView(out.buffer).setUint32(head + 8, adj); return out;
+  new DataView(out.buffer).setUint32(head + 8, adj); out.asc = asc; return out;
 }
 export { single, ligature, lookup };
