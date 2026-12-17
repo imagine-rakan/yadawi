@@ -124,6 +124,8 @@ kbd{font:600 12px/1.6 Alexandria,sans-serif;border:1px solid currentColor;border
 #wipe{color:var(--danger)}
 .tools #wipe:hover{background:var(--dangerbg)}
 .tools #wipe.sure{background:#b3261e;color:#fff}
+#thickbox{margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}#thicktext{margin:4px 0;font-size:13px;color:var(--mute)}#thicktext.hot{color:#f79009}
+#strokebox{display:grid;gap:6px;background:var(--soft);border-radius:12px;padding:8px 12px 10px;margin-top:10px}#strokebox p{margin:0;font-size:13px;color:var(--mute)}#strokebox label{display:flex;align-items:center;gap:8px;min-height:44px}#strokebox input{flex:1;min-width:0}#strokebox output{min-width:2.8em;font-weight:600}#strokebox .seg{grid-template-columns:repeat(3,minmax(0,1fr));background:var(--softer)}#strokebox .seg button{min-height:40px;font-size:14px}
 #reedbox{display:grid;gap:6px;background:var(--soft);border-radius:12px;padding:6px 12px 10px}
 #reedbox label{display:flex;align-items:center;gap:8px;min-height:44px}
 #reedbox input{flex:1}
@@ -139,9 +141,6 @@ kbd{font:600 12px/1.6 Alexandria,sans-serif;border:1px solid currentColor;border
 #jointip.bad{color:var(--todo);background:var(--warn);border-radius:10px;padding:8px 12px}
 #joinfix{width:100%;min-height:44px;background:var(--sel);color:var(--selt);font-size:14px}
 .tools #joinfix:hover{background:var(--selh)}
-#samplebox{margin:10px 0}
-#sample{display:block;width:100%;background:var(--softer);border-radius:12px}
-#samplebox figcaption{font-size:13px;color:var(--mute);margin-top:4px}
 #joinset{display:flex;flex-wrap:wrap;gap:6px}
 #joinset label{flex:1 1 100%}
 #joinset button{flex:1 1 auto;font-size:14px}
@@ -284,3 +283,13 @@ body.full #livebox{flex:none}
 .dial{display:flex;align-items:center;gap:8px}.dial[hidden]{display:none}.dial label{flex:0 0 118px;font-size:15px}.dial input{flex:1;min-width:60px}.dial output{width:42px;text-align:center;font-weight:700;direction:ltr}.nudge{width:44px;min-height:44px;padding:0;flex:none;font-size:20px}
 #totext{margin:8px 16px;align-self:start;background:var(--sun);color:#12141a}#totext:hover{background:#ffe05e}
 @media(max-width:620px){.dial{flex-wrap:wrap;gap:2px 8px}.dial label{flex:1 0 100%}#mode{display:flex}#mode button{flex:1 1 auto;padding-inline:8px;gap:5px;font-size:14px;white-space:nowrap}#spacebox{padding:12px}}
+#joinpop{position:absolute;z-index:5;top:8px;left:8px;width:300px;background:var(--paper);color:var(--text);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 30px #0006;overflow:hidden}
+#joinbar{display:flex;align-items:center;gap:2px;padding:3px 4px 3px 10px;font-size:13px;font-weight:600;color:var(--mute);cursor:grab}
+#joinpop.held #joinbar{cursor:grabbing}#joinpop.held{box-shadow:0 14px 40px #0008}
+#joinbar span{flex:1;padding-inline-start:2px}
+#joinbar button{min-height:0;width:32px;height:32px;padding:0;background:none;border-radius:8px;color:inherit}#joinbar button:hover{background:var(--hover)}
+#joinbar .ic{width:18px;height:18px}
+#paper #sample{position:static;display:block;inset:auto;margin:0;width:100%;height:auto;aspect-ratio:2/1;background:var(--softer);touch-action:none}
+#joinpop.min #sample,#joinpop.min #joingrow{display:none}
+#joingrow{position:absolute;left:0;bottom:0;width:24px;height:24px;cursor:nesw-resize;background:linear-gradient(45deg,transparent 45%,var(--mute) 45%,var(--mute) 52%,transparent 52%,transparent 64%,var(--mute) 64%,var(--mute) 71%,transparent 71%);opacity:.7}
+#piecebar button[aria-pressed=true]{background:var(--sel);color:var(--selt)}
