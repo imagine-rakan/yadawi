@@ -1331,8 +1331,7 @@ function grow() {
   const t = $('try'); if (!font || $('result').hidden) return;
   t.style.fontSize = $('fs').value + 'px'; t.style.lineHeight = $('lh').value;
   t.style.fontFeatureSettings = `"liga" ${+$('liga').checked}, "swsh" ${+$('swsh').checked}`;
-  t.style.height = 'auto'; t.style.height = t.scrollHeight + 4 + 'px';
-  proof();
+  proof(); t.style.height = 'auto'; t.style.height = t.scrollHeight + 4 + 'px';                     // proof() first: a hidden box has no height
   const miss = [...new Set(t.value)].filter(c => /\S/.test(c) && (!font.codes.has(c.codePointAt(0)) || font.missing.has(c)));
   const word = own.filter(o => [...o.t].length > 1 && t.value.includes(o.t) && has(o.id)).map(o => o.t).join(''), rest = miss.filter(ch => !word.includes(ch)); miss.splice(0, miss.length, ...rest); const known = miss.map(ch => T.cells.find(c => c.t === ch)).filter(Boolean), lack = miss.length ? [] : neededForms(t.value); $('miss').hidden = !miss.length && !lack.length;
   const go = c => { const b = el('button', { textContent: [title(c), sub(c)].filter(Boolean).join(comma) }); on(b, 'click', () => show(c, true)); return b; }; if (lack.length) { $('miss').replaceChildren(tr('أشكال في النص لم ترسمها بعد، فوضعت مكانها أقرب شكل رسمته. اضغط لرسمها: ', 'Some forms in this text aren’t drawn yet, so the nearest one you drew stands in. Press to draw: '), ...lack.slice(0, 12).map(go)); return; }

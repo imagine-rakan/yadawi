@@ -1,0 +1,6 @@
+src
+node_modules
+*.py
+*.mjs
+package*.json
+README.md
