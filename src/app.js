@@ -599,6 +599,7 @@ on($('edgereset'), 'click', () => { delete gaps.side[cur.id]; delete gaps.anc[cu
 
 // ---------- the points of a shape ----------
 // Every stroke, and every outline of an uploaded letter, is listed with the shift that places it on the sheet.
+const ringed = s => { const N = s.nodes; return N?.length > 3 && Math.hypot(N[0][0] - N.at(-1)[0], N[0][1] - N.at(-1)[1]) < .01; };      // a line the pen closed: its first point and its last are one
 function entries(w) {
   const out = []; if (!w) return out;
   (function walk(h, list, x, y, up) {
@@ -686,6 +687,8 @@ function redraw() {
     }
     g.restore();
   });
+  if (few && tool === 'edit') for (const q of cornerGrips(w)) { if (live?.edit?.kind === 'round') break; g.beginPath(); g.arc(q.at[0], q.at[1], 4 * u, 0, 7); g.fillStyle = '#fff'; g.fill(); g.strokeStyle = '#1f7bff'; g.lineWidth = 1.5 * u; g.stroke(); g.beginPath(); g.arc(q.at[0], q.at[1], 1.6 * u, 0, 7); g.fillStyle = '#1f7bff'; g.fill(); }
+  if (live?.edit?.kind === 'round' && live.radius != null) { const a = live.at || live.from0; g.font = `600 ${12 * u}px system-ui`; const t = 'R: ' + Math.round(live.radius * 10) / 10, m = g.measureText(t).width; g.fillStyle = '#1f2433e6'; g.fillRect(a[0] + 10 * u, a[1] + 8 * u, m + 10 * u, 18 * u); g.fillStyle = '#fff'; g.fillText(t, a[0] + 15 * u, a[1] + 21 * u); }      // the radius, as Illustrator shows it
   paintBox(g, u);
 }
 function paintBox(g, u) { if (!live?.box) return; const [x0, y0, x1, y1] = live.box; g.fillStyle = '#1f7bff22'; g.strokeStyle = '#1f7bff'; g.lineWidth = u; g.setLineDash([4 * u, 3 * u]); g.beginPath(); g.rect(x0, y0, x1 - x0, y1 - y0); g.fill(); g.stroke(); g.setLineDash([]); }
@@ -696,7 +699,30 @@ function under(a, finger) {                                 // what the pointer 
   d = (finger ? 18 : 9) * z; all.forEach((e, k) => { const N = nodesOf(e.s, level()); for (let i = 0; i < N.length - 1; i++) { const P = segment(N, i, e.s.closed); for (let t = 1; t < 24; t++) { const q = bezier(P, t / 24), f = Math.hypot(q[0] + e.x - a[0], q[1] + e.y - a[1]); if (f < d) { d = f; best = { kind: 'line', e: k, i, t: t / 24 }; } } } }); return best;
 }
 const full = q => [...q, ...Array(Math.max(0, 8 - q.length)).fill(null)];
-function bake(o, N) { if (o.closed) N[N.length - 1] = [...N[0]]; o.nodes = N; o.nl = level(); o.p = curve(N, o.closed); }
+/** A corner that can be rounded, as in Illustrator's live corners: its two arms as directions, the angle between, and how far it may be cut back. */
+function cornerOf(s, N, i) {
+  const ring = s.closed || ringed(s), n = N.length, q = N[i]; if (!q[3] || n < 3 || i === n - 1 && ring) return null;
+  const A = i ? N[i - 1] : ring ? N[n - 2] : null, C = i < n - 1 ? N[i + 1] : null; if (!A || !C) return null;
+  const dir = (h, o) => { const v = h[0] != null && (h[0] || h[1]) ? h : [o[0] - q[0], o[1] - q[1]], l = Math.hypot(v[0], v[1]) || 1; return [v[0] / l, v[1] / l]; }, u = dir([q[4], q[5]], A), v = dir([q[6], q[7]], C);
+  const th = Math.acos(Math.max(-1, Math.min(1, u[0] * v[0] + u[1] * v[1]))); if (th < .08 || th > Math.PI - .08) return null;
+  const b = [u[0] + v[0], u[1] + v[1]], bl = Math.hypot(b[0], b[1]) || 1;
+  return { P: [q[0], q[1]], u, v, th, bis: [b[0] / bl, b[1] / bl], max: .5 * Math.min(Math.hypot(A[0] - q[0], A[1] - q[1]), Math.hypot(C[0] - q[0], C[1] - q[1])) };
+}
+const CORNER = 14;                                          // how far the round grip sits inside its corner, in screen pixels
+const cornerGrip = (c, e) => [c.P[0] + c.bis[0] * CORNER / cssPt() + e.x, c.P[1] + c.bis[1] * CORNER / cssPt() + e.y];
+function cornerGrips(w) {                                   // the round grips of every corner on a line that has a point chosen
+  const out = [], on = new Set([...chosen().keys()]); entries(w).forEach((e, k) => { if (!on.has(k)) return; const N = nodesOf(e.s, level()); for (let i = 0; i < count1(N, e.s.closed); i++) { const c = cornerOf(e.s, N, i); if (c) out.push({ k, i, c, at: cornerGrip(c, e), e }); } }); return out.length <= 40 ? out : [];
+}
+function rounded(o, B, i, c, r) {                           // the corner at i becomes an arc of radius r: two points with handles in place of one
+  const N = B.map(q => [...q]); let t = r / Math.tan(c.th / 2); if (t > c.max) t = c.max; r = t * Math.tan(c.th / 2); if (t < .05) return { N, r: 0 };
+  const q = B[i], k = 4 / 3 * Math.tan((Math.PI - c.th) / 4) * r, P1 = [c.P[0] + c.u[0] * t, c.P[1] + c.u[1] * t], P2 = [c.P[0] + c.v[0] * t, c.P[1] + c.v[1] * t];
+  N.splice(i, 1, [P1[0], P1[1], q[2], 1, null, null, -c.u[0] * k, -c.u[1] * k], [P2[0], P2[1], q[2], 1, -c.v[0] * k, -c.v[1] * k, null, null]);
+  if (i === 0 && (o.closed || ringed(o))) N[N.length - 1] = [...N[0]]; return { N, r };
+}
+function bake(o, N) {
+  if (o.closed) N[N.length - 1] = [...N[0]];
+  else if (ringed(o) && N.length === o.nodes?.length) { const z = N.length - 1, a = o.nodes[0]; if (N[0].some((v, k) => v !== a[k])) N[z] = [...N[0]]; else N[0] = [...N[z]]; }      // whichever of the two was moved, the other goes with it
+  o.nodes = N; o.nl = level(); o.p = curve(N, o.closed); }
 function setHandle(N, i, side, v, closed, free) {           // a smooth point keeps its two handles in one line
   const q = N[i], h = handles(N, i, closed), other = 1 - side; q[4 + side * 2] = v[0]; q[5 + side * 2] = v[1]; if (free) q[3] = 1;
   const l = len([h[other * 2], h[other * 2 + 1]]), m = len(v); if (!q[3] && l && m) { q[4 + other * 2] = -v[0] / m * l; q[5 + other * 2] = -v[1] / m * l; }
@@ -764,32 +790,59 @@ function pathItem(N, ring, kind = pathKind()) {              // nodes -> a strok
   return { m: kind, w: inkSize, p: curve(N), nodes: N, nl, ...(kind === 'reed' && { a: pen.angle }) };
 }
 function endPath(ring) {
-  const d = draft; draft = null; if (!d || d.id !== cur.id || d.N.length < 2) { if (d) { redraw(); buttons(); } return; }
-  const item = pathItem(d.N, ring); get(cur.id).strokes.push(item); get(cur.id).redo = []; laid = { id: cur.id, N: d.N, ring, item }; changed(); if (item.w) checkWidth(item);
+  const d = draft; draft = null; if (!d || d.id !== cur.id) { if (d) { redraw(); buttons(); } return; }
+  if (d.N.length < 2) { if (d.prev) work.set(cur.id, d.prev); changed(); return; }      // a line taken up again and then undone to nothing comes back as it was
+  const off = d.off || [0, 0], N = d.N.map(q => [q[0] - off[0], q[1] - off[1], ...q.slice(2)]), item = pathItem(N, ring);
+  if (d.prev) { const w = work.get(cur.id), all = [...w.strokes]; all.splice(d.at != null ? Math.min(d.at, all.length) : all.length, 0, item); commit(d.prev, { ...w, strokes: all }); }      // in its old place, so erasing done after it still holds
+  else { get(cur.id).strokes.push(item); get(cur.id).redo = []; changed(); }
+  laid = { id: cur.id, N, ring, item, off }; if (item.w) checkWidth(item);
 }
+/** The loose end of a line drawn before, near a: the pen can carry on from it, or close a gap to it. */
+function openEnd(a, near) {
+  const w = work.get(cur.id); if (!w) return null; let best = null;
+  for (const e of entries(w)) {
+    if (e.up.length || e.list !== w.strokes || e.shape || e.s.closed || !e.s.nodes || e.s.nodes.length < 2) continue; const N = e.s.nodes, f = N[0], l = N.at(-1); if (Math.hypot(f[0] - l[0], f[1] - l[1]) < .01) continue;
+    for (const [q, first] of [[l, false], [f, true]]) { const d = Math.hypot(q[0] + e.x - a[0], q[1] + e.y - a[1]); if (d < near && (!best || d < best.d)) best = { d, e, first, at: [q[0] + e.x, q[1] + e.y] }; }
+  }
+  return best;
+}
+const flipNodes = N => N.reverse().map(q => [q[0], q[1], q[2], q[3], q[6], q[7], q[4], q[5]]);      // the same line, walked from its other end
+const nodesAt = (e, first) => { const N = e.e.s.nodes.map(q => { const r = [...q]; while (r.length < 8) r.push(null); r[0] += e.e.x; r[1] += e.e.y; return r; }); return first ? flipNodes(N) : N; };
+function resume(end) {                                      // take a finished line up again from one of its ends
+  const w = work.get(cur.id), s = end.e.s; draft = { id: cur.id, N: nodesAt(end, end.first), prev: w, at: w.strokes.indexOf(s), off: [end.e.x, end.e.y] }; work.set(cur.id, { ...w, strokes: w.strokes.filter(q => q !== s) });
+  pen.path = s.m; if (s.w) setSize(s.w); if (s.m === 'reed' && s.a != null) { pen.angle = s.a; $('angle').value = s.a; } savePen(); nibInfo(); pathHot = null; redraw(); buttons();
+}
+function joinEnd(end) {                                     // the line being drawn runs on into another one, and the two become one
+  const w = work.get(cur.id), s = end.e.s, i = w.strokes.indexOf(s); draft.prev ||= w; if (draft.at != null && i < draft.at) draft.at--;
+  work.set(cur.id, { ...work.get(cur.id), strokes: work.get(cur.id).strokes.filter(q => q !== s) }); draft.N.push(...nodesAt(end, !end.first)); pathHot = null; endPath(false);
+}
+let pathHot = null;                                         // the loose end under the pointer
 function relay() {                                          // width, nib or fill changed: the last path follows
   const w = work.get(cur.id); if (tool !== 'path' || draft || laid?.id !== cur.id || !w?.strokes.includes(laid.item)) { redraw(); return; }
   const item = pathItem(laid.N, laid.ring); if (JSON.stringify(item) === JSON.stringify(laid.item)) return; const t = { ...w, strokes: w.strokes.filter(s => s.m !== 'snap').map(s => s === laid.item ? item : s) }; laid.item = item; commit(w, t);
 }
-function unlay() { draft.N.pop(); draft.hover = null; if (!draft.N.length) draft = null; redraw(); buttons(); }
+function unlay() { draft.N.pop(); draft.hover = null; if (!draft.N.length) { if (draft.prev) work.set(cur.id, draft.prev); draft = null; changed(); return; } redraw(); buttons(); }
 const evenAngle = (a, o) => { const d = Math.hypot(a[0] - o[0], a[1] - o[1]), t = Math.round(Math.atan2(a[1] - o[1], a[0] - o[0]) / (Math.PI / 4)) * Math.PI / 4; return [o[0] + d * Math.cos(t), o[1] + d * Math.sin(t)]; };
 function pathDown(e, start, near) {
   let a = pos(e); if (draft && draft.id !== cur.id) draft = null; const N = draft?.N || [], hit = N.map((q, i) => [Math.hypot(q[0] - a[0], q[1] - a[1]), i]).filter(q => q[0] < near).sort((p, q) => p[0] - q[0])[0]?.[1];
   const was = draft && { ...draft, N: N.map(q => [...q]) }; laid = null;
-  if (hit != null && hit === N.length - 1 && N.length > 1) { endPath(false); return; }                             // the last point again: done
+  if (hit != null && hit === N.length - 1) { live = { ...start, path: 'out', i: hit, from0: a, was }; return; }      // the last point again: a drag pulls a new handle out of it, a click cuts the one it has, a second click ends the line
   if (hit === 0 && N.length > 1) { live = { ...start, path: 'close', from0: a, was }; draft.hover = null; redraw(); return; }
   if (hit != null) { live = { ...start, path: 'move', i: hit, at: N[hit].slice(0, 2), from0: a, was }; return; }
+  const end = openEnd(a, near); if (end) { if (draft) joinEnd(end); else resume(end); return; }
   if (e.shiftKey && N.length) a = evenAngle(a, N.at(-1)); draft ||= { id: cur.id, N: [] }; draft.hover = null; draft.N.push([+a[0].toFixed(2), +a[1].toFixed(2), 1, 1, ...blank(4)]); live = { ...start, path: 'bend', i: draft.N.length - 1, from0: a, was }; redraw(); buttons();
 }
 function pathMove(e) {
   let a = pos(e); const l = live; if (!l.go && Math.hypot(a[0] - l.from0[0], a[1] - l.from0[1]) * cssPt() < 4) return; l.go = true; const q = draft.N[l.path === 'close' ? 0 : l.i];
   if (l.path === 'move') { q[0] = l.at[0] + a[0] - l.from0[0]; q[1] = l.at[1] + a[1] - l.from0[1]; redraw(); return; }
+  if (l.path === 'out') { if (e.shiftKey) a = evenAngle(a, q); q[6] = a[0] - q[0]; q[7] = a[1] - q[1]; q[3] = 1; redraw(); return; }      // only the way on turns: the way in stays
   if (e.shiftKey) a = evenAngle(a, q); const x = a[0] - q[0], y = a[1] - q[1];
   if (l.path === 'close') { q[4] = -x; q[5] = -y; if (q[6] != null && !e.altKey) { const o = l.was.N[0], k = Math.hypot(o[6], o[7]) / (Math.hypot(x, y) || 1); q[6] = x * k; q[7] = y * k; q[3] = 0; } else q[3] = 1; }
   else { q[6] = x; q[7] = y; if (e.altKey) q[3] = 1; else { q[3] = 0; q[4] = -x; q[5] = -y; } } redraw();
 }
 function paintDraft(g) {
-  if (!draft || draft.id !== cur.id) { if (laid?.id === cur.id && work.get(cur.id)?.strokes.includes(laid.item)) paintPath(g, laid.N, laid.ring); return; } const { N, hover } = draft, ring = live?.path === 'close';
+  if (pathHot) { const u = 1 / cssPt(); g.save(); g.lineWidth = 2 * u; g.strokeStyle = '#1f7bff'; g.fillStyle = '#fff'; g.beginPath(); g.arc(pathHot.at[0], pathHot.at[1], 7 * u, 0, 7); g.fill(); g.stroke(); g.beginPath(); g.arc(pathHot.at[0], pathHot.at[1], 2.5 * u, 0, 7); g.fillStyle = '#1f7bff'; g.fill(); g.restore(); }      // a loose end the pen can take up
+  if (!draft || draft.id !== cur.id) { if (laid?.id === cur.id && work.get(cur.id)?.strokes.includes(laid.item)) { const o = laid.off || [0, 0]; g.save(); g.translate(o[0], o[1]); paintPath(g, laid.N, laid.ring); g.restore(); } return; } const { N, hover } = draft, ring = live?.path === 'close';
   if (N.length > 1) paintItems(g, [pathItem(N, ring)], null, level()); paintPath(g, N, ring, hover);
 }
 function paintPath(g, N, ring, hover) {
@@ -804,7 +857,7 @@ function paintPath(g, N, ring, hover) {
 function pathBar() {
   const on = tool === 'path'; $('pathbox').hidden = !on; if (!on) return; for (const b of $('pathkind').children) b.setAttribute('aria-pressed', b.dataset.k === pen.path);
   const n = draft?.N.length || 0; $('pathend').disabled = $('pathring').disabled = n < 2; $('pathpop').disabled = !n; const again = !n && laid?.id === cur.id && work.get(cur.id)?.strokes.includes(laid.item);
-  $('pathtext').textContent = again ? tr('انتهى المسار. ما زلت تستطيع تغيير نوعه أو سمكه من هنا، أو ابدأ مسارًا جديدًا.', 'Path finished. You can still change its type or width here, or start a new one.') : !n ? tr('اضغط لوضع نقطة زاوية، أو اضغط واسحب لتصنع منحنى.', 'Click to place a corner, or press and drag to make a curve.') : n === 1 ? tr('ضع النقطة التالية. السحب يثني الخط.', 'Place the next point. Dragging bends the line.') : tr('اضغط النقطة الأولى لإغلاق المسار، أو النقطة الأخيرة لإنهائه مفتوحًا.', 'Click the first point to close the path, or the last point to finish it open.');
+  $('pathtext').textContent = again ? tr('انتهى المسار. ما زلت تستطيع تغيير نوعه أو سمكه من هنا، أو ابدأ مسارًا جديدًا.', 'Path finished. You can still change its type or width here, or start a new one.') : !n ? tr('اضغط لوضع نقطة زاوية، أو اضغط واسحب لتصنع منحنى. ولتكمل خطًا رسمته من قبل اضغط أحد طرفيه.', 'Click to place a corner, or press and drag to make a curve. To carry on a line drawn before, click one of its ends.') : n === 1 ? tr('ضع النقطة التالية. السحب يثني الخط.', 'Place the next point. Dragging bends the line.') : tr('اضغط النقطة الأخيرة لتلغي مقبضها وتكمل بزاوية، أو اسحب منها مقبضًا جديدًا. اضغطها مرة أخرى لتنهي الخط، أو اضغط النقطة الأولى لتغلقه، أو طرف خط آخر لتصله به.', 'Click the last point to drop its handle and go on from a corner, or drag a new handle out of it. Click it again to end the line, the first point to close it, or the end of another line to join the two.');
 }
 on($('pathkind'), 'click', e => { const k = e.target.closest('[data-k]')?.dataset.k; if (!k) return; pen.path = k; savePen(); nibInfo(); pathBar(); relay(); });
 on($('pathend'), 'click', () => endPath(false)); on($('pathring'), 'click', () => endPath(true)); on($('pathpop'), 'click', unlay);
@@ -835,12 +888,14 @@ on($('slack'), 'input', () => { pen.slack = +$('slack').value; $('slackv').textC
 
 let tap = null;
 function editDown(e, start) {
-  const a = pos(e), finger = e.pointerType !== 'mouse', hit = has(cur.id) ? under(a, finger) : null, again = tap && e.timeStamp - tap.t < 380 && Math.hypot(a[0] - tap.a[0], a[1] - tap.a[1]) * cssPt() < (finger ? 22 : 8); tap = again ? null : { t: e.timeStamp, a };
+  const a0 = pos(e), round = has(cur.id) && cornerGrips(work.get(cur.id)).find(q => Math.hypot(q.at[0] - a0[0], q.at[1] - a0[1]) < (e.pointerType !== 'mouse' ? 16 : 8) / cssPt());
+  if (round) { live = { ...start, from0: a0, prev: get(cur.id), edit: { kind: 'round', e: round.k, i: round.i, c: round.c }, keep: new Set(sel) }; return; }      // a corner grip: drag it in to round the corner
+  const a = a0, finger = e.pointerType !== 'mouse', hit = has(cur.id) ? under(a, finger) : null, again = tap && e.timeStamp - tap.t < 380 && Math.hypot(a[0] - tap.a[0], a[1] - tap.a[1]) * cssPt() < (finger ? 22 : 8); tap = again ? null : { t: e.timeStamp, a };
   if (again && hit?.kind === 'node') { sel.clear(); sel.add(at(hit.e, hit.i)); toggleCurve(chosen()); return; }
   if (again && hit?.kind === 'line') return addNode(hit.e, hit.i, hit.t);
   if (hit?.kind === 'node') { const k = at(hit.e, hit.i); if (e.shiftKey || multi) { if (sel.has(k)) sel.delete(k); else sel.add(k); } else if (!sel.has(k)) { sel.clear(); sel.add(k); } }
   else if (!hit && !e.shiftKey && !multi) sel.clear();
-  live = { ...start, from0: a, prev: get(cur.id), edit: hit || { kind: 'box' }, keep: new Set(sel) };
+  live = { ...start, from0: a, prev: get(cur.id), edit: hit?.kind === 'node' && e.altKey ? { ...hit, kind: 'pull' } : hit || { kind: 'box' }, keep: new Set(sel) };      // Alt on a point: pull handles out of it, as in Illustrator
 }
 function editMove(e, dx, dy) {
   const h = live.edit, a = pos(e);
@@ -854,6 +909,8 @@ function editMove(e, dx, dy) {
   live.own.forEach((o, n) => {
     const B = live.N[n], N = B.map(q => [...q]);
     if (h.kind === 'handle') { const v = handles(B, h.i, o.closed); setHandle(N, h.i, h.side, [v[h.side * 2] + dx, v[h.side * 2 + 1] + dy], o.closed, e.altKey); }
+    else if (h.kind === 'pull') { const p = N[h.i]; p[3] = 0; p[4] = -dx; p[5] = -dy; p[6] = dx; p[7] = dy; }
+    else if (h.kind === 'round') { const c = h.c, m = Math.max(0, dx * c.bis[0] + dy * c.bis[1]), r0 = m / (1 / Math.sin(c.th / 2) - 1), R = rounded(o, B, h.i, c, r0); live.radius = R.r; live.at = a; bake(o, R.N); return; }      // the grip rides the middle of the arc
     else if (h.kind === 'line') {                           // pull the line itself: both handles share the bend
       const t = h.t, p = 3 * t * (1 - t) ** 2, q = 3 * t * t * (1 - t), z = p * p + q * q, i = h.i, j = i + 1, u = handles(B, i, o.closed), v = handles(B, j, o.closed); setHandle(N, i, 1, [u[2] + dx * p / z, u[3] + dy * p / z], o.closed); const J = o.closed && j === N.length - 1 ? 0 : j; setHandle(N, J, 0, [v[0] + dx * q / z, v[1] + dy * q / z], o.closed);
     } else {
@@ -864,7 +921,7 @@ function editMove(e, dx, dy) {
   });
 }
 function editUp(e) {
-  const { prev, t, edit, box } = live; live = null; if (t) return commit(prev, t);
+  const { prev, t, edit, box } = live; live = null; if (t && edit.kind === 'round') { sel.clear(); sel.add(at(edit.e, edit.i)); sel.add(at(edit.e, edit.i + 1)); } if (t) return commit(prev, t);
   if (!box && edit.kind === 'line' && has(cur.id)) { const all = entries(work.get(cur.id))[edit.e], n = all ? count1(nodesOf(all.s, level()), all.s.closed) : 0; if (!e.shiftKey && !multi) sel.clear(); sel.add(at(edit.e, edit.i)); sel.add(at(edit.e, (edit.i + 1) % n)); }
   nodeBar(); redraw();
 }
@@ -1087,7 +1144,7 @@ function buttons() {
   if (odd && !work.get(cur.id)?.strokes.includes(odd.s)) warn(null);                // the stroke was undone or cleared
   nodeBar(); pieceBar(); pathBar(); const w = work.get(cur.id); $('cform').textContent = pending(cur) ? sub(cur) + tr('، ارسم النقاط لإكماله', ', draw the dots to finish it') : sub(cur); $('undo').disabled = !draft && !w?.strokes.length; $('redo').disabled = !!draft || !w?.redo.length; $('clear').disabled = !w || (!w.strokes.length && !w.mask); simpInfo(); joinInfo(); sources(); ownBar(); syncBar(); }
 function show(c, focus) {
-  $('fewtext').hidden = true; if (c !== cur) { view.z = 1; view.free = false; } if (c !== cur) { endPath(false); laid = null; warn(null); sel.clear(); picked.clear(); }
+  $('fewtext').hidden = true; if (c !== cur) { view.z = 1; view.free = false; } if (c !== cur) { endPath(false); laid = null; pathHot = null; warn(null); sel.clear(); picked.clear(); }
   if (!wanted(c)) { pen.langs = [...pen.langs, c.langs[0]]; savePen(); }
   cur = c; $('cname').textContent = title(c);
   if (group !== sect(c)) { group = sect(c); tabs(); tiles(); } else document.querySelectorAll('.tile').forEach(t => t.setAttribute('aria-current', t.dataset.id === c.id));
@@ -1263,8 +1320,9 @@ function wipePiece(a) {                                     // the eraser that t
   const hit = pieceAt(a, +$('size').value / 2); if (!hit) return; const { t } = editable(work.get(cur.id), hit); unhold(t, unitsOf(entries(t), new Set(hit))); live.t = t; work.set(cur.id, t); redraw();
 }
 on($('ink'), 'pointermove', e => {
-  if (!live && tool === 'path' && draft && e.pointerType !== 'touch') { const a = pos(e); draft.hover = e.shiftKey ? evenAngle(a, draft.N.at(-1)) : a; redraw(); return; }
-  if (!live && e.pointerType === 'mouse') { const h = scaleGripAt(pos(e), 8 / cssPt()); $('ink').style.cursor = !h ? '' : !h.c ? (h.sx ? 'ew-resize' : 'ns-resize') : h.sx === h.sy ? 'nwse-resize' : 'nesw-resize'; }
+  if (!live && tool === 'path' && e.pointerType !== 'touch') { const a = pos(e), hot = draft?.id === cur.id && draft.N.some(q => Math.hypot(q[0] - a[0], q[1] - a[1]) < 9 / cssPt()) ? null : openEnd(a, 9 / cssPt()), was = pathHot; pathHot = hot; $('ink').style.cursor = toolCursor();
+    if (draft) { draft.hover = e.shiftKey ? evenAngle(a, draft.N.at(-1)) : a; redraw(); return; } if (!!was !== !!hot || (hot && was && (hot.e.s !== was.e.s || hot.first !== was.first))) redraw(); }
+  if (!live && e.pointerType === 'mouse') { const h = scaleGripAt(pos(e), 8 / cssPt()); $('ink').style.cursor = !h ? toolCursor() : !h.c ? (h.sx ? 'ew-resize' : 'ns-resize') : h.sx === h.sy ? 'nwse-resize' : 'nesw-resize'; }
   if (!live || e.pointerId !== live.id) return; if (live.path) return pathMove(e);
   if (live.edge) { const a = pos(e), d = [a[0] - live.from0[0], a[1] - live.from0[1]]; if (!live.on && Math.hypot(...d) * cssPt() < 3) return; live.on = true; live.edge.set(live.v, d); roomed(); redraw(); return; }
   if (live.prev) {                                          // dragging a point or one piece
@@ -1290,7 +1348,9 @@ on($('ink'), 'pointermove', e => {
 });
 for (const t of ['pointerup', 'pointercancel']) on($('ink'), t, e => { if (!live || e.pointerId !== live.id) return; const s = live.s;
   if (live.edge) { live = null; edgeInfo(); redraw(); return; }
-  if (live.path) { const k = live.path; live = null; if (k === 'close') endPath(true); else { redraw(); buttons(); } return; }
+  if (live.path) { const l = live, k = l.path; live = null; if (k === 'close') endPath(true);
+    else if (k === 'out' && !l.go) { const q = draft?.N[l.i]; if (q && q[6] != null) { q[6] = q[7] = null; q[3] = 1; redraw(); buttons(); } else if (draft?.N.length > 1) endPath(false); else { redraw(); buttons(); } }      // cut the handle; with none left, end the line
+    else { redraw(); buttons(); } return; }
   if (live.rubs && !live.go && t === 'pointerup') rubTap((live.touch ? 22 : 10) / cssPt());
   if (live.edit) return editUp(e);
   if (live.prev) { const { prev, t } = live; live = null; if (t) commit(prev, t); else { redraw(); pieceBar(); } return; }
@@ -1316,12 +1376,13 @@ const undo = () => draft ? unlay() : travel(w => { const s = w.strokes.at(-1); i
 const redo = () => draft ? null : travel(w => { const s = w.redo.at(-1); if (!s) return null; w.redo = w.redo.slice(0, -1); if (s.m === 'snap') Object.assign(w, s.next); else w.strokes = [...w.strokes, s]; return s; });
 on($('undo'), 'click', undo); on($('redo'), 'click', redo); on($('prev'), 'click', () => step(-1)); on($('full'), 'click', () => fullscreen(!document.body.classList.contains('full'))); on($('next'), 'click', () => step(1));
 on($('clear'), 'click', () => { draft = null; work.delete(cur.id); changed(); });
+const toolCursor = () => ({ move: 'default', edit: 'default', erase: 'none', path: pathHot ? 'copy' : 'crosshair' })[tool] || '';      // a loose end shows the pen can take it up
 function setTool(t) {
-  if (t !== 'path') { endPath(false); laid = null; } tool = t; if (t !== 'edit') sel.clear(); if (t !== 'move') picked.clear(); const rub = t === 'erase'; $('size').min = rub ? 1 : 2; $('size').max = rub ? 40 : 16; $('size').value = rub ? pen.rub : inkSize; $('sizev').textContent = +$('size').value;
-  $('ink').style.cursor = { move: 'default', edit: 'default', erase: 'none', path: 'crosshair' }[t] || ''; $('tip').hidden = true; rubBar(); nibInfo(); for (const b of $('tool').querySelectorAll('[data-t]')) b.setAttribute('aria-pressed', b.dataset.t === t); pane('tool'); buttons();
+  pathHot = null; if (t !== 'path') { endPath(false); laid = null; } tool = t; if (t !== 'edit') sel.clear(); if (t !== 'move') picked.clear(); const rub = t === 'erase'; $('size').min = rub ? 1 : 2; $('size').max = rub ? 40 : 16; $('size').value = rub ? pen.rub : inkSize; $('sizev').textContent = +$('size').value;
+  $('ink').style.cursor = toolCursor(); $('tip').hidden = true; rubBar(); nibInfo(); for (const b of $('tool').querySelectorAll('[data-t]')) b.setAttribute('aria-pressed', b.dataset.t === t); pane('tool'); buttons();
 }
 on($('tool'), 'click', e => { const hit = e.target.closest('[data-t]'); if (hit) setTool(hit.dataset.t); });
-on($('ink'), 'pointerleave', () => { if (draft?.hover && !live) { draft.hover = null; redraw(); } });
+on($('ink'), 'pointerleave', () => { if ((draft?.hover || pathHot) && !live) { if (draft) draft.hover = null; pathHot = null; redraw(); } });
 for (const t of ['keydown', 'keyup']) on(document, t, e => {                         // Shift pressed or released while the pointer rests
   if (e.key === 'Shift' && live?.snap) { if (!e.repeat) resnap(t === 'keydown'); return; }
   if (e.key === 'Shift' && live?.last && !e.repeat) { extend(live.last, t === 'keydown'); redraw(); }

@@ -72,9 +72,8 @@ export function joinWidths(T, cell, alpha) {
 }
 
 // ---------- joins that always hold ----------
-// A tail that was drawn stays as it was drawn: it is cut off at the edge of the glyph, and on the way there its two edges glide to the
-// shared height and width, so that neighbours meet. Without a tail, a short stroke is laid from the edge to the nearest ink of the
-// letter. A last check walks from the edge of the glyph
+// The drawing stays exactly as it was drawn. From the tip of its ink, or from the point set by hand, a stroke is laid out to the
+// edge of the glyph at the shared height, starting as thick as the ink there and growing to the shared width, so that neighbours meet. A last check walks from the edge of the glyph
 // through the ink, and closes any gap still left on the way to the letter.
 function pieces(a, W, H) {
   const lab = new Int32Array(W * H), size = [0], st = [];
@@ -95,51 +94,38 @@ function paintPath(a, W, H, L, stop, out) {
     if (v > 0) { const k = y * W + x; a[k] = Math.max(a[k], 255 * Math.min(1, v)); }
   }
 }
-/** Makes one joined side of the drawing in a, and tells what was done. len: how far it reaches out of the letter. fix: {x, ax, ay} set by hand, in points. */
+/** How thick the ink is across, at column x near height y: the vertical and the level run together give the true width of a slanted stroke. */
+function across(a, W, H, x, y) {
+  x = Math.max(0, Math.min(W - 1, Math.round(x))); let best = null;
+  for (let s = Math.max(0, Math.round(y - 14 * Q)); s <= Math.min(H - 1, y + 14 * Q); s++) { if (a[s * W + x] < 128) continue; let t = s, u = s; while (u < H - 1 && a[(u + 1) * W + x] >= 128) u++; const c = (t + u) / 2; if (!best || Math.abs(c - y) < Math.abs(best.c - y)) best = { t, u, c }; s = u; }
+  if (!best) return null; const r = Math.round(best.c); let l = x, R = x; while (l > 0 && a[r * W + l - 1] >= 128) l--; while (R < W - 1 && a[r * W + R + 1] >= 128) R++;
+  const v = best.u - best.t + 1, h = R - l + 1; return { c: best.c + .5, w: v * h / Math.hypot(v, h) };
+}
+/** Makes one joined side of the drawing in a, and tells what was done. len: how far it reaches out of the letter. fix: {x, ax, ay} set by hand, in points.
+ *  The drawing itself is never wiped or reshaped: the join only adds, from the tip of the ink (or the point set by hand) out to its end. */
 function makeJoin(a, W, H, jy, side, edge, width, spare, len, fix) {
-  const out = side === 'r' ? 1 : -1, wipe = (x, t, u) => { if (x >= 0 && x < W) for (let y = Math.max(0, Math.floor(t)); y < Math.min(H, u); y++) a[y * W + x] = 0; };
-  const { runs, pre } = followJoin(a, W, H, jy, side, START(W, side), LIMIT(side, edge)), drawn = runs.length >= 4, mid = drawn && runs.map(r => r.th).sort((p, q) => p - q)[runs.length >> 1], th = width || mid || spare;
+  const out = side === 'r' ? 1 : -1, { runs } = followJoin(a, W, H, jy, side, START(W, side), LIMIT(side, edge)), mid = runs.length >= 4 && runs.map(r => r.th).sort((p, q) => p - q)[runs.length >> 1]; let th = width || mid || spare;
+  const thick = (x, y) => { let best = null; for (let k = 1; k <= 3; k++) { const m = across(a, W, H, x - out * k * Q, y); if (m && (!best || m.w > best.w)) best = m; } return best; };      // a pen that lifts thins out at the very end: look a little way in
   let A = null, bx, off = 0, lean = 0;                                // A: where the join meets the letter [x, y, width there]
-  if (drawn) {
-    const near = fix && runs.reduce((m, q) => Math.abs(q.x - fix.ax * Q) < Math.abs(m.x - fix.ax * Q) ? q : m), r = near || runs.at(-1);
-    if (!fix || (Math.abs(r.x - fix.ax * Q) < 2 * Q && Math.abs(r.c - fix.ay * Q) < Math.max(th, r.th) * .7)) return glide(a, W, H, jy, side, th, len, fix, runs, pre, r, wipe);
-    const beyond = runs.filter(q => (q.x - fix.ax * Q) * out > 0);                   // the meeting point was taken off the tail: only the tail past it goes, never what lies under the letter
-    for (const q of beyond) wipe(q.x, q.t - 1, q.u + 2);
-    cutOff(a, W, H, beyond, fix.ax * Q, out);
-  }
   if (fix) {
-    const x = Math.round(fix.ax * Q), y = Math.round(fix.ay * Q); let t = y, u = y; if (a[y * W + x] >= 128) { while (t > 0 && a[(t - 1) * W + x] >= 128) t--; while (u < H - 1 && a[(u + 1) * W + x] >= 128) u++; }
-    A = [fix.ax * Q, fix.ay * Q, th]; bx = Math.round(fix.x * Q); off = A[1] - jy;      // as wide as the join from the start: it adds to the letter and does not swell into it
-  } else {                                      // no tail was drawn: look for the letter itself, leaving dots aside
+    const k = thick(fix.ax * Q + out * Q, fix.ay * Q); A = [fix.ax * Q, fix.ay * Q, k ? Math.min(th, k.w) : th]; bx = Math.round(fix.x * Q); off = A[1] - jy;
+  } else {                                      // the tip of the ink on this side, leaving dots aside
     const { lab, size, top } = pieces(a, W, H), real = k => lab[k] && size[lab[k]] >= top * .12; if (!top) return null;
-    let x0 = -1; for (let x = out > 0 ? W - 1 : 0; x >= 0 && x < W && x0 < 0; x -= out) for (let y = Math.max(0, Math.round(jy - th * .35)); y <= Math.min(H - 1, jy + th * .35); y++) if (real(y * W + x)) { x0 = x; break; }
+    let x0 = -1; for (let x = out > 0 ? W - 1 : 0; x >= 0 && x < W && x0 < 0; x -= out) for (let y = Math.max(0, Math.round(jy - th * .6)); y <= Math.min(H - 1, jy + th * .6); y++) if (real(y * W + x)) { x0 = x; break; }
     let xo = -1; for (let x = out > 0 ? W - 1 : 0; x >= 0 && x < W && xo < 0; x -= out) for (let y = Math.max(0, Math.round(jy - 34 * Q)); y <= Math.min(H - 1, jy + 14 * Q); y++) if (real(y * W + x)) { xo = x; break; }
     let xn = x0; for (let y = Math.max(0, Math.round(jy - 22 * Q)); y <= Math.min(H - 1, jy + 6 * Q); y++) for (let x = x0 + out; x >= 0 && x < W && (x - x0) * out < 18 * Q; x += out) if (real(y * W + x) && (x - xn) * out > 0) xn = x;      // the part of the letter that leans out over the line
-    if (x0 >= 0 && (xo - x0) * out < 26 * Q) { lean = (xn - x0) * out;              // the line runs into the letter: go straight in, each row as far as the ink
-      A = [x0 + .5, jy, th]; const rows = []; for (let y = Math.max(0, Math.floor(jy - th / 2)); y < Math.min(H, jy + th / 2); y++) { let d = 0; while (d < th * 1.1 && !(a[y * W + x0 - out * d] >= 128)) d++; if (d < th * 1.1) rows.push([y, d + 2]); }
-      for (const [y, d] of rows) { const v = 255 * Math.max(0, Math.min(1, Math.min(y + 1, jy + th / 2) - Math.max(y, jy - th / 2))); for (let k = 0; k < d; k++) { const i = y * W + x0 - out * k; if (i % W >= 0) a[i] = Math.max(a[i], v); } }
-          } else {                                                // the letter is above or below the line: bend over to its nearest edge
+    if (x0 >= 0 && (xo - x0) * out < 26 * Q) { lean = (xn - x0) * out;              // the ink reaches the line: carry on straight from its tip
+      const k = thick(x0, jy), w = Math.max(Q, Math.min(th, k ? k.w : th)), y = k ? k.c : jy; A = [x0 + .5 - out * Math.min(w * .5, Q), y, w]; off = y - jy;
+    } else {                                                // the letter is above or below the line: bend over to its nearest edge
       let best = 1e9; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (real(y * W + x)) { const d = Math.hypot((x - xo - out * 2 * Q) * 1.1, y - jy); if (d < best) { best = d; A = [x + .5, y + .5, th]; } }
-      let t = A[1] | 0, u = t; const x = Math.max(0, Math.min(W - 1, Math.round(A[0] - out * th * .3))); if (a[t * W + x] >= 128) { while (t > 0 && a[(t - 1) * W + x] >= 128) t--; while (u < H - 1 && a[(u + 1) * W + x] >= 128) u++; if (u - t < th * 2) A = [x + .5, (t + u) / 2 + .5, Math.min(th, Math.max(th * .6, u - t + 1))]; } off = A[1] - jy;
+      const k = thick(A[0], A[1]); if (k) A = [A[0] - out * Math.min(k.w * .5, Q), k.c, Math.max(Q, Math.min(th, k.w))]; off = A[1] - jy;
     }
   }
+  th = Math.min(th, A[2]);                                  // never thicker than the ink it carries on from
   const reach = Math.max(len, lean + 2 * Q, Math.min(16 * Q, Math.abs(off) * 1.5)); bx ??= Math.round(A[0] + out * reach); bx = Math.max(Q + 1, Math.min(W - Q - 2, bx)); if ((bx - A[0]) * out < 2 * Q) bx = Math.round(A[0] + out * 2 * Q);
   const L = [[bx + out * (th / 2 + 2 * Q), jy, th]], n = 28, flat = out * Q, sx = bx - flat, d = A[0] - sx; for (let i = 0; i <= n; i++) { const t = i / n, m = 1 - t, x = m * m * m * sx + 3 * m * m * t * (sx + d * .5) + 3 * m * t * t * (A[0] - d * .42) + t * t * t * A[0]; L.push([x, jy + (A[1] - jy) * ease(t), th + (A[2] - th) * ease(t)]); }
   L.push([A[0] - out * A[2] * .22, A[1], A[2]]); paintPath(a, W, H, L, bx + out * Q, out); mend(a, W, H, jy, bx, Math.min(th, A[2]) * .95); leftovers(a, W, H, jy, bx, out, th);
   return { side, out, end: bx, at: [A[0], A[1]], off: Math.abs(off) / Q, dy: -off / Q, th };
-}
-/** The drawn tail, cut at its end and led to the shared height and width on the way there. r: the run where that begins */
-function glide(a, W, H, jy, side, th, len, fix, runs, pre, r, wipe) {
-  const out = side === 'r' ? 1 : -1, off = r.c + .5 - jy, reach = Math.max(len, 3 * Q, Math.min(16 * Q, Math.abs(off) * 1.8), Math.min(10 * Q, Math.abs(r.th - th) * 1.8)), by = new Map(runs.map(q => [q.x, q]));
-  let bx = fix ? Math.round(fix.x * Q) : r.x + Math.round(out * reach); bx = Math.max(Q + 1, Math.min(W - Q - 2, bx)); if ((bx - r.x) * out < 2 * Q) bx = r.x + out * 2 * Q;
-  for (const q of [...pre, ...runs]) if ((q.x - r.x) * out > 0) wipe(q.x, q.t - 2, q.u + 3);
-  const span = Math.max(Q, (bx - r.x) * out - Q), end = [jy - th / 2, jy + th / 2], soft = [r.t, r.u + 1];
-  for (let x = r.x + out; (x - bx) * out <= Q; x += out) {
-    const q = by.get(x), k = ease(Math.min(1, (x - r.x) * out / span)); if (q) { soft[0] += (q.t - soft[0]) * .45; soft[1] += (q.u + 1 - soft[1]) * .45; }
-    const t = soft[0] + (end[0] - soft[0]) * k, u = soft[1] + (end[1] - soft[1]) * k; for (let y = Math.max(0, Math.floor(t)); y < Math.min(H, u); y++) { const i = y * W + x; a[i] = Math.max(a[i], 255 * Math.max(0, Math.min(1, Math.min(y + 1, u) - Math.max(y, t)))); }
-  }
-  mend(a, W, H, jy, bx, Math.min(th, r.th) * .95); leftovers(a, W, H, jy, bx, out, Math.max(th, r.th));
-  return { side, out, end: bx, at: [r.x + .5, r.c + .5], off: Math.abs(off) / Q, dy: -off / Q, th };
 }
 /** Ink of the old tail that still lies beyond the end goes: nothing is left floating there. Dots above and below stay. */
 function leftovers(a, W, H, jy, bx, out, th) {
@@ -157,13 +143,6 @@ function mend(a, W, H, jy, bx, w) {
     if (hit < 0) break; const p = from[hit], P = [p % W + .5, (p / W | 0) + .5], R = [hit % W + .5, (hit / W | 0) + .5], l = Math.hypot(R[0] - P[0], R[1] - P[1]) || 1, u = [(R[0] - P[0]) / l, (R[1] - P[1]) / l], k = w * .6;
     paintPath(a, W, H, [[P[0] - u[0] * k, P[1] - u[1] * k, w], [R[0] + u[0] * k, R[1] + u[1] * k, w]], null, 1);
   }
-}
-/** What is left of an old tail after it was wiped, the tip of a pen that rose above the line, goes with it. Pieces that never touched the tail, dots, stay. */
-function cutOff(a, W, H, runs, ax, out) {                   // ax: where the new join starts; only what lies wholly beyond it can be the old tail
-  const { lab, size, top } = pieces(a, W, H); if (!top) return; const main = size.indexOf(top), gone = new Set();
-  for (const q of runs) for (const x of [q.x - 1, q.x, q.x + 1]) if (x >= 0 && x < W) for (let y = Math.max(0, Math.floor(q.t - 3)); y < Math.min(H, q.u + 4); y++) { const l = lab[y * W + x]; if (l && l !== main) gone.add(l); }
-  if (!gone.size) return; for (let i = 0; i < lab.length; i++) if (gone.has(lab[i]) && (i % W - ax) * out < 0) gone.delete(lab[i]);
-  for (let i = 0; i < lab.length; i++) if (gone.has(lab[i])) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const k = i + dy * W + dx; if (k >= 0 && k < a.length) a[k] = 0; }
 }
 /** The outer end of a join, cut square (as it is), bevelled at its two corners, or rounded. edge: the pixel boundary where the ink ends. */
 function capEnd(a, W, H, jy, edge, out, th, cap, cut) {
