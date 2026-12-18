@@ -267,6 +267,8 @@ body.full #livebox{flex:none}
 #langs{display:grid;gap:10px;margin-bottom:16px}#langs p{color:var(--mute);font-size:15px;max-width:60ch}#langs div{display:flex;flex-wrap:wrap;gap:6px}
 #langs button{font-size:15px;min-height:44px}#langs button[aria-pressed=true]{background:var(--blue);color:#fff}
 #joinlenbox{display:flex;align-items:center;gap:10px}#joinlenbox input{flex:1;min-width:0}
+#joinmode,#capbox{display:grid;gap:6px}#joinmode p,#capbox p{margin:0;font-size:13px;color:var(--mute)}#joinmode .chk{display:flex;gap:8px;align-items:center;min-height:44px}#cutbox{display:flex;align-items:center;gap:10px}#cutbox input{flex:1;min-width:0}#cutbox[hidden]{display:none}
+#rawwarn{margin:0;color:var(--todo);background:var(--warn);border-radius:10px;padding:8px 12px;font-size:14px}
 #paper{overflow:hidden}#paper.pan,#paper.pan *{cursor:grab!important}#paper.drag,#paper.drag *{cursor:grabbing!important}
 #lang{background:none;color:inherit;padding:0 12px;min-height:44px;border-radius:99px;font-size:15px;font-weight:600}#lang:hover{background:#ffffff22}
 #lang,nav a{white-space:nowrap}@media(max-width:620px){#lang{padding:0 7px;font-size:14px}nav a{padding:10px 6px}#theme{width:38px}.brand{font-size:20px}}@media(max-width:380px){header{padding-inline:10px}nav a{padding:10px 4px;font-size:13px}#lang{padding:0 4px;font-size:13px}#theme{width:32px}}
@@ -283,16 +285,19 @@ body.full #livebox{flex:none}
 .dial{display:flex;align-items:center;gap:8px}.dial[hidden]{display:none}.dial label{flex:0 0 118px;font-size:15px}.dial input{flex:1;min-width:60px}.dial output{width:42px;text-align:center;font-weight:700;direction:ltr}.nudge{width:44px;min-height:44px;padding:0;flex:none;font-size:20px}
 #totext{margin:8px 16px;align-self:start;background:var(--sun);color:#12141a}#totext:hover{background:#ffe05e}
 @media(max-width:620px){.dial{flex-wrap:wrap;gap:2px 8px}.dial label{flex:1 0 100%}#mode{display:flex}#mode button{flex:1 1 auto;padding-inline:8px;gap:5px;font-size:14px;white-space:nowrap}#spacebox{padding:12px}}
-#joinpop{position:absolute;z-index:5;top:8px;left:8px;width:300px;background:var(--paper);color:var(--text);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 30px #0006;overflow:hidden}
+#joinpop{position:absolute;z-index:5;top:8px;left:8px;width:300px;background:var(--paper);color:var(--text);border:1px solid var(--line);border-radius:14px;overflow:hidden}
 #joinbar{display:flex;align-items:center;gap:2px;padding:3px 4px 3px 10px;font-size:13px;font-weight:600;color:var(--mute);cursor:grab}
-#joinpop.held #joinbar{cursor:grabbing}#joinpop.held{box-shadow:0 14px 40px #0008}
+#joinpop.held #joinbar{cursor:grabbing}
 #joinbar span{flex:1;padding-inline-start:2px}
 #joinbar button{min-height:0;width:32px;height:32px;padding:0;background:none;border-radius:8px;color:inherit}#joinbar button:hover{background:var(--hover)}
 #joinbar .ic{width:18px;height:18px}
 #paper #sample,#joinpop #sample{position:static;display:block;inset:auto;margin:0;width:100%;height:auto;aspect-ratio:2/1;background:var(--softer);touch-action:none}
 #joinpop.min #sample,#joinpop.min #joingrow{display:none}
-#joinout{display:none}#joinpop.dock{position:relative;inset:auto;width:auto!important;max-width:420px;box-shadow:none;z-index:auto}#joinpop.dock #joinout{display:inline-grid;place-items:center}#joinpop.dock #joinmin,#joinpop.dock #joinx,#joinpop.dock #joingrow{display:none}#joinpop.dock #sample{display:block}
-#joinpop.out{position:fixed;z-index:50;box-shadow:0 14px 40px #0008;opacity:.92}#joindock:empty{display:none}
+#joinout{display:none}#joinpop.dock{position:relative;inset:auto;width:auto!important;max-width:420px;z-index:auto}#joinpop.dock #joinout{display:inline-grid;place-items:center}#joinpop.dock #joinmin,#joinpop.dock #joinx,#joinpop.dock #joingrow{display:none}#joinpop.dock #sample{display:block}
+#joinpop.out{position:fixed;z-index:50;opacity:.92}#joindock:empty{display:none}
 #joingrow{position:absolute;left:0;bottom:0;width:24px;height:24px;cursor:nesw-resize;background:linear-gradient(45deg,transparent 45%,var(--mute) 45%,var(--mute) 52%,transparent 52%,transparent 64%,var(--mute) 64%,var(--mute) 71%,transparent 71%);opacity:.7}
 #piecebar button[aria-pressed=true]{background:var(--sel);color:var(--selt)}
 .panes button.jnudge{animation:jnudge 1.2s 2}@keyframes jnudge{50%{background:var(--hover);color:var(--accent)}}
+.tools #joinraw.seg.kinds{grid-template-columns:repeat(2,minmax(0,1fr))}
+
+body.noside .studio{grid-template-columns:minmax(0,1fr)}body.noside .tools{display:none}#side[aria-pressed=true]{background:var(--blue);color:#fff}

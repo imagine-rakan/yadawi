@@ -18,7 +18,7 @@ export async function pack({ cells, own, join, name, room }) {    // cells: [id,
   const masks = [], at = new Map(), put = m => { if (!m) return null; if (!at.has(m)) { at.set(m, masks.length); masks.push({ x: m.x, y: m.y, w: m.w, h: m.h, a: b64(m.a) }); } return at.get(m); };
   const items = l => l.filter(s => s.m !== 'snap').map(s => s.m === 'copy' ? { ...s, items: items(s.items), mask: put(s.mask) } : s);
   const out = cells.map(([id, w]) => [id, { strokes: items(w.strokes), mask: put(w.mask), simp: w.simp || 0, ...(w.jn && { jn: w.jn }) }]);
-  const text = JSON.stringify({ yadawi: 1, date: new Date().toISOString(), name, join: { on: join.on, w: join.w, len: join.len }, room, own, cells: out, masks });
+  const text = JSON.stringify({ yadawi: 1, date: new Date().toISOString(), name, join: { on: join.on, w: join.w, len: join.len, cap: join.cap, cut: join.cut, raw: !!join.raw, mine: join.mine || {}, over: join.over || {} }, room, own, cells: out, masks });
   const blob = new Blob([text]); if (typeof CompressionStream === 'undefined') return blob;
   return through(blob, new CompressionStream('gzip')).blob();
 }
@@ -42,6 +42,7 @@ function items(list, mask, deep = 0) {
   });
 }
 const grips = jn => { const l = ['r', 'l'].filter(k => [jn?.[k]?.x, jn?.[k]?.ax, jn?.[k]?.ay].every(num)); return l.length ? Object.fromEntries(l.map(k => [k, { x: jn[k].x, ax: jn[k].ax, ay: jn[k].ay }])) : null; };
+const overOf = o => { const out = {}; if (o && typeof o === 'object' && !Array.isArray(o)) for (const [k, v] of Object.entries(o)) if (k.length < 80 && Array.isArray(v) && v.length === 2 && v.every(n => typeof n === 'number' && isFinite(n))) { const s = v.map(n => Math.round(Math.max(-3000, Math.min(0, n)))); if (s[0] || s[1]) out[k] = s; } return out; };
 export async function unpack(file) {
   let d; const h = new Uint8Array(await file.slice(0, 2).arrayBuffer()), zip = h[0] === 0x1f && h[1] === 0x8b;
   if (zip && typeof DecompressionStream === 'undefined') throw new BackupError('old');
@@ -54,5 +55,5 @@ export async function unpack(file) {
   for (const e of d.cells) try { const [id, w] = e; if (typeof id !== 'string') throw 0; cells.push([id, { strokes: items(w.strokes, mask), mask: mask(w.mask), simp: num(w.simp) ? Math.max(0, Math.min(10, w.simp)) : 0, jn: grips(w.jn), redo: [] }]); } catch { lost++; }
   const own = (Array.isArray(d.own) ? d.own : []).filter(o => typeof o?.t === 'string' && o.t && [...o.t].length <= 24 && (!o.blank || num(o.adv)))
     .map(o => ({ id: 'own:' + o.t, t: o.t, n: String(o.n || o.t).slice(0, 60), ...(o.blank && { blank: true, adv: Math.max(0, Math.min(2000, o.adv)) }) }));
-  return { cells, own, lost, room: d.room ? roomOf(d.room) : null, name: typeof d.name === 'string' ? d.name.slice(0, 40) : '', join: d.join && typeof d.join.on === 'boolean' ? { on: d.join.on, w: num(d.join.w) ? Math.max(2, Math.min(16, d.join.w)) : null, len: num(d.join.len) ? Math.max(2, Math.min(24, d.join.len)) : 6 } : null };
+  return { cells, own, lost, room: d.room ? roomOf(d.room) : null, name: typeof d.name === 'string' ? d.name.slice(0, 40) : '', join: d.join && typeof d.join.on === 'boolean' ? { on: d.join.on, w: num(d.join.w) ? Math.max(2, Math.min(16, d.join.w)) : null, len: num(d.join.len) ? Math.max(2, Math.min(24, d.join.len)) : 6, cap: ['flat', 'bevel', 'round'].includes(d.join.cap) ? d.join.cap : 'flat', cut: num(d.join.cut) ? Math.max(.1, Math.min(.5, d.join.cut)) : .25, raw: d.join.raw === true, mine: d.join.mine && typeof d.join.mine === 'object' && !Array.isArray(d.join.mine) ? Object.fromEntries(Object.entries(d.join.mine).filter(([k, v]) => typeof v === 'boolean' && k.length < 80)) : {}, over: overOf(d.join.over) } : null };
 }

@@ -221,8 +221,8 @@ function roomy(c, w) {
   const [l, t, r, b] = room(c, w), one = !(l || t || r || b), up = v => v == null ? v : v + l, h = T.h + t + b, big = one ? c : { ...c, w: c.w + l + r, base: c.base + t, l0: up(c.l0), r0: up(c.r0), b0: up(c.b0), b1: up(c.b1), jl: up(c.jl), jr: up(c.jr) };
   return { l, t, c: big, T: one ? T : { ...T, h }, a: alphaOf(big, g => paintInk(g, Q, w, { x: l * Q, y: t * Q }), h)[0] };
 }
-function traceOf(c, w, th) {
-  const o = roomy(c, w), g = traceCell(o.T, o.c, o.a, 2.6 + .45 * (w.simp || 0), th, { spare: joinWidth(), len: join.len, fix: shiftJn(w.jn, o.l, o.t) });
+function traceOf(c, w, th, raw = false) {
+  const o = roomy(c, w), g = traceCell(o.T, o.c, o.a, 2.6 + .45 * (w.simp || 0), th, { spare: joinWidth(), len: join.len, fix: shiftJn(w.jn, o.l, o.t), cap: join.cap, cut: join.cut, raw });
   if (g && (o.l || o.t)) { g.x0 -= o.l; for (const j of g.joins) { j.end -= o.l; j.at = [j.at[0] - o.l, j.at[1] - o.t, ...j.at.slice(2)]; } } return g;
 }
 function paintWhole(g, c, w) {                              // small pictures of a drawing, with whatever lies outside the sheet
@@ -428,9 +428,12 @@ on($('simpall'), 'click', () => {
 
 // ---------- one joining stroke for the whole font ----------
 let guided = null;                                          // was the guide painted for a drawn cell?
-const join = { on: true, w: null, len: 6 }, widths = new Map();     // w: chosen width, or null for the median of what was drawn
+const join = { on: true, w: null, len: 6, cap: 'flat', cut: .25, raw: false, mine: {}, over: {} }, widths = new Map();     // w: chosen width, or null for the median of what was drawn; cap: how join ends are cut; raw: keep joins as drawn; mine: letters that differ from raw
 try { Object.assign(join, JSON.parse(localStorage.getItem('khat-join') || '{}')); } catch { /* storage is off */ }
 const joins = c => c.jr != null || c.jl != null;
+if (!join.mine || typeof join.mine !== 'object') join.mine = {}; if (!join.over || typeof join.over !== 'object') join.over = {}; if (!['flat', 'bevel', 'round'].includes(join.cap)) join.cap = 'flat';
+const rawOf = c => c.id in join.mine ? !!join.mine[c.id] : !!join.raw;             // this letter's joins are kept exactly as drawn
+const capKey = () => join.cap === 'bevel' ? 'b' + join.cut : join.cap;
 function measure(c) { if (!widths.has(c.id)) { const o = roomy(c, work.get(c.id)); widths.set(c.id, joinWidths(o.T, o.c, o.a)); } return widths.get(c.id); }
 function joinWidth() {
   if (join.w) return Math.round(join.w * thickK * 10) / 10; const all = [...widths.values()].flat().sort((a, b) => a - b);
@@ -445,15 +448,15 @@ function inkPath(c, g) {
 }
 function paintFinal(g, c) {                                 // g already in points
   const o = glyph(c); if (!o) return false; const p = inkPath(c, o); g.globalCompositeOperation = 'destination-in'; g.fillStyle = '#0000001f'; g.fillRect(-999, -999, 2999, 2999); g.globalCompositeOperation = 'source-over'; g.fillStyle = K.ink; g.fill(p);
-  for (const s of o.joins) { const k = g.createLinearGradient(s.at[0], 0, s.end, 0); k.addColorStop(0, K.ink); k.addColorStop(1, K.join); g.save(); g.beginPath(); g.rect(Math.min(s.at[0], s.at[0] + s.out * 999), -999, 999, 2999); g.clip(); g.fillStyle = k; g.fill(p); g.restore(); }
+  joinOutline(g, c, o, .45);
   return true;
 }
-const joinGrips = () => (paneNow === 'join' || tool === 'move') && joins(cur) && has(cur.id) ? shapeOf(cur).flatMap(s => [{ side: s.side, kind: 'end', x: s.end, y: cur.base - T.join * T.S, s }, { side: s.side, kind: 'at', x: s.at[0], y: s.at[1], s }]) : [];
+const joinGrips = () => (paneNow === 'join' || tool === 'move') && joins(cur) && has(cur.id) ? shapeOf(cur).map(s => ({ side: s.side, kind: 'at', x: s.at[0], y: s.at[1], s })) : [];      // only where the join starts: where it ends is the side line
 function paintGrips(g) { const u = 1 / cssPt(); for (const q of joinGrips()) { g.beginPath(); g.arc(q.x, q.y, 7 * u, 0, 7); g.fillStyle = q.kind === 'end' ? K.join : '#fff'; g.fill(); g.lineWidth = 2.5 * u; g.strokeStyle = q.kind === 'end' ? '#fff' : K.join; g.stroke(); } }
 const glyphPath = t => { const p = new Path2D(); for (const c of t.contours) { const n = c.length, mid = (a, b) => [(a.x + b.x) / 2, (a.y + b.y) / 2], s = c.findIndex(q => q.on), o = i => c[(s + i) % n]; p.moveTo(o(0).x, o(0).y); for (let i = 1; i <= n; i++) { const q = o(i); if (q.on) p.lineTo(q.x, q.y); else { const z = o(i + 1); p.quadraticCurveTo(q.x, q.y, ...(z.on ? [z.x, z.y] : mid(q, z))); if (z.on) i++; } } p.closePath(); } return p; };
 const grey = new Map();
 function greyGlyph(c) {                                     // a stand-in neighbour made from the model letter, until one is drawn
-  const th = joinWidth(); if (grey.get(c.id)?.th !== th) grey.set(c.id, { th, g: traceCell(T, c, alphaOf(c, g => { g.setTransform(Q, 0, 0, Q, 0, 0); g.fill(P(c.path)); const y = c.base - 90 * T.S; if (c.jr != null) g.fillRect(c.r0 - 2, y, c.jr - c.r0 + 2, 90 * T.S); if (c.jl != null) g.fillRect(c.jl, y, c.l0 + 2 - c.jl, 90 * T.S); })[0], 2.6, th) }); return grey.get(c.id).g;
+  const th = joinWidth(), gk = th + capKey(); if (grey.get(c.id)?.th !== gk) grey.set(c.id, { th: gk, g: traceCell(T, c, alphaOf(c, g => { g.setTransform(Q, 0, 0, Q, 0, 0); g.fill(P(c.path)); const y = c.base - 90 * T.S; if (c.jr != null) g.fillRect(c.r0 - 2, y, c.jr - c.r0 + 2, 90 * T.S); if (c.jl != null) g.fillRect(c.jl, y, c.l0 + 2 - c.jl, 90 * T.S); })[0], 2.6, th, { cap: join.cap, cut: join.cut }) }); return grey.get(c.id).g;
 }
 function joinSample() {                                     // this letter between neighbours, exactly as the font will set it
   const box = $('sample'), g = box.getContext('2d'), p = $('joinpop'), show = join.on && joins(cur), home = pen.jpop ? $('paper') : $('joindock');
@@ -513,13 +516,31 @@ function measureSoon() {                                    // a few cells at a 
 }
 function joinInfo() {
   const w = joinWidth(), own = joins(cur) && ready(cur) && measure(cur); $('joinon').checked = join.on; $('joinset').hidden = !join.on; $('joinw').value = w; $('joinlen').value = $('joinlenv').textContent = join.len; $('joinv').textContent = join.w ? w : tr(`${w}، تلقائي`, `${w}, auto`);
-  $('jointake').disabled = !own?.length; $('joinauto').disabled = !join.w; const look = join.on ? w + '/' + join.len : '0/' + join.len; if (shownJoin !== look) { shownJoin = look; paintGuide(gG, scale, cur, false, view); redraw(); }
+  $('jointake').disabled = !own?.length; $('joinauto').disabled = !join.w; const look = (join.on ? w + '/' + join.len : '0/' + join.len) + '/' + capKey() + '/' + rawOf(cur); if (shownJoin !== look) { shownJoin = look; paintGuide(gG, scale, cur, false, view); redraw(); }
   const l = join.on && joins(cur) && has(cur.id) && !live ? shapeOf(cur) : [], far = l.some(s => s.off > 3.5), set = !!work.get(cur.id)?.jn;
-  $('jointip').textContent = !join.on ? tr('متوقفة: كل وصلة بسُمكها كما رسمته. ما تراه على اللوحة هو ما يخرج في الخط.', 'Off: every join keeps the width you drew. What you see on the board is what goes into the font.') : !joins(cur) ? tr('هذا الشكل لا يتصل بغيره. اختر حرفًا في أول الكلمة أو وسطها أو آخرها لترى الوصلة.', 'This form doesn’t join. Choose a letter at the start, middle or end of a word to see the join.') : !has(cur.id) ? tr('ارسم جسم الحرف فقط، وسأضيف الوصلة الزرقاء بنفسي.', 'Draw only the body of the letter and I’ll add the blue join myself.') : tr('ما تراه على اللوحة هو ما يخرج في الخط تمامًا، والظل الباهت زائد لن يظهر. اسحب الدائرة الزرقاء لتحدد أين تنتهي الوصلة، والبيضاء لتحدد من أين يبدأ ضبطها.', 'What you see on the board is exactly what goes into the font, and the faint shadow won’t appear. Drag the blue circle to set where the join ends and the white one to set where its adjustment begins.');
-  $('joinwarn').hidden = !far || paneNow !== 'join' || set; $('joinreset').hidden = !set; joinSample();
+  $('jointip').textContent = !join.on ? tr('متوقفة: كل وصلة بسُمكها كما رسمته. ما تراه على اللوحة هو ما يخرج في الخط.', 'Off: every join keeps the width you drew. What you see on the board is what goes into the font.') : !joins(cur) ? tr('هذا الشكل لا يتصل بغيره. اختر حرفًا في أول الكلمة أو وسطها أو آخرها لترى الوصلة.', 'This form doesn’t join. Choose a letter at the start, middle or end of a word to see the join.') : !has(cur.id) ? tr('ارسم جسم الحرف فقط، وسأضيف الوصلة الزرقاء بنفسي.', 'Draw only the body of the letter and I’ll add the blue join myself.') : tr('ما تراه على اللوحة هو ما يخرج في الخط تمامًا، والظل الباهت زائد لن يظهر. اسحب الدائرة البيضاء لتحدد من أين تبدأ الوصلة، و«طولها» لطولها. وخطّا الجانبين مستقلان عنها: اسحبهما إلى الداخل كما تشاء ليتداخل الحرف مع جاره.', 'What you see on the board is exactly what goes into the font, and the faint shadow won’t appear. Drag the white circle to set where the join starts, and use Length for how long it is. The side lines are apart from it: drag them in as far as you like to run the letter into its neighbour.');
+  $('joinwarn').hidden = !far || paneNow !== 'join' || set || rawOf(cur); $('joinreset').hidden = !set || rawOf(cur); modeInfo(); joinSample();
 }
+// Joins kept as drawn, for all letters or some, and the shape of the end of the automatic ones.
+function modeInfo() {
+  const raw = rawOf(cur), mine = cur.id in join.mine, j = joins(cur);
+  for (const b of $('joinraw').children) b.setAttribute('aria-pressed', (b.dataset.k === 'raw') === !!join.raw);
+  $('joinminebox').hidden = !j; $('joinmine').checked = mine;
+  $('joinminetext').textContent = join.raw ? tr('إلا هذا الحرف: اجعل وصلته تلقائية', 'Except this letter: make its join automatic') : tr('إلا هذا الحرف: اتركه كما رسمته', 'Except this letter: keep it as drawn');
+  for (const b of $('joincap').children) b.setAttribute('aria-pressed', b.dataset.k === join.cap);
+  $('cutbox').hidden = join.cap !== 'bevel'; $('joincut').value = Math.round(join.cut * 100); $('joincutv').textContent = Math.round(join.cut * 100) + '%';
+  const loose = j && raw && has(cur.id) && !live ? glyph(cur)?.loose || [] : [];
+  $('rawwarn').hidden = !loose.length;
+  if (loose.length) $('rawwarn').textContent = tr(`طرف الحرف من ${loose.length > 1 ? 'الجهتين' : loose[0] === 'r' ? 'اليمين' : 'اليسار'} لا يصل إلى خط الوصل الأزرق، فلن يلتصق بجاره في الكلمة. مدّ الذيل حتى الخط، أو اجعل وصلة هذا الحرف تلقائية.`, `The ${loose.length > 1 ? 'two ends' : loose[0] === 'r' ? 'right end' : 'left end'} of the letter doesn’t reach the blue join line, so it won’t touch its neighbour in a word. Draw the tail on to the line, or make this letter’s join automatic.`);
+  if (j && raw) $('jointip').textContent = tr('كما رسمتها: رسمك يدخل الخط كما هو، بلا إضافة ولا قص، وحافة الحرف حيث ينتهي حبرك. أنهِ الذيل على خط الوصل الأزرق ليلتصق بجاره.', 'As drawn: your drawing goes into the font as it is, with nothing added or cut, and the letter ends where your ink ends. Finish the tail on the blue join line so it meets its neighbour.');
+}
+on($('joinraw'), 'click', e => { const k = e.target.closest('button')?.dataset.k; if (!k) return; join.raw = k === 'raw'; join.mine = {}; joinChanged(); say1(join.raw ? tr('كل الوصلات كما رسمتها الآن. ارسم الذيل حتى خط الوصل الأزرق.', 'Every join is kept as drawn now. Draw each tail on to the blue join line.') : tr('رجعت الوصلات تلقائية.', 'Joins are automatic again.')); });
+on($('joinmine'), 'change', () => { if ($('joinmine').checked) join.mine[cur.id] = !join.raw; else delete join.mine[cur.id]; joinChanged(); });
+on($('joincap'), 'click', e => { const k = e.target.closest('button')?.dataset.k; if (!k) return; join.cap = k; joinChanged(); });
+on($('joincut'), 'input', () => { join.cut = +$('joincut').value / 100; joinChanged(); });
 let joinTimer = 0;
-function joinChanged() { try { localStorage.setItem('khat-join', JSON.stringify(join)); } catch { /* storage is off */ } joinInfo(); clearTimeout(joinTimer); if (!$('result').hidden) joinTimer = setTimeout(() => make(true), 400); }
+function saveJoin() { try { localStorage.setItem('khat-join', JSON.stringify(join)); } catch { /* storage is off */ } }
+function joinChanged() { saveJoin(); joinInfo(); clearTimeout(joinTimer); if (!$('result').hidden) joinTimer = setTimeout(() => make(true), 400); }
 on($('joinon'), 'change', () => { join.on = $('joinon').checked; joinChanged(); });
 on($('joinw'), 'input', () => { join.w = +$('joinw').value; joinChanged(); });
 on($('joinfix'), 'click', () => { const l = shapeOf(cur).filter(s => s.off > .5); if (!l.length) return; const w = tidy(), y = l.reduce((n, s) => n + s.dy, 0) / l.length, { t } = editable(w, []); t.strokes = t.strokes.map(s => shift(s, 0, y)); commit(w, t); });
@@ -538,7 +559,10 @@ function sideLines() {
   for (const [i, side] of [[0, 'r'], [1, 'l']]) {
     const way = i ? -1 : 1, x = i ? o.x0 : o.x0 + o.adv * T.S;
     if (free[i]) out.push({ side, x: x + way * s[i] * T.S, v: s[i], get: () => gaps.side[cur.id]?.[i] || 0, set: (v, d) => { const n = [...(gaps.side[cur.id] || [0, 0])]; n[i] = Math.round(Math.max(-300, Math.min(500, v + way * d[0] / T.S))); if (n[0] || n[1]) gaps.side[cur.id] = n; else delete gaps.side[cur.id]; } });
-    else { const j = o.joins.find(q => q.side === side); if (j) out.push({ side, x: j.end, grip: { side, kind: 'end', x: j.end, s: j } }); }
+    else out.push({ side, x, v: join.over[cur.id]?.[i] || 0, inward: true, get: () => join.over[cur.id]?.[i] || 0, set: (v, d) => {      // a joined side starts where the join ends and only moves in; the join itself stays as it is and runs on into the neighbour
+        const n = [...(join.over[cur.id] || [0, 0])], room = Math.max(0, (traced.get(cur.id)?.g?.adv || 0) - 40 + n[1 - i]); n[i] = Math.round(Math.max(-room, Math.min(0, v + way * d[0] / T.S))); if (n[0] || n[1]) join.over[cur.id] = n; else delete join.over[cur.id];
+        if (n[i] === 0 && way * d[0] > 0) say1(rawOf(cur) ? tr('هنا ينتهي حبرك، ولا يبتعد الجانب أكثر حتى لا تنفصل الحروف. اسحبه إلى الداخل ليتداخل الذيل مع الحرف المجاور.', 'Your ink ends here, and the side goes no further out so letters stay joined. Drag it inwards to run the tail into the next letter.') : tr('هنا تنتهي الوصلة، ولا يبتعد الجانب أكثر حتى لا تنفصل الحروف. اسحبه إلى الداخل كما تشاء، ولطول الوصلة نفسها استعمل «طولها».', 'The join ends here, and the side goes no further out so letters stay joined. Drag it in as far as you like; for the join’s own length use “Length”.'));
+        saveJoin(); freshSoon(); joinSample(); } });
   }
   return out;
 }
@@ -555,7 +579,7 @@ function edgeAt(a, near) {
 function paintEdges(g) {
   const u = 1 / cssPt(), top = -view.y / scale, end = top + g.canvas.height / scale, y = snapTop(), dark = root.dataset.theme === 'dark'; g.save(); g.direction = 'ltr';
   for (const q of sideLines()) {
-    const col = q.grip ? K.join : dark ? '#ff9a5c' : '#d9480f'; g.strokeStyle = g.fillStyle = col; g.lineWidth = 1.2 * u; g.setLineDash([4 * u, 3 * u]); g.beginPath(); g.moveTo(q.x, top); g.lineTo(q.x, end); g.stroke(); g.setLineDash([]);
+    const col = q.grip || q.inward ? K.join : dark ? '#ff9a5c' : '#d9480f'; g.strokeStyle = g.fillStyle = col; g.lineWidth = 1.2 * u; g.setLineDash([4 * u, 3 * u]); g.beginPath(); g.moveTo(q.x, top); g.lineTo(q.x, end); g.stroke(); g.setLineDash([]);
     g.beginPath(); g.roundRect(q.x - 15 * u, y - 11 * u, 30 * u, 22 * u, 7 * u); g.fill(); g.strokeStyle = dark ? '#12141a' : '#fff'; g.lineWidth = 2 * u; g.lineCap = g.lineJoin = 'round'; g.beginPath(); g.moveTo(q.x - 8 * u, y); g.lineTo(q.x + 8 * u, y); for (const s of [-1, 1]) { g.moveTo(q.x + s * 4.5 * u, y - 4 * u); g.lineTo(q.x + s * 8.5 * u, y); g.lineTo(q.x + s * 4.5 * u, y + 4 * u); } g.stroke();
     if (q.v) { g.fillStyle = col; g.font = `700 ${12 * u}px Alexandria, sans-serif`; g.textBaseline = 'middle'; g.textAlign = q.side === 'r' ? 'left' : 'right'; g.fillText((q.v > 0 ? '+' : '−') + Math.abs(q.v), q.x + (q.side === 'r' ? 20 : -20) * u, y); }
   }
@@ -570,8 +594,8 @@ function paintEdges(g) {
   }
   g.restore();
 }
-function edgeInfo() { $('edgereset').hidden = !gaps.side[cur.id] && !gaps.anc[cur.id]; }
-on($('edgereset'), 'click', () => { delete gaps.side[cur.id]; delete gaps.anc[cur.id]; roomed(); });
+function edgeInfo() { $('edgereset').hidden = !gaps.side[cur.id] && !gaps.anc[cur.id] && !join.over[cur.id]; }
+on($('edgereset'), 'click', () => { delete gaps.side[cur.id]; delete gaps.anc[cur.id]; if (join.over[cur.id]) { delete join.over[cur.id]; saveJoin(); freshSoon(); joinSample(); } roomed(); });
 
 // ---------- the points of a shape ----------
 // Every stroke, and every outline of an uploaded letter, is listed with the shift that places it on the sheet.
@@ -636,12 +660,14 @@ function paintTinted(g, w) {                                // g already in poin
   paintInk(gT, scale, { strokes: [now], simp: lv }, view); gT.setTransform(1, 0, 0, 1, 0, 0); gT.globalCompositeOperation = 'source-in'; const [h, k] = TINTS[n % TINTS.length]; gT.fillStyle = `hsl(${h} ${k}% ${night ? 62 : 58}%)`; gT.fillRect(0, 0, c.width, c.height); gT.globalCompositeOperation = 'source-over';
   g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = .7; g.drawImage(c, 0, 0); g.restore();
 }
+function joinOutline(g, c, o, a) {                           // only what the font adds as the join: a wash, and its edge drawn all round; the letter is left alone
+  if (!o.added?.length) return; const u = 1 / cssPt(), q = inkPath(c, { contours: o.added, x0: o.x0 });
+  g.save(); g.globalAlpha = a; g.fillStyle = K.join; g.fill(q); g.globalAlpha = 1; g.strokeStyle = K.join; g.lineWidth = 1.6 * u; g.lineJoin = 'round'; g.stroke(q); g.restore();
+}
 function tintFinal(g, c) {                                  // what the font leaves out fades, and the join it adds shows in blue
   const o = glyph(c); if (!o) return; const p = inkPath(c, o), out = new Path2D(); out.rect(-2999, -2999, 8999, 8999); out.addPath(p);
   g.save(); g.clip(out, 'evenodd'); g.globalCompositeOperation = 'destination-in'; g.fillStyle = '#00000030'; g.fillRect(-2999, -2999, 8999, 8999); g.restore();
-  if (!o.joins.length) return; const w = work.get(c.id), d = gT.canvas; d.width = g.canvas.width; d.height = g.canvas.height;                // only where no piece lies
-  gT.setTransform(scale, 0, 0, scale, view.x, view.y); gT.beginPath(); for (const s of o.joins) gT.rect(Math.min(s.at[0], s.at[0] + s.out * 999), -999, 999, 2999); gT.save(); gT.clip(); paintItems(gT, w.strokes, w.mask, w.simp || 0); gT.globalCompositeOperation = 'source-out'; gT.fillStyle = K.join; gT.fill(p); gT.restore();
-  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'destination-over'; g.globalAlpha = .75; g.drawImage(d, 0, 0); g.restore();
+  joinOutline(g, c, o, .35);
 }
 function redraw() {
   const w = work.get(cur.id); if (pen.tint) { gI.setTransform(scale, 0, 0, scale, view.x, view.y); paintTinted(gI, w); } else paintInk(gI, scale, w, view); gI.setTransform(scale, 0, 0, scale, view.x, view.y); if ((!onNodes() || paneNow === 'join') && (!live || live.jh || live.path || live.edge) && has(cur.id) && joins(cur)) { (pen.tint ? tintFinal : paintFinal)(gI, cur); paintGrips(gI); } paintEdges(gI); if (tool === 'move' && w) paintPicked(gI, w); if (tool === 'path') paintDraft(gI); if (!onNodes() || !w || paneNow === 'join') return;
@@ -1067,6 +1093,9 @@ function show(c, focus) {
   if (group !== sect(c)) { group = sect(c); tabs(); tiles(); } else document.querySelectorAll('.tile').forEach(t => t.setAttribute('aria-current', t.dataset.id === c.id));
   fit(); edgeInfo(); liveText(); if (focus) document.querySelector('.studio').scrollIntoView({ block: 'start' });
 }
+function sidePanel(hide, early) { document.body.classList.toggle('noside', hide); $('side').setAttribute('aria-pressed', hide); const t = hide ? tr('أظهر القائمة (Tab)', 'Show the panel (Tab)') : tr('أخفِ القائمة لتتسع اللوحة (Tab)', 'Hide the panel for a bigger board (Tab)'); $('side').title = t; $('side').setAttribute('aria-label', hide ? tr('إظهار القائمة', 'Show the panel') : tr('إخفاء القائمة', 'Hide the panel')); try { localStorage.setItem('khat-noside', hide ? '1' : ''); } catch { /* private mode */ } if (!early) fit(); }
+on($('side'), 'click', () => sidePanel(!document.body.classList.contains('noside')));
+if (localStorage.getItem('khat-noside')) sidePanel(true, true);      // the board is sized later, once it is ready
 function fullscreen(v) { document.body.classList.toggle('full', v); $('full').setAttribute('aria-pressed', v); fit(); }
 const step = d => { let i = T.cells.indexOf(cur) + d; while (T.cells[i] && !wanted(T.cells[i])) i += d; if (T.cells[i]) show(T.cells[i]); };
 function touched(id) { const t = document.querySelector(`.tile[data-id="${CSS.escape(id)}"]`); traced.delete(id); widths.delete(id); store.put(id); if (t && byId.has(id)) thumb(t); measureSoon(); versions.set(id, (versions.get(id) || 0) + 1); freshSoon(); }
@@ -1109,6 +1138,7 @@ function tiltInfo(l) { if (l.up < 1.5) leaned = true; $('tiltv').textContent = l
 on(document, 'pointermove', e => { if (e.pointerType === 'pen') { if (pen.only == null) sawPen(); pens++; if (pen.open) tiltInfo(lean(e)); } }, { passive: true });
 const spread1 = l => 1.9 * Math.max(0, 1 - l.up / 1.05);      // starts once the pen leans about 30 degrees
 const nibFor = l => pen.angle - Math.atan2(Math.sin(l.to + l.roll - Math.PI / 4), Math.cos(l.to + l.roll - Math.PI / 4)) * 180 / Math.PI;
+let tipAt = null; on($('ink'), 'pointermove', e => { tipAt = e; }, { passive: true }); on($('ink'), 'pointerleave', () => { tipAt = null; });
 function showTip(e) {                                       // the pen's own tip, drawn where it is and turned as it is held
   const t = $('tip'), rub = tool === 'erase', draws = rub || tool === 'pen' || tool === 'reed', l = !rub && pen.tilt && e.pointerType === 'pen' ? lean(e) : null, tilted = l && l.up < 1.5; t.classList.toggle('rub', rub); if (!draws || (e.pointerType === 'touch' && !(rub && live))) { t.hidden = true; return; }
   const b = $('paper').getBoundingClientRect(), k = cssPt(), w = +$('size').value * k, reed = tool === 'reed', a = reed ? (tilted ? nibFor(l) : pen.angle) : tilted ? -l.to * 180 / Math.PI : 0, long = reed ? w : w * (1 + (tilted ? spread1(l) : 0));
@@ -1273,7 +1303,8 @@ for (const t of ['pointerup', 'pointercancel']) on($('ink'), t, e => { if (!live
   live = null; get(cur.id).redo = []; changed(); if (s.m === 'pen' || s.m === 'reed') checkWidth(s); });
 function dragJoin(dx, dy) {
   const { s, side, kind } = live.jh, out = side === 'r' ? 1 : -1, f = { x: s.end, ax: s.at[0], ay: s.at[1] }, lim = (v, a, b) => Math.max(a, Math.min(b, v));
-  if (kind === 'end') f.x = out > 0 ? lim(f.x + dx, f.ax + 2, cur.w + FAR) : lim(f.x + dx, -FAR, f.ax - 2); else { f.ax = lim(f.ax + dx, -FAR, cur.w + FAR); f.ay = lim(f.ay + dy, -FAR, T.h + FAR); if ((f.x - f.ax) * out < 3) f.x = f.ax + 3 * out; }
+  const gap = Math.max(6, joinWidth() * 1.5);                // a join shorter than this is no join, only a blob
+  if (kind === 'end') f.x = out > 0 ? lim(f.x + dx, f.ax + gap, cur.w + FAR) : lim(f.x + dx, -FAR, f.ax - gap); else { f.ax = out > 0 ? lim(f.ax + dx, -FAR, f.x - gap) : lim(f.ax + dx, f.x + gap, cur.w + FAR); f.ay = lim(f.ay + dy, -FAR, T.h + FAR); }      // the start stops short of the side line and never pushes it
   live.t = { ...live.prev, strokes: live.prev.strokes.filter(q => q.m !== 'snap'), jn: { ...live.prev.jn, [side]: f } }; work.set(cur.id, live.t); traced.delete(cur.id); redraw();
 }
 // Undo and redo. A quiet step is one the person never saw, so it goes together with the next. A body that changes back changes back in its sisters too.
@@ -1298,7 +1329,15 @@ for (const t of ['keydown', 'keyup']) on(document, t, e => {                    
 on(document, 'keydown', e => {
   if (/INPUT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'range') return;
   const mod = e.ctrlKey || e.metaKey; if (draft && !live && tool === 'path') { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); endPath(false); return; } if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); unlay(); return; } }
-  if (!mod && !e.altKey && !e.shiftKey && !live && (e.code === 'KeyP' || e.code === 'KeyE')) { e.preventDefault(); setTool(e.code === 'KeyP' ? 'path' : 'erase'); return; }
+  const keyTool = { KeyB: 'pen', KeyQ: 'reed', KeyP: 'path', KeyE: 'erase', KeyV: 'move', KeyD: 'edit' }[e.code];      // by the key's place, so an Arabic keyboard works too
+  if (!mod && !e.altKey && !e.shiftKey && !live && keyTool) { e.preventDefault(); setTool(keyTool); return; }
+  if (!mod && !e.altKey && !live && (e.code === 'BracketLeft' || e.code === 'BracketRight') && ['pen', 'reed', 'erase', 'path'].includes(tool)) {      // [ and ] make the brush thinner and thicker, Shift in bigger steps
+    e.preventDefault(); const d = (e.code === 'BracketRight' ? 1 : -1) * (e.shiftKey ? 2 : .5); setSize(Math.max(2, Math.min(16, +$('size').value + d))); if (draft) redraw(); relay(); if (tipAt) showTip(tipAt);
+    say1(tr('سُمك الفرشاة: ', 'Brush width: ') + $('size').value); return;
+  }
+  if (!mod && !e.altKey && !e.shiftKey && !live && e.code === 'KeyF') { e.preventDefault(); fullscreen(!document.body.classList.contains('full')); return; }
+  if (!mod && !e.altKey && !live && (e.key === 'PageUp' || e.key === 'PageDown')) { e.preventDefault(); step(e.key === 'PageUp' ? 1 : -1); return; }
+  if (!mod && !e.altKey && !e.shiftKey && !live && e.key === 'Tab' && (e.target === document.body || e.target === $('ink'))) { e.preventDefault(); sidePanel(!document.body.classList.contains('noside')); return; }
   if (e.key === 'Escape') { if (sel.size || picked.size) { sel.clear(); picked.clear(); nodeBar(); pieceBar(); redraw(); } else fullscreen(false); }
   if (mod && e.code === 'KeyZ') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
   else if (mod && e.code === 'KeyY') { e.preventDefault(); redo(); }
@@ -1374,7 +1413,7 @@ let cheerTimer = 0; function say1(t) { $('cheer').textContent = t; hop(); clearT
 function hop() { const q = $('nuqta'); q.classList.remove('hop'); q.getBoundingClientRect(); q.classList.add('hop'); }
 function cheer(n) {
   const k = CHEERS.filter(c => n >= c[0]).length - 1, wait = T.cells.find(c => has(c.id) && pending(c)); if (n > said && said >= 0) hop(); said = n; if (cheerTimer) return;
-  if (!taught && join.on && joins(cur) && has(cur.id)) { taught = true; $('cheer').textContent = tr('الأزرق طرف الوصلة، والباهت زائد لا يدخل في الخط. غيّر طولها من قسم «الوصلة».', 'Blue is the end of the join, and the faint part stays out of the font. Change its length under “Join”.'); return; }
+  if (!taught && join.on && joins(cur) && has(cur.id) && !rawOf(cur)) { taught = true; $('cheer').textContent = tr('الأزرق طرف الوصلة، والباهت زائد لا يدخل في الخط. غيّر طولها من قسم «الوصلة».', 'Blue is the end of the join, and the faint part stays out of the font. Change its length under “Join”.'); return; }
   $('cheer').textContent = wait && n ? tr(`${wait.k === 'lig' ? wait.t : title(wait)} ينتظر نقاطه، لا تنسني!`, `${wait.k === 'lig' ? wait.t : title(wait)} is waiting for its dots. Don’t forget me!`) : CHEERS[k][1];
 }
 on(document, 'pointermove', e => { const r = $('nuqta').getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2, l = Math.hypot(x, y) || 1; $('nuqta').style.setProperty('--x', (x / l * 3).toFixed(1) + 'px'); $('nuqta').style.setProperty('--y', (y / l * 3).toFixed(1) + 'px'); }, { passive: true });
@@ -1429,17 +1468,24 @@ const PRE = {
 let font = null, face = null, seq = 0, lastDrawn = null;
 function glyph(c) {
   if (c.blank) return { contours: [], adv: c.adv, box: [0, 0, 0, 0] };
-  const th = join.on && (joins(c) || c.t === '\u0640') ? joinWidth() : 0, key = th + '/' + join.len + '/' + thickK;
+  const th = join.on && (joins(c) || c.t === '\u0640') ? joinWidth() : 0, raw = rawOf(c), key = th + '/' + join.len + '/' + thickK + '/' + capKey() + (raw ? '/raw' : '');
   if (traced.get(c.id)?.key !== key) {
-    traced.set(c.id, { key, g: traceOf(c, work.get(c.id), th) });
+    traced.set(c.id, { key, g: traceOf(c, work.get(c.id), th, raw) });
   }
-  return traced.get(c.id).g;
+  const e = traced.get(c.id), ov = e.g && joins(c) && join.over[c.id]; if (!ov) return e.g;
+  const k = ov.join(); if (e.tk !== k) { e.tk = k; e.tg = overlap(e.g, c, ov); } return e.tg;
+}
+// A joined side can be pulled in, the join kept as it is: the ink then runs past the edge of the letter and into its neighbour. [right, left] in font units, 0 or less.
+function overlap(g, c, [r, l]) {
+  let R = c.jr != null ? -r : 0, L = c.jl != null ? -l : 0; const room = g.adv - 40; if (R + L > room) { const k = Math.max(0, room) / (R + L); R *= k; L *= k; }
+  const shift = cs => L && cs ? cs.map(q => q.map(p => ({ ...p, x: p.x - L }))) : cs;
+  return { ...g, adv: g.adv - R - L, x0: g.x0 + L * T.S, box: [g.box[0] - L, g.box[1], g.box[2] - L, g.box[3]], contours: shift(g.contours), added: shift(g.added) };
 }
 const familyName = () => $('family').value.trim() || tr('خط يدي', 'My Handwriting');
 // A letter drawn in some of its forms only: the missing joined form is borrowed from the nearest one, with a join added, so words never fall apart.
 const lent = new Map();
 function borrow(from, to) {
-  const th = join.on ? joinWidth() : 0, key = th + '/' + join.len + '/' + thickK, v = versions.get(from.id) || 0, o = lent.get(to.id); if (o && o.key === key && o.v === v && o.from === from.id) return o.g;
+  const th = join.on ? joinWidth() : 0, key = th + '/' + join.len + '/' + thickK + '/' + capKey(), v = versions.get(from.id) || 0, o = lent.get(to.id); if (o && o.key === key && o.v === v && o.from === from.id) return o.g;
   const c = { ...from, id: to.id, f: to.f, jr: Math.min(from.w - 8, from.r0 + 27) }, g = traceOf(c, work.get(from.id), th); lent.set(to.id, { key, v, from: from.id, g }); return g;
 }
 function lend(drawn) {

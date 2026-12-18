@@ -103,11 +103,13 @@ function makeJoin(a, W, H, jy, side, edge, width, spare, len, fix) {
   if (drawn) {
     const near = fix && runs.reduce((m, q) => Math.abs(q.x - fix.ax * Q) < Math.abs(m.x - fix.ax * Q) ? q : m), r = near || runs.at(-1);
     if (!fix || (Math.abs(r.x - fix.ax * Q) < 2 * Q && Math.abs(r.c - fix.ay * Q) < Math.max(th, r.th) * .7)) return glide(a, W, H, jy, side, th, len, fix, runs, pre, r, wipe);
-    for (const q of [...pre, ...runs]) wipe(q.x, q.t - 2, q.u + 3);                  // the meeting point was taken off the tail: a new stroke replaces it
+    const beyond = runs.filter(q => (q.x - fix.ax * Q) * out > 0);                   // the meeting point was taken off the tail: only the tail past it goes, never what lies under the letter
+    for (const q of beyond) wipe(q.x, q.t - 1, q.u + 2);
+    cutOff(a, W, H, beyond, fix.ax * Q, out);
   }
   if (fix) {
     const x = Math.round(fix.ax * Q), y = Math.round(fix.ay * Q); let t = y, u = y; if (a[y * W + x] >= 128) { while (t > 0 && a[(t - 1) * W + x] >= 128) t--; while (u < H - 1 && a[(u + 1) * W + x] >= 128) u++; }
-    A = [fix.ax * Q, fix.ay * Q, u - t > 2 && u - t < th * 1.8 ? Math.max(th * .6, u - t + 1) : th]; bx = Math.round(fix.x * Q); off = A[1] - jy;
+    A = [fix.ax * Q, fix.ay * Q, th]; bx = Math.round(fix.x * Q); off = A[1] - jy;      // as wide as the join from the start: it adds to the letter and does not swell into it
   } else {                                      // no tail was drawn: look for the letter itself, leaving dots aside
     const { lab, size, top } = pieces(a, W, H), real = k => lab[k] && size[lab[k]] >= top * .12; if (!top) return null;
     let x0 = -1; for (let x = out > 0 ? W - 1 : 0; x >= 0 && x < W && x0 < 0; x -= out) for (let y = Math.max(0, Math.round(jy - th * .35)); y <= Math.min(H - 1, jy + th * .35); y++) if (real(y * W + x)) { x0 = x; break; }
@@ -124,7 +126,7 @@ function makeJoin(a, W, H, jy, side, edge, width, spare, len, fix) {
   const reach = Math.max(len, lean + 2 * Q, Math.min(16 * Q, Math.abs(off) * 1.5)); bx ??= Math.round(A[0] + out * reach); bx = Math.max(Q + 1, Math.min(W - Q - 2, bx)); if ((bx - A[0]) * out < 2 * Q) bx = Math.round(A[0] + out * 2 * Q);
   const L = [[bx + out * (th / 2 + 2 * Q), jy, th]], n = 28, flat = out * Q, sx = bx - flat, d = A[0] - sx; for (let i = 0; i <= n; i++) { const t = i / n, m = 1 - t, x = m * m * m * sx + 3 * m * m * t * (sx + d * .5) + 3 * m * t * t * (A[0] - d * .42) + t * t * t * A[0]; L.push([x, jy + (A[1] - jy) * ease(t), th + (A[2] - th) * ease(t)]); }
   L.push([A[0] - out * A[2] * .22, A[1], A[2]]); paintPath(a, W, H, L, bx + out * Q, out); mend(a, W, H, jy, bx, Math.min(th, A[2]) * .95); leftovers(a, W, H, jy, bx, out, th);
-  return { side, out, end: bx, at: [A[0], A[1]], off: Math.abs(off) / Q, dy: -off / Q };
+  return { side, out, end: bx, at: [A[0], A[1]], off: Math.abs(off) / Q, dy: -off / Q, th };
 }
 /** The drawn tail, cut at its end and led to the shared height and width on the way there. r: the run where that begins */
 function glide(a, W, H, jy, side, th, len, fix, runs, pre, r, wipe) {
@@ -137,7 +139,7 @@ function glide(a, W, H, jy, side, th, len, fix, runs, pre, r, wipe) {
     const t = soft[0] + (end[0] - soft[0]) * k, u = soft[1] + (end[1] - soft[1]) * k; for (let y = Math.max(0, Math.floor(t)); y < Math.min(H, u); y++) { const i = y * W + x; a[i] = Math.max(a[i], 255 * Math.max(0, Math.min(1, Math.min(y + 1, u) - Math.max(y, t)))); }
   }
   mend(a, W, H, jy, bx, Math.min(th, r.th) * .95); leftovers(a, W, H, jy, bx, out, Math.max(th, r.th));
-  return { side, out, end: bx, at: [r.x + .5, r.c + .5], off: Math.abs(off) / Q, dy: -off / Q };
+  return { side, out, end: bx, at: [r.x + .5, r.c + .5], off: Math.abs(off) / Q, dy: -off / Q, th };
 }
 /** Ink of the old tail that still lies beyond the end goes: nothing is left floating there. Dots above and below stay. */
 function leftovers(a, W, H, jy, bx, out, th) {
@@ -155,6 +157,35 @@ function mend(a, W, H, jy, bx, w) {
     if (hit < 0) break; const p = from[hit], P = [p % W + .5, (p / W | 0) + .5], R = [hit % W + .5, (hit / W | 0) + .5], l = Math.hypot(R[0] - P[0], R[1] - P[1]) || 1, u = [(R[0] - P[0]) / l, (R[1] - P[1]) / l], k = w * .6;
     paintPath(a, W, H, [[P[0] - u[0] * k, P[1] - u[1] * k, w], [R[0] + u[0] * k, R[1] + u[1] * k, w]], null, 1);
   }
+}
+/** What is left of an old tail after it was wiped, the tip of a pen that rose above the line, goes with it. Pieces that never touched the tail, dots, stay. */
+function cutOff(a, W, H, runs, ax, out) {                   // ax: where the new join starts; only what lies wholly beyond it can be the old tail
+  const { lab, size, top } = pieces(a, W, H); if (!top) return; const main = size.indexOf(top), gone = new Set();
+  for (const q of runs) for (const x of [q.x - 1, q.x, q.x + 1]) if (x >= 0 && x < W) for (let y = Math.max(0, Math.floor(q.t - 3)); y < Math.min(H, q.u + 4); y++) { const l = lab[y * W + x]; if (l && l !== main) gone.add(l); }
+  if (!gone.size) return; for (let i = 0; i < lab.length; i++) if (gone.has(lab[i]) && (i % W - ax) * out < 0) gone.delete(lab[i]);
+  for (let i = 0; i < lab.length; i++) if (gone.has(lab[i])) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const k = i + dy * W + dx; if (k >= 0 && k < a.length) a[k] = 0; }
+}
+/** The outer end of a join, cut square (as it is), bevelled at its two corners, or rounded. edge: the pixel boundary where the ink ends. */
+function capEnd(a, W, H, jy, edge, out, th, cap, cut) {
+  const t = jy - th / 2, b = jy + th / 2, c = cap === 'round' ? th / 2 : th * cut; if (!(c >= .5)) return;
+  for (let k = 0; k < Math.ceil(c) + 1; k++) {
+    const x = out > 0 ? Math.round(edge) - 1 - k : Math.round(edge) + k; if (x < 0 || x >= W) continue;
+    const d = (edge - (x + .5)) * out;                               // how far in from the end
+    for (let y = Math.max(0, Math.floor(t - 1)); y < Math.min(H, Math.ceil(b + 1)); y++) {
+      const yc = y + .5, s = cap === 'round' ? (d >= c ? 1 : c - Math.hypot(c - d, yc - jy)) : Math.min(d + yc - t - c, d + b - yc - c) / Math.SQRT2;
+      if (s < .5) { const i = y * W + x; a[i] = Math.min(a[i], 255 * Math.max(0, s + .5)); }
+    }
+  }
+}
+/** Where the ink of a join really ends on the join line, searching out from its end. */
+function inkEnd(a, W, jy, from, out) { const y = Math.round(jy); let x = from; while (x + out >= 0 && x + out < W && a[y * W + x + out] >= 128) x += out; return out > 0 ? x + 1 : x; }
+/** Kept as drawn: does the outermost ink on this side sit on the join line? If not, the letters will not meet. */
+function meets(a, W, H, jy, out, th) {
+  const { lab, size, top } = pieces(a, W, H); if (!top) return true; const real = k => lab[k] && size[lab[k]] >= top * .12;
+  let xe = -1; for (let x = out > 0 ? W - 1 : 0; x >= 0 && x < W && xe < 0; x -= out) for (let y = 0; y < H; y++) if (real(y * W + x)) { xe = x; break; }
+  if (xe < 0) return true;
+  for (let k = 0; k <= 2 * Q; k++) { const x = xe - out * k; if (x < 0 || x >= W) break; for (let y = Math.max(0, Math.round(jy - th / 2)); y <= Math.min(H - 1, Math.round(jy + th / 2)); y++) if (real(y * W + x)) return true; }
+  return false;
 }
 const sides = cell => [['r', cell.jr, cell.r0], ['l', cell.jl, cell.l0]].filter(s => s[1] != null);
 
@@ -243,16 +274,19 @@ function fit(P, tol) {
 }
 
 // -> null when the cell is empty, else {contours, adv, box, joinR, joinL} in font units, origin at the glyph's left edge
-export function traceCell(T, cell, alpha, tol = 2.6, join = 0, { spare = 7.5, len = 5, fix } = {}) {                     // join: shared width of all joining strokes in points, 0 to leave each as wide as it was drawn; spare: width when none was drawn; len: how far it reaches out of the letter; fix: joins set by hand
+export function traceCell(T, cell, alpha, tol = 2.6, join = 0, { spare = 7.5, len = 5, fix, cap = 'flat', cut = .25, raw = false } = {}) {     // cap: how the outer end of each join is cut; raw: keep the joins exactly as drawn                     // join: shared width of all joining strokes in points, 0 to leave each as wide as it was drawn; spare: width when none was drawn; len: how far it reaches out of the letter; fix: joins set by hand
   const W = Math.round(cell.w * Q), H = Math.round(T.h * Q), a = Uint8ClampedArray.from(alpha);
   const b = despeckle(a, W, H);
-  if (b.ink < 3 * Q * Q) return null;
+  if (b.ink < 3 * Q * Q) return null; const drawn = Uint8ClampedArray.from(a);
   const jy = px(T, cell.base - T.join * T.S), right = cell.jr != null, left = cell.jl != null;
-  const made = cell.t === '\u0640' ? {} : Object.fromEntries(sides(cell).map(([side, , e]) => [side, makeJoin(a, W, H, jy, side, px(T, e), join * Q, spare * Q, len * Q, fix?.[side])]));
+  const tatweel0 = cell.t === '\u0640', loose = raw && !tatweel0 ? sides(cell).filter(([side]) => !meets(a, W, H, jy, side === 'r' ? 1 : -1, (join || spare) * Q)).map(s => s[0]) : [];
+  const made = tatweel0 || raw ? {} : Object.fromEntries(sides(cell).map(([side, , e]) => [side, makeJoin(a, W, H, jy, side, px(T, e), join * Q, spare * Q, len * Q, fix?.[side])]));
+  if (cap !== 'flat') for (const j of Object.values(made)) if (j) capEnd(a, W, H, jy, inkEnd(a, W, jy, j.end, j.out), j.out, j.th, cap, cut);
   let xr = made.r ? made.r.end + .5 : null, xl = made.l ? made.l.end + .5 : null;
   const joinR = xr != null, joinL = xl != null, u = Q * T.S, base = px(T, cell.base);
-  if (join && cell.t === '\u0640') { a.fill(0); const t = jy - join * Q / 2, u = jy + join * Q / 2; for (let y = Math.max(0, Math.floor(t)); y < Math.min(H, u); y++) a.fill(255 * Math.min(1, y + 1 - t, u - y), y * W + b.x0, y * W + b.x1 + 1); }      // tatweel is nothing but the join
-  let cs = contours(blur(a, W, H), W, H);
+  if (join && cell.t === '\u0640') { a.fill(0); const t = jy - join * Q / 2, u = jy + join * Q / 2; for (let y = Math.max(0, Math.floor(t)); y < Math.min(H, u); y++) a.fill(255 * Math.min(1, y + 1 - t, u - y), y * W + b.x0, y * W + b.x1 + 1); if (cap !== 'flat') { capEnd(a, W, H, jy, b.x1 + 1, 1, join * Q, cap, cut); capEnd(a, W, H, jy, b.x0, -1, join * Q, cap, cut); } }      // tatweel is nothing but the join
+  let cs = contours(blur(a, W, H), W, H), more = [];
+  if (Object.values(made).some(Boolean)) { const d = new Uint8ClampedArray(a.length); for (let i = 0; i < a.length; i++) if (a[i] >= 128 && drawn[i] < 128) d[i] = 255; more = contours(blur(d, W, H), W, H); }      // what the joins added, to show on the board
   // free sides keep the model's side bearing, so reh and waw still tuck under the next letter
   const bl = Math.min(60 * u, px(T, cell.b0 - cell.l0)), br = Math.min(60 * u, px(T, cell.r0 - cell.b1)), all = cs.flat(); if (!all.length) return null;
   let x0 = 1e9, x1 = -1e9; for (const p of all) { if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; }
@@ -261,8 +295,9 @@ export function traceCell(T, cell, alpha, tol = 2.6, join = 0, { spare = 7.5, le
   xl ??= tatweel ? x0 : x0 - (left ? 0 : bl); xr ??= tatweel ? x1 : x1 + (right ? 0 : br);
   cs = cs.map(c => fit(c.map(p => [(p[0] - xl) / u, (base - p[1]) / u]), tol)).filter(c => c.length > 2)
     .map(c => c.map(p => ({ x: Math.round(p.x), y: Math.round(p.y), on: p.on })));
+  const added = more.map(c => fit(c.map(p => [(p[0] - xl) / u, (base - p[1]) / u]), tol)).filter(c => c.length > 2).map(c => c.map(p => ({ x: Math.round(p.x), y: Math.round(p.y), on: p.on })));
   const P = cs.flat(); if (!P.length) return null;
   const box = P.reduce((m, p) => [Math.min(m[0], p.x), Math.min(m[1], p.y), Math.max(m[2], p.x), Math.max(m[3], p.y)], [1e9, 1e9, -1e9, -1e9]);
   const joins = Object.values(made).filter(Boolean).map(j => ({ ...j, end: (j.end + .5) / Q, at: j.at.map(v => v / Q) }));      // in points, for the sheet
-  return { x0: xl / Q, joins, contours: cs, adv: Math.max(40, Math.round((xr - xl) / u)), box, joinR, joinL };
+  return { x0: xl / Q, joins, contours: cs, added, adv: Math.max(40, Math.round((xr - xl) / u)), box, joinR, joinL, loose };
 }
