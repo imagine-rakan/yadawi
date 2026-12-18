@@ -374,7 +374,7 @@ on($('same'), 'click', () => {
 on($('keep'), 'click', () => { if (odd) accepted.add(odd.s.w); warn(null); });
 on($('size'), 'input', () => { setSize($('size').value); if (draft) redraw(); }); on($('size'), 'change', () => relay());
 function panel() {
-  for (const k of ['edges', 'anchors', 'jpop']) $(k).checked = pen[k]; nibInfo(); $('options').setAttribute('aria-expanded', pen.open); $('pressure').checked = pen.pressure; $('fewauto').checked = pen.few; $('exact').checked = pen.exact; for (const k of ['tint', 'nums', 'dots']) $(k).checked = pen[k]; $('tilt').checked = pen.tilt; $('penonly').checked = !!pen.only; $('steady').value = pen.steady; $('steadyv').textContent = pen.steady || tr('متوقف', 'Off');
+  for (const k of ['edges', 'anchors']) $(k).checked = pen[k]; nibInfo(); $('options').setAttribute('aria-expanded', pen.open); $('pressure').checked = pen.pressure; $('fewauto').checked = pen.few; $('exact').checked = pen.exact; for (const k of ['tint', 'nums', 'dots']) $(k).checked = pen[k]; $('tilt').checked = pen.tilt; $('penonly').checked = !!pen.only; $('steady').value = pen.steady; $('steadyv').textContent = pen.steady || tr('متوقف', 'Off');
 }
 on($('options'), 'click', () => { pen.open = !pen.open; panel(); savePen(); });
 on($('pressure'), 'change', () => { pen.pressure = $('pressure').checked; savePen(); });
@@ -456,7 +456,9 @@ function greyGlyph(c) {                                     // a stand-in neighb
   const th = joinWidth(); if (grey.get(c.id)?.th !== th) grey.set(c.id, { th, g: traceCell(T, c, alphaOf(c, g => { g.setTransform(Q, 0, 0, Q, 0, 0); g.fill(P(c.path)); const y = c.base - 90 * T.S; if (c.jr != null) g.fillRect(c.r0 - 2, y, c.jr - c.r0 + 2, 90 * T.S); if (c.jl != null) g.fillRect(c.jl, y, c.l0 + 2 - c.jl, 90 * T.S); })[0], 2.6, th) }); return grey.get(c.id).g;
 }
 function joinSample() {                                     // this letter between neighbours, exactly as the font will set it
-  const box = $('sample'), g = box.getContext('2d'), show = pen.jpop && join.on && joins(cur); $('joinpop').hidden = !show; if (!show) return; $('joinpop').classList.toggle('min', !!pen.jmin); popPlace(); if (pen.jmin) return;
+  const box = $('sample'), g = box.getContext('2d'), p = $('joinpop'), show = join.on && joins(cur), home = pen.jpop ? $('paper') : $('joindock');
+  if (p.classList.contains('out')) return;                 // being dragged out of the join tab: leave it where the finger is
+  if (p.parentElement !== home) home.append(p); p.classList.toggle('dock', !pen.jpop); p.hidden = !show; if (!show) return; p.classList.toggle('min', !!pen.jmin && pen.jpop); popPlace(); if (pen.jmin && pen.jpop) return;
   const near = f => { const l = T.cells.filter(c => c.k === 'letter' && c.f === f && c !== cur); return l.find(c => c.t === cur.t && ready(c)) || l.find(ready) || l.find(c => c.t === (f === 'fin' ? 'ن' : 'س')); };
   const one = c => { const t = c && ready(c) ? glyph(c) : null; return t ? { t, col: c === cur ? K.ink : K.mate } : { t: greyGlyph(c), col: K.grey }; }, mine = one(cur), row = cur.f === 'ini' ? [mine, one(near('med')), one(near('fin'))] : cur.f === 'fin' ? [one(near('ini')), one(near('med')), mine] : [one(near('ini')), mine, one(near('fin'))];
   const W = row.reduce((n, r) => n + r.t.adv, 0), y1 = Math.max(...row.map(r => r.t.box[3]), 400) + 60, y0 = Math.min(...row.map(r => r.t.box[1]), -150) - 60, k = Math.min((box.width - 40) / (W + 120), box.height / (y1 - y0)); let x = box.width / 2 + W * k / 2;
@@ -465,27 +467,40 @@ function joinSample() {                                     // this letter betwe
 }
 // The join sample floats over the board for every letter that joins, so it can be watched while drawing. It can be moved, resized, folded or hidden.
 function popPlace() {
+  if (!pen.jpop) { const p = $('joinpop'), w = p.offsetWidth || 260, k = Math.min(3, devicePixelRatio || 1), c = $('sample'), cw = Math.round(w * k), ch = Math.round(w * .5 * k); if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; } return; }
   const p = $('joinpop'), r = $('paper').getBoundingClientRect(), b = pen.jbox || { x: 1, y: 0, w: 300 }, w = Math.round(Math.max(170, Math.min(b.w, r.width - 16)));
   p.style.width = w + 'px'; const h = p.offsetHeight; p.style.left = 8 + Math.max(0, r.width - 16 - w) * b.x + 'px'; p.style.top = 8 + Math.max(0, r.height - 16 - h) * b.y + 'px';
   const k = Math.min(3, devicePixelRatio || 1), c = $('sample'), cw = Math.round(w * k), ch = Math.round(w * .5 * k); if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
 }
 {
   const p = $('joinpop'); let d = null;
-  const start = (e, kind) => { if (e.button > 0) return; e.preventDefault(); d = { kind, x: e.clientX, y: e.clientY, l: p.offsetLeft, t: p.offsetTop, w: p.offsetWidth }; e.currentTarget.setPointerCapture(e.pointerId); p.classList.add('held'); };
+  // From the join tab it is dragged out by its bar and dropped on the board; let go anywhere else and it goes back.
+  const place = (r, l, t, w, h) => { pen.jbox = { x: r.width - 16 - w > 0 ? (l - 8) / (r.width - 16 - w) : 0, y: r.height - 16 - h > 0 ? (t - 8) / (r.height - 16 - h) : 0, w }; };
+  const outTo = (x, y) => { const r = $('paper').getBoundingClientRect(), w = Math.min(300, r.width - 16), b = p.getBoundingClientRect(); place(r, Math.max(8, Math.min(r.width - 8 - w, x - r.left)), Math.max(8, Math.min(r.height - 8 - b.height, y - r.top)), w, b.height); pen.jpop = true; pen.jmin = false; savePen(); p.classList.remove('out', 'held'); p.style.left = p.style.top = ''; joinSample(); };
+  const start = (e, kind) => { if (e.button > 0) return; e.preventDefault(); const b = p.getBoundingClientRect(); d = { kind: pen.jpop ? kind : 'out', x: e.clientX, y: e.clientY, l: p.offsetLeft, t: p.offsetTop, w: p.offsetWidth, ox: e.clientX - b.left, oy: e.clientY - b.top, bw: b.width }; p.classList.add('held'); };
   on(p, 'pointerdown', e => e.stopPropagation()); on(p, 'wheel', e => e.stopPropagation());
   on($('joinbar'), 'pointerdown', e => { if (!e.target.closest('button')) start(e, 'move'); }); on($('joingrow'), 'pointerdown', e => start(e, 'grow'));
-  for (const el of [$('joinbar'), $('joingrow')]) {
-    on(el, 'pointermove', e => {
-      if (!d) return; const r = $('paper').getBoundingClientRect(), dx = e.clientX - d.x, dy = e.clientY - d.y; let l = d.l, t = d.t, w = d.w;
+  {
+    on(window, 'pointermove', e => {
+      if (!d) return;
+      if (d.kind === 'out') { if (!p.classList.contains('out') && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6) return; p.classList.add('out'); p.style.width = d.bw + 'px'; p.style.left = e.clientX - d.ox + 'px'; p.style.top = e.clientY - d.oy + 'px'; return; }
+      const r = $('paper').getBoundingClientRect(), dx = e.clientX - d.x, dy = e.clientY - d.y; let l = d.l, t = d.t, w = d.w;
       if (d.kind === 'move') { l += dx; t += dy; } else { w = Math.max(170, Math.min(r.width - 16, d.w + (Math.abs(dx) > Math.abs(dy) * 2 ? -dx : dy * 2))); l = d.l + d.w - w; }
       p.style.width = w + 'px'; const h = p.offsetHeight; l = Math.max(8, Math.min(r.width - 8 - w, l)); t = Math.max(8, Math.min(r.height - 8 - h, t));
-      pen.jbox = { x: r.width - 16 - w > 0 ? (l - 8) / (r.width - 16 - w) : 0, y: r.height - 16 - h > 0 ? (t - 8) / (r.height - 16 - h) : 0, w }; if (d.kind === 'grow') joinSample(); else popPlace();
+      place(r, l, t, w, h); if (d.kind === 'grow') joinSample(); else popPlace();
     });
-    for (const t of ['pointerup', 'pointercancel']) on(el, t, () => { if (!d) return; d = null; p.classList.remove('held'); savePen(); });
+    for (const t of ['pointerup', 'pointercancel']) on(window, t, e => {
+      if (!d) return; const was = d; d = null; p.classList.remove('held');
+      if (was.kind !== 'out') { savePen(); return; }
+      if (!p.classList.contains('out')) return;            // a tap on the bar, not a drag
+      const r = $('paper').getBoundingClientRect(), b = p.getBoundingClientRect(), cx = b.left + b.width / 2, cy = b.top + 20;
+      if (t === 'pointerup' && cx > r.left && cx < r.right && cy > r.top && cy < r.bottom) outTo(b.left, b.top);
+      else { p.classList.remove('out'); p.style.left = p.style.top = p.style.width = ''; joinSample(); }
+    });
   }
   on($('joinmin'), 'click', () => { pen.jmin = !pen.jmin; savePen(); joinSample(); });
-  on($('joinx'), 'click', () => { pen.jpop = false; $('jpop').checked = false; savePen(); joinSample(); say1(tr('أخفيت معاينة الوصل. تعيدها من «على اللوحة».', 'Join preview hidden. Bring it back under “On the board”.')); });
-  on($('jpop'), 'change', () => { pen.jpop = $('jpop').checked; savePen(); joinSample(); });
+  on($('joinx'), 'click', () => { pen.jpop = false; savePen(); p.style.left = p.style.top = p.style.width = ''; joinSample(); const tab = document.querySelector('[data-p=join]'); tab.classList.remove('jnudge'); void tab.offsetWidth; tab.classList.add('jnudge'); say1(tr('رجعت المعاينة إلى قسم «الوصلة». اسحبها منه إلى اللوحة متى أردت.', 'The preview went back to the “Join” tab. Drag it onto the board whenever you like.')); });
+  on($('joinout'), 'click', () => { const r = $('paper').getBoundingClientRect(); outTo(r.right - 316, r.top + 8); });
   on(window, 'resize', () => { if (!$('joinpop').hidden) joinSample(); });
 }
 let measuring = 0, shownJoin = 0;

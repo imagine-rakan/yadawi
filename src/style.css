@@ -85,7 +85,7 @@ progress{width:100%;height:8px;accent-color:var(--sun)}
 #from .todo{background:var(--paper);border:1.5px dashed #c98a00}
 .tile.wait{background:var(--paper);border:1.5px dashed #c98a00}
 .tile.wait::after{content:"أضف النقاط";display:block;color:var(--todo);font-weight:600}
-.tools{border-inline-start:1px solid var(--line);padding:14px;display:flex;flex-direction:column;gap:12px;font-size:15px;max-height:calc(100svh - 92px);overflow-y:auto}
+.tools{border-inline-start:1px solid var(--line);padding:14px;display:flex;flex-direction:column;gap:12px;font-size:15px;max-height:calc(100svh - 92px);overflow-y:auto;overflow-x:hidden;overscroll-behavior-x:none}.tools>*{min-width:0;max-width:100%}
 .tools>*{flex:none}
 .tools button{padding-inline:13px;min-height:44px}
 .tools button:hover{background:var(--hover)}
@@ -103,10 +103,10 @@ progress{width:100%;height:8px;accent-color:var(--sun)}
 .panes .new::after{content:"";width:9px;height:9px;background:var(--sun);border:1px solid #c98a00;transform:rotate(45deg)}
 .pane{display:grid;gap:12px}
 .pane p{font-size:14px;line-height:1.7;color:var(--mute)}
-.pane .size,.row{display:flex;align-items:center;gap:8px;min-height:44px}.pane .size input,.row input{flex:1}
+.pane .size,.row{display:flex;align-items:center;gap:8px;min-height:44px}.pane .size input,.row input{flex:1;min-width:0}
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .card{background:var(--softer);border-radius:14px;padding:12px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;align-items:center;font-size:14px}
-.card .chk{display:flex;gap:8px;align-items:center;min-height:44px}.card p,.card .row,.card .link{grid-column:1/-1}
+.card .chk{display:flex;gap:8px;align-items:center;min-height:44px;min-width:0}.card>:not(#few):not(.chk){grid-column:1/-1;min-width:0}
 .card #few{background:var(--paper);border:1.5px solid var(--accent);color:var(--accent)}.tools .card #few:hover{background:var(--blue);color:#fff}
 .card output{font-size:13px;color:var(--mute)}
 .tools .link{background:none;color:var(--accent);min-height:44px;padding:0;justify-content:flex-start;font-size:14px}.tools .link:hover{background:none;text-decoration:underline}
@@ -289,7 +289,10 @@ body.full #livebox{flex:none}
 #joinbar span{flex:1;padding-inline-start:2px}
 #joinbar button{min-height:0;width:32px;height:32px;padding:0;background:none;border-radius:8px;color:inherit}#joinbar button:hover{background:var(--hover)}
 #joinbar .ic{width:18px;height:18px}
-#paper #sample{position:static;display:block;inset:auto;margin:0;width:100%;height:auto;aspect-ratio:2/1;background:var(--softer);touch-action:none}
+#paper #sample,#joinpop #sample{position:static;display:block;inset:auto;margin:0;width:100%;height:auto;aspect-ratio:2/1;background:var(--softer);touch-action:none}
 #joinpop.min #sample,#joinpop.min #joingrow{display:none}
+#joinout{display:none}#joinpop.dock{position:relative;inset:auto;width:auto!important;max-width:420px;box-shadow:none;z-index:auto}#joinpop.dock #joinout{display:inline-grid;place-items:center}#joinpop.dock #joinmin,#joinpop.dock #joinx,#joinpop.dock #joingrow{display:none}#joinpop.dock #sample{display:block}
+#joinpop.out{position:fixed;z-index:50;box-shadow:0 14px 40px #0008;opacity:.92}#joindock:empty{display:none}
 #joingrow{position:absolute;left:0;bottom:0;width:24px;height:24px;cursor:nesw-resize;background:linear-gradient(45deg,transparent 45%,var(--mute) 45%,var(--mute) 52%,transparent 52%,transparent 64%,var(--mute) 64%,var(--mute) 71%,transparent 71%);opacity:.7}
 #piecebar button[aria-pressed=true]{background:var(--sel);color:var(--selt)}
+.panes button.jnudge{animation:jnudge 1.2s 2}@keyframes jnudge{50%{background:var(--hover);color:var(--accent)}}
