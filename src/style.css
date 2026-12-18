@@ -301,3 +301,5 @@ body.full #livebox{flex:none}
 .tools #joinraw.seg.kinds{grid-template-columns:repeat(2,minmax(0,1fr))}
 
 body.noside .studio{grid-template-columns:minmax(0,1fr)}body.noside .tools{display:none}#side[aria-pressed=true]{background:var(--blue);color:#fff}
+
+.looks{display:grid;gap:6px;margin:8px 0}.lookrow{display:flex;align-items:center;gap:8px}.lookrow>span{flex:1;font-size:13px;color:var(--mute,inherit)}.tools .seg.look{grid-template-columns:repeat(3,40px);border-radius:12px;padding:3px}.tools .seg.look button{min-height:34px;padding:4px;justify-content:center}.looks[hidden]{display:none}

@@ -109,6 +109,15 @@ function nibAngles(s) {
   const p = s.p, c = [0]; for (let i = 3; i < p.length; i += 3) c.push(c.at(-1) + Math.hypot(p[i] - p[i - 3], p[i + 1] - p[i - 2])); const L = c.at(-1) || 1, T = t.at(-2) || 1;
   return i => { const d = c[i] / L * T; let k = 2; while (k < t.length - 2 && t[k] < d) k += 2; const z = Math.max(0, Math.min(1, (d - t[k - 2]) / ((t[k] - t[k - 2]) || 1))); return unit(t[k - 1] + (t[k + 1] - t[k - 1]) * z); };
 }
+/** A path line drawn as one even line, with the ends, corners and side the person chose, as in Illustrator's stroke panel. */
+function lineStyled(g, s, n, X, Y) {
+  const ring = n > 3 && Math.hypot(X(0) - X(n - 1), Y(0) - Y(n - 1)) < .01, al = ring ? s.al : null, path = new Path2D(); let px = null, py = null;
+  for (let i = 0; i < (ring ? n - 1 : n); i++) { if (X(i) === px && Y(i) === py) continue; px = X(i); py = Y(i); i ? path.lineTo(px, py) : path.moveTo(px, py); } if (ring) path.closePath();
+  g.save(); g.lineCap = s.lc || 'round'; g.lineJoin = s.lj || 'round'; g.miterLimit = 4; g.lineWidth = s.w * (al === 'in' || al === 'out' ? 2 : 1);
+  if (al === 'in') g.clip(path);                            // inside: only the half that falls within the shape
+  else if (al === 'out') { const o = new Path2D(); o.rect(-1e5, -1e5, 2e5, 2e5); o.addPath(path); g.clip(o, 'evenodd'); }
+  g.stroke(path); g.restore();
+}
 let thickK = 1;                                             // the width of every line, as tried before applying
 function stroke(g, s) {
   if (thickK !== 1 && s.m !== 'erase' && s.w) s = { ...s, w: s.w * thickK };
@@ -131,7 +140,8 @@ function stroke(g, s) {
   } else if (s.lean) {                                      // a round pen laid on its side: the mark grows along the way it leans
     const at = alongLean(s), q = []; for (let i = 0; i < n; i++) { const a = i ? mid(i - 1, i) : [X(0), Y(0)], b = i < n - 1 ? mid(i, i + 1) : [X(i), Y(i)], [dx, dy, e] = at(i); for (let k = 0; k <= 4; k++) { const t = k / 4, m = 1 - t; q.push([m * m * a[0] + 2 * m * t * X(i) + t * t * b[0], m * m * a[1] + 2 * m * t * Y(i) + t * t * b[1], dx * e * s.w / 2, dy * e * s.w / 2, F(i)]); } }
     for (let i = 0; i < q.length; i++) { const a = q[Math.max(0, i - 1)], b = q[i]; g.lineWidth = b[4]; g.beginPath(); g.moveTo(a[0] + a[2], a[1] + a[3]); g.lineTo(b[0] + b[2], b[1] + b[3]); g.lineTo(b[0] - b[2], b[1] - b[3]); g.lineTo(a[0] - a[2], a[1] - a[3]); g.closePath(); g.fill(); g.stroke(); }
-  } else if (n === 1) { g.beginPath(); g.arc(X(0), Y(0), F(0) / 2, 0, 7); g.fill(); }
+  } else if (n > 1 && (s.lc || s.lj || s.al)) lineStyled(g, s, n, X, Y);
+  else if (n === 1) { g.beginPath(); g.arc(X(0), Y(0), F(0) / 2, 0, 7); g.fill(); }
   else for (let i = 0; i < n; i++) {
     g.beginPath(); g.lineWidth = F(i);
     if (i) g.moveTo(...mid(i - 1, i)); else g.moveTo(X(0), Y(0));
@@ -784,10 +794,13 @@ function smoothChosen() {                                   // evens out the cur
 // A click sets a corner, a drag a curve. The path stays a draft until it is closed or finished; the last one can still change its width or fill.
 let draft = null, laid = null;                              // draft: { id, N, hover }; laid: { id, N, item }
 const blank = v => Array(v).fill(null), pathKind = () => pen.path;
+const LOOK = { lc: 'round', lj: 'round', al: 'center' };   // ends, corners and side of a path line; the defaults are left unsaved
+const lookOf = o => Object.fromEntries(Object.keys(LOOK).filter(k => o[k] && o[k] !== LOOK[k]).map(k => [k, o[k]]));
+function lookBar(box, o) { for (const b of $(box).querySelectorAll('[data-g]')) b.setAttribute('aria-pressed', (o[b.dataset.g] || LOOK[b.dataset.g]) === b.dataset.v); }
 function pathItem(N, ring, kind = pathKind()) {              // nodes -> a stroke of the drawing, or a filled shape
   N = N.map(q => [...q]); if (ring) N.push([...N[0]]); const nl = level();
   if (kind === 'fill') { if (!ring) N.push([...N[0]]); return { m: 'shape', loops: [{ closed: 1, p: curve(N, true), nodes: N, nl }] }; }
-  return { m: kind, w: inkSize, p: curve(N), nodes: N, nl, ...(kind === 'reed' && { a: pen.angle }) };
+  return { m: kind, w: inkSize, p: curve(N), nodes: N, nl, ...(kind === 'reed' && { a: pen.angle }), ...(kind === 'pen' && lookOf(pen)) };
 }
 function endPath(ring) {
   const d = draft; draft = null; if (!d || d.id !== cur.id) { if (d) { redraw(); buttons(); } return; }
@@ -810,7 +823,7 @@ const flipNodes = N => N.reverse().map(q => [q[0], q[1], q[2], q[3], q[6], q[7],
 const nodesAt = (e, first) => { const N = e.e.s.nodes.map(q => { const r = [...q]; while (r.length < 8) r.push(null); r[0] += e.e.x; r[1] += e.e.y; return r; }); return first ? flipNodes(N) : N; };
 function resume(end) {                                      // take a finished line up again from one of its ends
   const w = work.get(cur.id), s = end.e.s; draft = { id: cur.id, N: nodesAt(end, end.first), prev: w, at: w.strokes.indexOf(s), off: [end.e.x, end.e.y] }; work.set(cur.id, { ...w, strokes: w.strokes.filter(q => q !== s) });
-  pen.path = s.m; if (s.w) setSize(s.w); if (s.m === 'reed' && s.a != null) { pen.angle = s.a; $('angle').value = s.a; } savePen(); nibInfo(); pathHot = null; redraw(); buttons();
+  pen.path = s.m; if (s.m === 'pen') for (const k in LOOK) pen[k] = s[k] || LOOK[k]; if (s.w) setSize(s.w); if (s.m === 'reed' && s.a != null) { pen.angle = s.a; $('angle').value = s.a; } savePen(); nibInfo(); pathHot = null; redraw(); buttons();
 }
 function joinEnd(end) {                                     // the line being drawn runs on into another one, and the two become one
   const w = work.get(cur.id), s = end.e.s, i = w.strokes.indexOf(s); draft.prev ||= w; if (draft.at != null && i < draft.at) draft.at--;
@@ -855,11 +868,13 @@ function paintPath(g, N, ring, hover) {
   }); g.restore();
 }
 function pathBar() {
-  const on = tool === 'path'; $('pathbox').hidden = !on; if (!on) return; for (const b of $('pathkind').children) b.setAttribute('aria-pressed', b.dataset.k === pen.path);
+  const on = tool === 'path'; $('pathbox').hidden = !on; if (!on) return; for (const b of $('pathkind').children) b.setAttribute('aria-pressed', b.dataset.k === pen.path); $('pathlook').hidden = pen.path !== 'pen'; lookBar('pathlook', pen);
   const n = draft?.N.length || 0; $('pathend').disabled = $('pathring').disabled = n < 2; $('pathpop').disabled = !n; const again = !n && laid?.id === cur.id && work.get(cur.id)?.strokes.includes(laid.item);
   $('pathtext').textContent = again ? tr('انتهى المسار. ما زلت تستطيع تغيير نوعه أو سمكه من هنا، أو ابدأ مسارًا جديدًا.', 'Path finished. You can still change its type or width here, or start a new one.') : !n ? tr('اضغط لوضع نقطة زاوية، أو اضغط واسحب لتصنع منحنى. ولتكمل خطًا رسمته من قبل اضغط أحد طرفيه.', 'Click to place a corner, or press and drag to make a curve. To carry on a line drawn before, click one of its ends.') : n === 1 ? tr('ضع النقطة التالية. السحب يثني الخط.', 'Place the next point. Dragging bends the line.') : tr('اضغط النقطة الأخيرة لتلغي مقبضها وتكمل بزاوية، أو اسحب منها مقبضًا جديدًا. اضغطها مرة أخرى لتنهي الخط، أو اضغط النقطة الأولى لتغلقه، أو طرف خط آخر لتصله به.', 'Click the last point to drop its handle and go on from a corner, or drag a new handle out of it. Click it again to end the line, the first point to close it, or the end of another line to join the two.');
 }
 on($('pathkind'), 'click', e => { const k = e.target.closest('[data-k]')?.dataset.k; if (!k) return; pen.path = k; savePen(); nibInfo(); pathBar(); relay(); });
+on($('pathlook'), 'click', e => { const b = e.target.closest('[data-g]'); if (!b) return; pen[b.dataset.g] = b.dataset.v; savePen(); pathBar(); relay(); });
+on($('strokelook'), 'click', e => { const b = e.target.closest('[data-g]'); if (!b) return; const { g: k, v } = b.dataset; strokeEdit(o => { if (o.m !== 'pen') return; if (v === LOOK[k]) delete o[k]; else o[k] = v; }); strokeDone(); strokeBar(); });
 on($('pathend'), 'click', () => endPath(false)); on($('pathring'), 'click', () => endPath(true)); on($('pathpop'), 'click', unlay);
 
 // ---------- the eraser that takes points and leaves the shape ----------
@@ -1075,6 +1090,7 @@ let sEdit = null;
 function strokeBar() {
   const l = sEdit ? [] : strokeUnits(); if (sEdit) return; $('strokebox').hidden = !l.length; if (!l.length) return; const s = l[0].item, same = l.every(u => u.item.m === s.m), reed = l.find(u => u.item.m === 'reed')?.item;
   for (const b of $('strokekind').children) b.setAttribute('aria-pressed', same && b.dataset.k === s.m); $('strokew').value = s.w; $('strokewv').textContent = +(+s.w).toFixed(1);
+  const line = l.find(u => u.item.m === 'pen')?.item; $('strokelook').hidden = !line; if (line) lookBar('strokelook', line);
   $('strokeabox').hidden = !reed; if (reed) { $('strokea').value = reed.a ?? pen.angle; $('strokeav').textContent = $('strokea').value + '°'; }
 }
 function strokeEdit(f) {                                     // f changes one stroke in place; every call starts again from the strokes as they were

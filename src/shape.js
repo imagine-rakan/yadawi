@@ -51,7 +51,7 @@ export const open = (items, mask, level) => flat(items, mask, level).flatMap(s =
 
 export function box(s) {                                    // x0, y0, x1, y1 with the thickness of the stroke
   const b = [1e9, 1e9, -1e9, -1e9], add = (p, r) => { for (let i = 0; i < p.length; i += 3) { const k = r * (p[i + 2] || 1); b[0] = Math.min(b[0], p[i] - k); b[1] = Math.min(b[1], p[i + 1] - k); b[2] = Math.max(b[2], p[i] + k); b[3] = Math.max(b[3], p[i + 1] + k); } };
-  if (s.m === 'shape') for (const l of s.loops) add(l.p, 0); else { let k = 1; for (let i = 2; i < (s.lean?.length || 0); i += 3) k = Math.max(k, 1 + s.lean[i]); add(s.p, s.w / 2 * k); } return b;
+  if (s.m === 'shape') for (const l of s.loops) add(l.p, 0); else { let k = 1; for (let i = 2; i < (s.lean?.length || 0); i += 3) k = Math.max(k, 1 + s.lean[i]); if (s.lj === 'miter' || s.lc === 'square') k *= 2; if (s.al === 'out') k *= 2; add(s.p, s.w / 2 * k); } return b;      // sharp corners and outer lines reach further
 }
 const meet = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 
