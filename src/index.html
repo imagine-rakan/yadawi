@@ -8,7 +8,9 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231558e0'/%3E%3Cpath d='M6 12c0 9 20 9 20 0' fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='25.5' r='2.6' fill='%23ffd21e'/%3E%3C/svg%3E">
 <meta name="color-scheme" content="light dark">
 <script>{let t;try{t=localStorage.getItem('khat-theme')}catch{}let l=new URLSearchParams(location.search).get('lang');try{l=l||localStorage.getItem('khat-lang')}catch{}if(l=='en'){document.documentElement.lang='en';document.documentElement.dir='ltr'}document.documentElement.dataset.theme=t||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}</script>
+<link rel="preload" as="font" type="font/woff2" href="/*FONT*/" crossorigin>
 <style>/*CSS*/</style>
+<script type="module" src="/*APP*/"></script>
 </head>
 <body>
 <header>
@@ -38,7 +40,7 @@
       <div id="livebox"><div id="toasts"><div id="backmsg" role="status" hidden><span id="backtext"></span><button id="backundo">تراجع</button><button class="shut" title="إغلاق" aria-label="إغلاق"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div id="note" role="status" hidden><span id="notetext"></span><button id="unfill">تراجع</button><button class="shut" title="إغلاق" aria-label="إغلاق"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div><label class="chk"><input id="liveon" type="checkbox"> معاينة حية</label><textarea id="livetry" dir="rtl" rows="1" autocomplete="off" spellcheck="false" aria-label="معاينة الخط، اكتب ما تريد" hidden></textarea><span id="livehint">ارسم حرفًا وسيظهر هنا في كلمة.</span><button id="livebig" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button><div id="livegrip" role="separator" aria-orientation="horizontal" tabindex="0" title="اسحب لتكبير المعاينة أو تصغيرها" aria-label="اسحب لتكبير المعاينة أو تصغيرها" hidden></div></div>
     </div>
     <div id="tool" role="toolbar" aria-label="أدوات الرسم"><button data-t="pen" aria-pressed="true" title="قلم مدوّر، B"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4a2.1 2.1 0 0 1 3 0l1 1a2.1 2.1 0 0 1 0 3L9 19z M14 6l4 4"/></svg><span>قلم</span></button><button data-t="reed" aria-pressed="false" title="قصبة خط، Q"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19l3-9L17 3l4 4-7 9z M5 19l6-6 M12.500 8l3.500 3.500"/></svg><span>قصبة</span></button><button data-t="path" aria-pressed="false" title="ارسم بالنقاط والمنحنيات مثل Pen Tool، P"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l6 9-3.500 6h-5L6 12z M12 3v9 M9 21h6"/><circle cx="12" cy="13" r="1.300"/></svg><span>مسار</span></button><button data-t="erase" aria-pressed="false" title="ممحاة، E"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 20l-5-5a1.800 1.800 0 0 1 0-2.500L12.500 4a1.800 1.800 0 0 1 2.500 0l5 5a1.800 1.800 0 0 1 0 2.500L11.500 20z M8 8.500l7.500 7.500 M9 20h11"/></svg><span>ممحاة</span></button><button data-t="move" aria-pressed="false" title="تحديد القطع وتحريكها ونسخها وعكسها، V"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg><span>تحريك</span></button><button data-t="edit" aria-pressed="false" title="تعديل نقاط رسم الشكل، D"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17C6 7 18 7 20 17 M2.500 15.500h3v3h-3z M18.500 15.500h3v3h-3z M10.500 8h3v3h-3z"/></svg><span>نقاط</span></button></div>
-    <div class="tools">
+    <div class="tools" id="panel"><div id="flyhead" hidden><span id="flyicon"></span><b id="flyname"></b><button id="flypin" aria-pressed="false" title="ثبّتها لتبقى مفتوحة أثناء الرسم" aria-label="ثبّتها لتبقى مفتوحة أثناء الرسم"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-1 6 4 4H6l4-4z M12 14v6"/></svg></button><button id="flyx" title="إغلاق" aria-label="إغلاق"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
       <div id="warn" role="status" hidden><span id="warntext"></span><button id="same">وحّد السمك</button><button id="keep">إبقاء</button></div>
       <div id="joinwarn" role="status" hidden><span>الحرف أعلى من خط الوصل أو أسفل منه، والوصلة تنحني إليه. إن أردتها مستقيمة فانقل الحرف إلى الخط.</span><button id="joinfix">انقل الحرف إلى الخط الأزرق</button></div>
       <div id="ownbar" hidden><span id="owntext"></span><button id="owncopy">انسخ المحرف</button><button id="owntry">جرّبه</button><button id="owndel">احذف المحرف</button></div>
@@ -146,7 +148,7 @@
   <div class="dlgb"><button class="go" type="submit">أضفه</button><button type="button" id="owncancel">إلغاء</button></div></form></dialog>
 <div id="bar"><svg id="nuqta" viewBox="0 0 64 64" aria-hidden="true"><path class="b" d="M32 5C37 12 50 25 58 32C50 38 38 51 32 59C25 51 13 39 6 32C14 25 26 13 32 5Z"/><g class="e"><circle cx="25" cy="30" r="4.500"/><circle cx="40" cy="30" r="4.500"/></g><path class="m" d="M26 39Q32.500 46 39 39"/></svg><div class="count"><p id="cheer" aria-live="polite"></p><b id="done">0</b><span id="total"></span><i><u id="fill"></u></i></div><button id="make" class="go" disabled>أرسل رسوماتي وأنشئ الخط</button></div>
 
-<script type="text/plain" id="pdf">/*PDF*/</script>
-<script>/*JS*/</script>
+
+
 </body>
 </html>

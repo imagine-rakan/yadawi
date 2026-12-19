@@ -1,11 +1,21 @@
 import { build } from 'esbuild';
 import fs from 'node:fs';
-const r = await build({ entryPoints: ['src/app.js'], bundle: true, minify: true, write: false, format: 'iife', target: ['es2022'], legalComments: 'none', logLevel: 'warning',
-  define: { 'import.meta.url': '""' }, loader: { '.json': 'json' }, external: ['canvas', 'fs', 'http', 'https', 'url', 'module', 'path2d'] });
-const b64 = f => fs.readFileSync(f).toString('base64'), F = 'node_modules/@fontsource-variable/alexandria/files/alexandria-';
-const face = (f, range) => `@font-face{font-family:Alexandria;font-weight:100 900;font-display:swap;src:url(data:font/woff2;base64,${b64(F + f + '-wght-normal.woff2')}) format("woff2");unicode-range:${range}}`;
-const css = face('arabic', 'U+0600-06FF,U+0750-077F,U+200C-200E,U+2010-2011,U+FB50-FDFF,U+FE70-FEFF') + face('latin', 'U+0000-00FF,U+2000-206F') + fs.readFileSync('src/style.css', 'utf8');
-const js = r.outputFiles[0].text.replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--');
-const put = { '/*CSS*/': css, '/*PDF*/': b64('src/worksheet.pdf'), '/*JS*/': js, '/*VER*/': new Date().toLocaleString('en-GB', { timeZone: 'Asia/Riyadh', dateStyle: 'short', timeStyle: 'short' }) };
+import { createHash } from 'node:crypto';
+// index.html holds the page and its styles. Everything heavy is a file in assets/, named after its content so browsers keep it for good.
+// The worksheet and the code that reads it (PDF.js) are fetched only when someone downloads or uploads a sheet.
+const kept = new Set();
+function asset(name, data) {
+  const i = name.lastIndexOf('.'), file = `${name.slice(0, i)}-${createHash('sha256').update(data).digest('hex').slice(0, 10)}${name.slice(i)}`;
+  fs.mkdirSync('assets', { recursive: true }); if (!fs.existsSync('assets/' + file)) fs.writeFileSync('assets/' + file, data); kept.add(file); return file;
+}
+const json = { name: 'json', setup(b) { b.onLoad({ filter: /\.json$/ }, a => ({ contents: `export default JSON.parse(${JSON.stringify(JSON.stringify(JSON.parse(fs.readFileSync(a.path, 'utf8'))))})`, loader: 'js' })); } };      // read faster than the same data as code
+const bundle = async (entry, define) => (await build({ entryPoints: [entry], bundle: true, minify: true, write: false, format: 'esm', target: ['es2022'], legalComments: 'none', logLevel: 'warning', charset: 'utf8', plugins: [json], define, external: ['canvas', 'fs', 'http', 'https', 'url', 'module', 'path2d', './reader-*'] })).outputFiles[0].contents;
+const F = 'node_modules/@fontsource-variable/alexandria/files/alexandria-', font = f => 'assets/' + asset(f + '.woff2', fs.readFileSync(F + f + '-wght-normal.woff2')), arabic = font('arabic');
+const face = (src, range) => `@font-face{font-family:Alexandria;font-weight:100 900;font-display:swap;src:url(${src}) format("woff2");unicode-range:${range}}`;
+const css = face(arabic, 'U+0600-06FF,U+0750-077F,U+200C-200E,U+2010-2011,U+FB50-FDFF,U+FE70-FEFF') + face(font('latin'), 'U+0000-00FF,U+2000-206F') + fs.readFileSync('src/style.css', 'utf8');
+const reader = asset('reader.js', await bundle('src/read.js', { 'import.meta.url': '""' })), pdf = asset('worksheet.pdf', fs.readFileSync('src/worksheet.pdf'));
+const app = asset('app.js', await bundle('src/app.js', { __READER__: JSON.stringify('./' + reader), __PDF__: JSON.stringify('./' + pdf) }));
+const put = { '/*CSS*/': css, '/*FONT*/': arabic, '/*APP*/': 'assets/' + app, '/*VER*/': new Date().toLocaleString('en-GB', { timeZone: 'Asia/Riyadh', dateStyle: 'short', timeStyle: 'short' }) };
 let html = fs.readFileSync('src/index.html', 'utf8'); for (const k in put) html = html.replace(k, () => put[k]);
-fs.writeFileSync('index.html', html); console.log('index.html', (html.length / 1e6).toFixed(2), 'MB');
+fs.writeFileSync('index.html', html); for (const f of fs.readdirSync('assets')) if (!kept.has(f)) fs.rmSync('assets/' + f);
+const size = f => (fs.statSync(f).size / 1e6).toFixed(2); console.log(`index.html ${size('index.html')} MB, ${[...kept].map(f => f + ' ' + size('assets/' + f)).join(', ')}`);

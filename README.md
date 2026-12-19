@@ -6,7 +6,7 @@
 
 ## التعديل
 
-الموقع المنشور هو `index.html`، ويُبنى من `src/`:
+الموقع المنشور هو `index.html` ومجلد `assets/`، ويُبنيان من `src/`:
 
     npm install
     npm run build

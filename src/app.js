@@ -4,7 +4,6 @@ import { Q, traceCell, joinWidths } from './trace.js';
 import { setPaint, loopsOf, shifted, shift, inside, clean, flat, open, box as boxOf, erase, toShapes, onlyShapes, mirror } from './shape.js';
 import { tr, en, comma, many, named } from './lang.js';
 import { buildFont, loose, isLow } from './font.js';
-import { Reader } from './read.js';
 import { pack, unpack, isBackup, roomOf } from './backup.js';
 import { simplify, fewer, thin, without, curve, handles, segment, bezier, relax, soften, tolerance } from './simplify.js';
 import { perfect, turned } from './perfect.js';
@@ -220,9 +219,12 @@ function paintMates(g, k, c, o) {
 const DAL = 'دذڈډڊڌڍڎڏ', REH = 'رزڑړڕږڙژ', HAH = 'جحخچڃڄڇځڅ', SEEN = 'سشښ', AIN = 'عغڠ';
 const ENDS = ['اأإآٱٲٳٵ', 'بتثپٹٺټٽٿٻڀ', HAH, DAL, REH, SEEN, 'صض', 'طظ', AIN, 'فڤڦڢڥ', 'قڧڨ', 'كڭڬ', 'کگګڳڱݢݣ', 'لڵ', 'نںڼڻڽݨ', 'هةەۀ', 'ہۂۃ', 'وؤۆۇۈۋۊۏۅۉۄٶٷ', 'يىئیێېٸؠ', 'ےۓ'];
 const STARTS = ['بتثنيئپٹٺټٽٿٻڀںڼڻڽݨیێېٸؠ', HAH, SEEN, 'صض', 'طظ', AIN, 'فقڤڦڢڥڧڨ', 'كڭڬکگګڳڱݢݣ', 'لڵ', 'ہۂ'];
-const bodyKey = (t, f) => [...t].map((ch, i, a) => ((i < a.length - 1 ? !T.rightOnly.includes(ch) : f === 'ini' || f === 'med') ? STARTS : ENDS).find(g => g.includes(ch)) || ch).join('|');
+const bodyOf = (t, f) => [...t].map((ch, i, a) => ((i < a.length - 1 ? !T.rightOnly.includes(ch) : f === 'ini' || f === 'med') ? STARTS : ENDS).find(g => g.includes(ch)) || ch).join('|');
+const bodies = new Map(), bodyKey = (t, f) => { const q = f + t; let k = bodies.get(q); if (k == null) bodies.set(q, k = bodyOf(t, f)); return k; };
 const kin = (a, b) => a.k === b.k && a.t.length === b.t.length && bodyKey(a.t, a.f) === bodyKey(b.t, a.f) && bodyKey(a.t, b.f) === bodyKey(b.t, b.f);
-const siblings = c => c.k === 'letter' || c.k === 'lig' ? T.cells.filter(o => o !== c && o.f === c.f && wanted(o) && kin(o, c)) : [];
+const siblings = c => c.k === 'letter' || c.k === 'lig' ? family(c).filter(o => o !== c && wanted(o)) : [];
+const families = new Map(), familyKey = c => `${c.k}/${c.t.length}/${c.f}/${bodyKey(c.t, c.f)}`;      // sorted once: this is asked many times at every stroke
+function family(c) { if (!families.size) for (const o of T.cells) if (o.k === 'letter' || o.k === 'lig') { const k = familyKey(o); families.has(k) ? families.get(k).push(o) : families.set(k, [o]); } return families.get(familyKey(c)) || []; }
 const wanted = c => c.ex !== 'lang' || pen.langs.some(l => c.langs.includes(l)) || has(c.id);          // letters of a language appear once it is chosen
 const name = c => c.k === 'lig' ? c.t : title(c);
 
@@ -458,10 +460,12 @@ const joins = c => c.jr != null || c.jl != null;
 if (!join.mine || typeof join.mine !== 'object') join.mine = {}; if (!join.over || typeof join.over !== 'object') join.over = {}; if (!['flat', 'bevel', 'round'].includes(join.cap)) join.cap = 'flat';
 const rawOf = c => c.id in join.mine ? !!join.mine[c.id] : !!join.raw;             // this letter's joins are kept exactly as drawn
 const capKey = () => join.cap === 'bevel' ? 'b' + join.cut : join.cap;
-function measure(c) { if (!widths.has(c.id)) { const o = roomy(c, work.get(c.id)); widths.set(c.id, joinWidths(o.T, o.c, o.a)); } return widths.get(c.id); }
+const stale = new Set(), unmeasured = c => !widths.has(c.id) || stale.has(c.id);      // a letter being redrawn keeps its last width until it is measured again, or the automatic width would jump and every letter be worked out anew
+function measure(c) { if (unmeasured(c)) { stale.delete(c.id); const o = roomy(c, work.get(c.id)); widths.set(c.id, joinWidths(o.T, o.c, o.a)); } return widths.get(c.id); }
+let autoW = 0;                                              // the middle width of all joins; it stays put while that moves by less than a hair
 function joinWidth() {
   if (join.w) return Math.round(join.w * thickK * 10) / 10; const all = [...widths.values()].flat().sort((a, b) => a - b);
-  return Math.round((all.length ? (all[all.length >> 1] + all[(all.length - 1) >> 1]) / 2 : 7.5) * thickK * 10) / 10;
+  const mid = all.length ? (all[all.length >> 1] + all[(all.length - 1) >> 1]) / 2 : 7.5; if (!(Math.abs(mid - autoW) < .15)) autoW = Math.round(mid * 10) / 10; return Math.round(autoW * thickK * 10) / 10;
 }
 const shapeOf = c => glyph(c)?.joins || [];                  // where the joins of a drawing end and where they meet the letter
 // The sheet shows the glyph itself, exactly as the font gets it. Ink that the font leaves out stays behind as a faint shadow.
@@ -533,7 +537,7 @@ function popPlace() {
 let measuring = 0, shownJoin = 0;
 function measureSoon() {                                    // a few cells at a time, so drawing never waits
   if (measuring) return; measuring = setTimeout(function next() {
-    const t = performance.now(), left = live || thickK !== 1 ? [null] : T.cells.filter(c => joins(c) && ready(c) && !widths.has(c.id)); if (live || thickK !== 1) { measuring = setTimeout(next, 300); return; }
+    const t = performance.now(), left = live || thickK !== 1 ? [null] : T.cells.filter(c => joins(c) && ready(c) && unmeasured(c)); if (live || thickK !== 1) { measuring = setTimeout(next, 300); return; }
     while (left.length && performance.now() - t < 24) measure(left.pop()); if (left.length) { measuring = setTimeout(next, 30); return; }
     measuring = 0; joinInfo();
   }, 250);
@@ -666,8 +670,11 @@ const showHandles = (q, i, N, closed) => [q[4] != null || (!q[3] && (closed || i
 const onNodes = () => tool === 'edit' || (tool === 'erase' && pen.rubs === 'node');      // the points are on show
 // Every piece in a colour of its own, see-through and edged, so overlaps and the way a letter is put together show. On the board only.
 const TINTS = [[88, 46], [186, 48], [28, 78], [268, 52], [342, 62], [48, 80], [150, 45], [12, 60]], edges = new WeakMap(), gT = el('canvas').getContext('2d');
+const moved = new WeakMap();                               // the points of a carried piece -> the points it was carried from, and how far
 function edgeOf(s, level) {                                 // the outline of a piece, kept until its points, width or nib change
   const key = s.loops ? s.loops[0].p : s.p, sig = [level, s.w, s.loops ? 1 : thickK, s.a, s.turn?.length, s.lean?.length, s.loops?.length].join(), o = edges.get(key); if (o?.sig === sig && (!s.loops || s.loops.every((l, i) => l.p === o.ps[i]))) return o.path;
+  const was = moved.get(key), b = was && edges.get(was.p), ls = s.loops || [s]; if (b?.sig === sig && ls.every((l, i) => { const m = moved.get(l.p); return m && m.x === was.x && m.y === was.y && m.p === (b.ps ? b.ps[i] : was.p); })) {
+    const path = new Path2D(); path.addPath(b.path, { a: 1, b: 0, c: 0, d: 1, e: was.x, f: was.y }); edges.set(key, { sig, path, ps: s.loops?.map(l => l.p) }); return path; }      // only carried elsewhere
   const path = new Path2D(); for (const q of s.loops ? [s] : toShapes([s], null, level)) for (const l of q.loops) { const p = simpler(l, level).p; path.moveTo(p[0], p[1]); for (let i = 3; i < p.length; i += 3) path.lineTo(p[i], p[i + 1]); path.closePath(); }
   edges.set(key, { sig, path, ps: s.loops?.map(l => l.p) }); return path;
 }
@@ -996,7 +1003,7 @@ function paintPicked(g, w) {
 function startMove(w, ids) {                                // {t, go(dx, dy)}: a body moved as a whole stays tied to its letter, only its place changes
   const all = entries(w), on = new Set(ids), whole = w.strokes.filter(s => s.m === 'copy').filter(c => { const l = all.map((e, i) => [e, i]).filter(([e]) => e.up[0] === c); return l.length && l.every(([, i]) => on.has(i)); }), rest = ids.filter(i => !whole.includes(all[i].up[0]));
   const { t, own } = editable(w, rest), from = own.map(o => ({ ...o })), src = w.strokes.filter(s => s.m !== 'snap'), cops = whole.map(c => t.strokes[src.indexOf(c)]), at = cops.map(c => [c.x, c.y]);
-  return { t, go: (dx, dy) => { own.forEach((o, i) => shifted(o, from[i], dx, dy)); cops.forEach((c, i) => { c.x = at[i][0] + dx; c.y = at[i][1] + dy; }); } };
+  return { t, go: (dx, dy) => { own.forEach((o, i) => { shifted(o, from[i], dx, dy); moved.set(o.p, { p: from[i].p, x: dx, y: dy }); }); cops.forEach((c, i) => { c.x = at[i][0] + dx; c.y = at[i][1] + dy; }); } };
 }
 let clip = null;
 function grab() {                                           // the chosen pieces, or the chosen stretch of a stroke, as loose items
@@ -1247,12 +1254,12 @@ function show(c, focus) {
   if (group !== sect(c)) { group = sect(c); tabs(); tiles(); } else document.querySelectorAll('.tile').forEach(t => t.setAttribute('aria-current', t.dataset.id === c.id));
   fit(); edgeInfo(); liveText(); if (focus) document.querySelector('.studio').scrollIntoView({ block: 'start' });
 }
-function sidePanel(hide, early) { document.body.classList.toggle('noside', hide); $('side').setAttribute('aria-pressed', hide); const t = hide ? tr('أظهر القائمة (Tab)', 'Show the panel (Tab)') : tr('أخفِ القائمة لتتسع اللوحة (Tab)', 'Hide the panel for a bigger board (Tab)'); $('side').title = t; $('side').setAttribute('aria-label', hide ? tr('إظهار القائمة', 'Show the panel') : tr('إخفاء القائمة', 'Hide the panel')); try { localStorage.setItem('khat-noside', hide ? '1' : ''); } catch { /* private mode */ } if (!early) fit(); }
+function sidePanel(hide, early) { document.body.classList.toggle('noside', hide); $('side').setAttribute('aria-pressed', hide); const t = hide ? tr('أظهر القائمة (Tab)', 'Show the panel (Tab)') : tr('أخفِ القائمة لتتسع اللوحة (Tab)', 'Hide the panel for a bigger board (Tab)'); $('side').title = t; $('side').setAttribute('aria-label', hide ? tr('إظهار القائمة', 'Show the panel') : tr('إخفاء القائمة', 'Hide the panel')); try { localStorage.setItem('khat-noside', hide ? '1' : ''); } catch { /* private mode */ } if (!early) { flyShut(); fit(); if (hide) say1(tr('اضغط مطولًا على أداة لترى خصائصها.', 'Press and hold a tool to see its settings.')); } }
 on($('side'), 'click', () => sidePanel(!document.body.classList.contains('noside')));
 if (localStorage.getItem('khat-noside')) sidePanel(true, true);      // the board is sized later, once it is ready
 function fullscreen(v) { document.body.classList.toggle('full', v); $('full').setAttribute('aria-pressed', v); fit(); }
 const step = d => { let i = T.cells.indexOf(cur) + d; while (T.cells[i] && !wanted(T.cells[i])) i += d; if (T.cells[i]) show(T.cells[i]); };
-function touched(id) { const t = document.querySelector(`.tile[data-id="${CSS.escape(id)}"]`); traced.delete(id); widths.delete(id); store.put(id); if (t && byId.has(id)) thumb(t); measureSoon(); versions.set(id, (versions.get(id) || 0) + 1); freshSoon(); }
+function touched(id) { const t = document.querySelector(`.tile[data-id="${CSS.escape(id)}"]`); traced.delete(id); if (has(id)) stale.add(id); else widths.delete(id); store.put(id); if (t && byId.has(id)) thumb(t); measureSoon(); versions.set(id, (versions.get(id) || 0) + 1); freshSoon(); }
 const versions = new Map();                                 // how often each drawing changed
 function changed() { if (guided !== has(cur.id)) { guided = has(cur.id); paintGuide(gG, scale, cur, false, view); } syncSoon(cur.id); touched(cur.id); redraw(); buttons(); count(); }
 const pos = e => {
@@ -1261,7 +1268,7 @@ const pos = e => {
   return [lim(((e.clientX - r.left) * $('ink').width / r.width - view.x) / scale, cur.w), lim(((e.clientY - r.top) * $('ink').height / r.height - view.y) / scale, T.h), +f.toFixed(2)];
 };
 // Pen options. Pressure only comes from real pens (Apple Pencil, Wacom, S Pen); mouse and finger report none.
-const pen = { v: 2, few: true, pressure: true, tilt: true, angle: 60, steady: 2, rub: 10, rubs: 'ink', slack: .5, path: 'pen', sync: true, preview: true, langs: [], only: null, exact: true, tint: true, nums: true, dots: true, edges: true, anchors: false, ratio: true, coords: true, step: 5, ref: 4, lock: true, liveh: 64, livebig: 220, jpop: true, jmin: false, jbox: null, folds: {} };      // only: draw with the pen alone; null until a pen is seen
+const pen = { v: 2, few: true, pressure: true, tilt: true, angle: 60, steady: 2, rub: 10, rubs: 'ink', slack: .5, path: 'pen', sync: true, preview: true, langs: [], only: null, exact: true, tint: true, nums: true, dots: true, edges: true, anchors: false, ratio: true, coords: true, step: 5, ref: 4, lock: true, flypin: false, liveh: 64, livebig: 220, jpop: true, jmin: false, jbox: null, folds: {} };      // only: draw with the pen alone; null until a pen is seen
 try { const old = JSON.parse(localStorage.getItem('khat-pen') || '{}'); if (old.v !== 2) { delete old.tilt; old.v = 2; } if (old.whole) old.rubs = 'piece'; delete old.whole; Object.assign(pen, old); } catch { /* storage is off */ }      // tilt used to be off unless asked for
 const savePen = () => { try { localStorage.setItem('khat-pen', JSON.stringify(pen)); } catch { /* storage is off */ } };
 // Stabiliser: the ink is pulled by a short string, so tremor inside its length never shows, then eased a little.
@@ -1476,9 +1483,31 @@ on($('clear'), 'click', () => { if (draft?.prev) work.set(cur.id, draft.prev); d
 const toolCursor = () => ({ move: 'default', edit: 'default', erase: 'none', path: pathHot ? 'copy' : 'crosshair' })[tool] || '';      // a loose end shows the pen can take it up
 function setTool(t) {
   pathHot = null; if (t !== 'path') { endPath(false); laid = null; } tool = t; if (t !== 'edit') sel.clear(); if (t !== 'move') picked.clear(); const rub = t === 'erase'; $('size').min = rub ? 1 : 2; $('size').max = rub ? 40 : 16; $('size').value = rub ? pen.rub : inkSize; $('sizev').textContent = +$('size').value;
-  $('ink').style.cursor = toolCursor(); $('tip').hidden = true; rubBar(); nibInfo(); for (const b of $('tool').querySelectorAll('[data-t]')) b.setAttribute('aria-pressed', b.dataset.t === t); pane('tool'); buttons();
+  $('ink').style.cursor = toolCursor(); $('tip').hidden = true; rubBar(); nibInfo(); for (const b of $('tool').querySelectorAll('[data-t]')) b.setAttribute('aria-pressed', b.dataset.t === t); pane('tool'); buttons(); if (fly) flyPlace();
 }
-on($('tool'), 'click', e => { const hit = e.target.closest('[data-t]'); if (hit) setTool(hit.dataset.t); });
+// With the side panel hidden, holding a tool, pressing it again or right-clicking it opens its settings beside it: the panel itself, floating and showing this tool alone
+let fly = false; const noSide = () => document.body.classList.contains('noside');
+function flyOpen(t) {
+  if (!noSide()) return; const first = !fly; fly = true; if (t !== tool || paneNow !== 'tool') setTool(t); document.body.classList.add('fly'); $('flyhead').hidden = false; $('panel').scrollTop = 0; flyPlace(); if (first) { $('panel').classList.remove('pop'); void $('panel').offsetWidth; $('panel').classList.add('pop'); }
+}
+function flyShut() { if (!fly) return; fly = false; document.body.classList.remove('fly'); $('flyhead').hidden = true; $('panel').removeAttribute('style'); $('panel').classList.remove('pop'); for (const b of $('tool').children) b.removeAttribute('aria-expanded'); }
+function flyPlace() {                                       // level with its tool, or above the row of tools on a narrow screen, and always in sight
+  const p = $('panel'), b = $('tool').querySelector(`[data-t=${tool}]`), r = b.getBoundingClientRect(), s = document.querySelector('.studio').getBoundingClientRect(), row = innerWidth <= 900, end = Math.min(s.bottom, innerHeight - (document.body.classList.contains('full') ? 0 : $('bar').offsetHeight)) - 8, top = Math.max(s.top, 0) + 8;
+  for (const q of $('tool').children) if (q === b) q.setAttribute('aria-expanded', 'true'); else q.removeAttribute('aria-expanded'); $('flyname').textContent = b.textContent.trim(); $('flyicon').replaceChildren(b.querySelector('svg').cloneNode(true)); $('flypin').setAttribute('aria-pressed', pen.flypin);
+  if (row) { const t = $('tool').getBoundingClientRect().top; p.style.maxHeight = Math.max(180, Math.min(innerHeight * .6, t - top - 10)) + 'px'; p.style.top = 'auto'; p.style.bottom = s.bottom - t + 10 + 'px'; p.style.transformOrigin = `${r.left + r.width / 2 - s.left - 8}px 100%`; return; }
+  p.style.bottom = 'auto'; p.style.maxHeight = Math.max(200, end - top) + 'px'; const y = Math.max(top, Math.min(r.top - 10, end - p.offsetHeight)); p.style.top = y - s.top + 'px'; p.style.transformOrigin = `${document.dir === 'rtl' ? '0' : '100%'} ${r.top + r.height / 2 - y}px`;
+}
+{
+  let wait = 0, from = null, held = false; const stop = () => { clearTimeout(wait); wait = 0; for (const b of $('tool').children) b.classList.remove('hold'); };
+  on($('tool'), 'pointerdown', e => { held = false; const b = e.target.closest('[data-t]'); if (!b || e.button || !noSide()) return; stop(); from = [e.clientX, e.clientY]; b.classList.add('hold'); wait = setTimeout(() => { stop(); held = true; flyOpen(b.dataset.t); }, 380); });
+  on($('tool'), 'pointermove', e => { if (wait && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 12) stop(); }); for (const t of ['pointerup', 'pointercancel', 'pointerleave']) on($('tool'), t, stop);
+  on($('tool'), 'contextmenu', e => { const b = e.target.closest('[data-t]'); if (!b || !noSide()) return; e.preventDefault(); stop(); if (e.pointerType !== 'mouse') held = true; flyOpen(b.dataset.t); });
+  on($('tool'), 'click', e => { const b = e.target.closest('[data-t]'); if (!b) return; if (held && e.detail) { held = false; return; } held = false; if (noSide() && b.dataset.t === tool) { if (fly) flyShut(); else flyOpen(tool); } else setTool(b.dataset.t); });
+  on(document, 'pointerdown', e => { if (fly && !pen.flypin && !e.target.closest('#panel, #tool, .menu')) flyShut(); }, true);
+  on(document, 'keydown', e => { if (!fly || e.key !== 'Escape' || live || e.target.matches?.('input[type=text], textarea') || document.querySelector('.menu:popover-open')) return; e.preventDefault(); e.stopPropagation(); flyShut(); $('tool').querySelector(`[data-t=${tool}]`).focus({ preventScroll: true }); }, true);
+  on($('flyx'), 'click', flyShut); on($('flypin'), 'click', () => { pen.flypin = !pen.flypin; savePen(); flyPlace(); });
+  new ResizeObserver(() => { if (fly) flyPlace(); }).observe($('p-tool')); on(window, 'resize', () => { if (fly) flyPlace(); });
+}
 on($('ink'), 'pointerleave', () => { if ((draft?.hover || pathHot) && !live) { if (draft) draft.hover = null; pathHot = null; redraw(); } });
 for (const t of ['keydown', 'keyup']) on(document, t, e => {                         // Shift pressed or released while the pointer rests
   if (e.key === 'Shift' && live?.snap) { if (!e.repeat) resnap(t === 'keydown'); return; }
@@ -1594,12 +1623,14 @@ on($('wipe'), 'click', () => {
 });
 
 // ---------- worksheet down and up ----------
-const worksheet = () => Uint8Array.from(atob($('pdf').textContent.trim()), c => c.charCodeAt(0));
+// The sheet and the code that reads it are files of their own, fetched the first time they are needed
+const sheetUrl = new URL(__PDF__, import.meta.url).href;
+async function getReader() { const [m, r] = await Promise.all([import(__READER__), fetch(sheetUrl)]); if (!r.ok) throw new Error('sheet ' + r.status); return new m.Reader(T, new Uint8Array(await r.arrayBuffer()), tr); }
 function download(bytes, type, name) {
   const a = el('a', { href: URL.createObjectURL(new Blob([bytes], { type })), download: name });
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
-on($('get'), 'click', () => download(worksheet(), 'application/pdf', 'Arabic_worksheet.pdf'));
+on($('get'), 'click', () => { const a = el('a', { href: sheetUrl, download: 'Arabic_worksheet.pdf' }); document.body.append(a); a.click(); a.remove(); });
 let reader, busy = false;
 function say(t, v) { const s = $('status'), bar = s.lastElementChild; s.hidden = !t; s.firstElementChild.textContent = t || ''; bar.hidden = v == null; if (v != null) bar.value = v; }
 async function take(files) {
@@ -1607,7 +1638,7 @@ async function take(files) {
   for (const f of files) if (await isBackup(f).catch(() => false)) return restore(f);             // a saved copy of the drawings, not a sheet
   busy = true; $('draw').scrollIntoView({ block: 'start' });
   try {
-    say(tr('أقرأ الملف…', 'Reading the file…'), 0); reader ||= new Reader(T, worksheet());
+    say(tr('أقرأ الملف…', 'Reading the file…'), 0); reader ||= await getReader().catch(e => { console.error(e); throw Object.assign(e, { net: true }); });
     const r = await reader.read(files, (i, n) => say(tr(`أقرأ الصفحة ${i} من ${n}`, `Reading page ${i} of ${n}`), i / n));
     for (const [id, a] of r.ink) {
       const c = byId.get(id), m = crop(a, Math.round(c.w * Q), Math.round(T.h * Q));
@@ -1619,7 +1650,7 @@ async function take(files) {
     if (r.ink.size) { say(tr(`الأشكال المرسومة التي وجدتها: ${r.ink.size}.${bad}`, `Drawn glyphs found: ${r.ink.size}.${bad}`)); await make(); }
     else if (r.read.length) say(tr(`قرأت الورقة ولم أجد فيها رسمًا. إن رسمت في تطبيق آخر فاحفظ الملف بعد الرسم ثم ارفعه.${bad}`, `I read the sheet but found no drawing on it. If you drew in another app, save the file after drawing, then upload it.${bad}`));
     else say(bad.trim() || tr('لا توجد في الملف صفحات رسم من ورقة هذا الموقع.', 'The file has no drawing pages from this site’s sheet.'));
-  } catch (e) { console.error(e); say(tr('تعذّرت قراءة الملف. تأكد أنه PDF أو صورة، وأنه غير محمي بكلمة مرور.', 'Couldn’t read the file. Make sure it is a PDF or an image and isn’t password protected.')); }
+  } catch (e) { console.error(e); say(e.net ? tr('تعذّر تحميل قارئ الورقة. تأكد من اتصالك ثم حدّث الصفحة وأعد المحاولة.', 'Couldn’t load the sheet reader. Check your connection, refresh the page and try again.') : tr('تعذّرت قراءة الملف. تأكد أنه PDF أو صورة، وأنه غير محمي بكلمة مرور.', 'Couldn’t read the file. Make sure it is a PDF or an image and isn’t password protected.')); }
   busy = false;
 }
 on($('file'), 'change', e => { take(e.target.files); e.target.value = ''; });
@@ -1670,7 +1701,7 @@ async function install() {
 async function build(step) {                                // everything drawn -> a font, ready for use on the page
   const todo = T.cells.filter(ready), drawn = new Map(); building = true;
   try {
-    if (join.on) for (let i = 0; i < todo.length; i++) if (joins(todo[i]) && !widths.has(todo[i].id)) { measure(todo[i]); if (i % (step ? 12 : 3) === 0) { step?.(tr('أقيس الوصلات…', 'Measuring the joins…')); await new Promise(r => setTimeout(r)); } }
+    if (join.on) for (let i = 0; i < todo.length; i++) if (joins(todo[i]) && unmeasured(todo[i])) { measure(todo[i]); if (i % (step ? 12 : 3) === 0) { step?.(tr('أقيس الوصلات…', 'Measuring the joins…')); await new Promise(r => setTimeout(r)); } }
     let t = performance.now(); for (let i = 0; i < todo.length; i++) { while (live && !step) await new Promise(r => setTimeout(r, 60)); if (!has(todo[i].id) && !todo[i].blank) continue; const g = glyph(todo[i]); if (g) drawn.set(todo[i].id, g); if (performance.now() - t > 24) { step?.(tr(`أركّب الخط ${Math.round(i / todo.length * 100)}%`, `Building the font ${Math.round(i / todo.length * 100)}%`)); await new Promise(r => setTimeout(r)); t = performance.now(); } }
     if (!drawn.size) return null; lend(drawn); lastDrawn = drawn; await install(); return todo;
   } finally { building = false; }
@@ -1708,8 +1739,9 @@ function liveSize(h = pen.liveh) {
   $('livetry').style.height = want + 'px'; $('livebox').classList.toggle('big', big && !$('livetry').hidden); b.setAttribute('aria-pressed', big); b.title = big ? tr('صغّر المعاينة', 'Make the preview smaller') : tr('كبّر المعاينة', 'Make the preview bigger'); b.setAttribute('aria-label', b.title);
   if (shown === livePx) return; livePx = shown; d.style.setProperty('--livex', shown - LIVE + 'px'); if (!live) fit(); liveFit();
 }
+let fitted = '';
 function liveFit() {                                        // the largest size at which all the text shows; a long text stops shrinking and scrolls
-  const t = $('livetry'); if (t.hidden || !t.clientHeight) return; let lo = 24, hi = Math.max(32, Math.floor(t.clientHeight / 1.95)); const fits = v => { t.style.fontSize = v + 'px'; return t.scrollHeight <= t.clientHeight + 1 && t.scrollWidth <= t.clientWidth + 1; };
+  const t = $('livetry'); if (t.hidden || !t.clientHeight) return; const key = [t.value, t.clientWidth, t.clientHeight, t.style.fontFamily, t.style.fontFeatureSettings].join('|'); if (key === fitted) return; fitted = key; let lo = 24, hi = Math.max(32, Math.floor(t.clientHeight / 1.95)); const fits = v => { t.style.fontSize = v + 'px'; return t.scrollHeight <= t.clientHeight + 1 && t.scrollWidth <= t.clientWidth + 1; };
   if (!fits(hi)) { while (hi - lo > 1) { const m = (lo + hi) >> 1; if (fits(m)) lo = m; else hi = m; } fits(lo); }
 }
 new ResizeObserver(() => liveFit()).observe($('livetry')); on($('livetry'), 'input', liveFit); on(window, 'resize', () => liveSize());

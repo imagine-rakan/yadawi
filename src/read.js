@@ -1,9 +1,9 @@
 // Finds the ink on uploaded worksheet pages: a PDF drawn on with any app, a scan of a printed copy, or phone photos.
-import { tr } from './lang.js';
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 import * as worker from 'pdfjs-dist/legacy/build/pdf.worker.mjs';
 import { Q } from './trace.js';
-globalThis.pdfjsWorker = worker;                                                     // no separate worker file: the site is one page
+globalThis.pdfjsWorker = worker;                                                     // no separate worker file
+let tr = ar => ar;                                                                   // given by the page, so this file does not need the page’s own code
 
 const open = data => pdfjs.getDocument({ data, isEvalSupported: false, verbosity: 0 }).promise;
 const rest = () => new Promise(r => setTimeout(r));
@@ -18,7 +18,7 @@ async function paint(page, width, c) {
 }
 
 export class Reader {
-  constructor(T, worksheet) { this.T = T; this.bytes = worksheet; this.cells = new Map(); for (const c of T.cells) { if (!this.cells.has(c.p)) this.cells.set(c.p, []); this.cells.get(c.p).push(c); } }
+  constructor(T, worksheet, say) { tr = say; this.T = T; this.bytes = worksheet; this.cells = new Map(); for (const c of T.cells) { if (!this.cells.has(c.p)) this.cells.set(c.p, []); this.cells.get(c.p).push(c); } }
   async template(n) {
     this.doc ||= await open(this.bytes.slice());
     if (this.tn !== n) { this.tc = await paint(await this.doc.getPage(n), this.T.W * Q, this.tc); this.tn = n; }
