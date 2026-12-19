@@ -351,3 +351,11 @@ body.fly .tools{display:flex;position:absolute;z-index:7;inset-inline-end:82px;w
 .tools.pop{animation:pop .2s cubic-bezier(.2,.9,.3,1.15)}@keyframes pop{from{opacity:0;transform:scale(.86)}}
 @media(max-width:900px){body.fly .tools{inset-inline:8px;width:auto;max-width:420px;margin-inline:auto}#tool button[aria-expanded]::before{inset-inline-start:50%;top:-23px;margin:0;margin-inline-start:-7px;transform:rotate(-45deg)}html[dir=ltr] #tool button[aria-expanded]::before{transform:rotate(-45deg)}}
 .tools>#flyhead{max-width:none}
+
+#quick{position:absolute;left:12px;bottom:10px;z-index:4;display:none;align-items:center;gap:6px;padding:4px;border-radius:14px;background:var(--card,var(--soft));box-shadow:0 4px 18px #0003}
+body.noside #quick:not([hidden]){display:flex}#quicklook{display:flex;gap:6px}#quicklook[hidden]{display:none}#quick .seg{display:flex;padding:0;background:none;gap:2px;width:auto}#quick .seg+.seg{border-inline-start:1px solid var(--line,#8884);padding-inline-start:6px;border-radius:0}
+#quick button{width:40px;min-height:40px;padding:0;border-radius:10px;justify-content:center;background:none;color:inherit}#quick button[aria-pressed=true]{background:var(--sel);color:var(--selt)}#quick>button{background:var(--soft)}
+@media(max-width:900px){#quick:not([hidden]){display:flex}}
+body.noside #paper:has(#quick:not([hidden])) #zoom{bottom:68px}
+@media(max-width:900px){#paper:has(#quick:not([hidden])) #zoom{bottom:68px}}
+@media(max-width:560px){#quick{left:50%;transform:translateX(-50%);bottom:4px;gap:2px}#paper:has(#quick:not([hidden])) #hud{bottom:60px}#quick button{width:36px}#paper:has(#quick:not([hidden])) #zoom{bottom:60px}}

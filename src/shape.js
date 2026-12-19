@@ -75,7 +75,7 @@ export function erase(items, cut, level = 0) {
 /** Everything as outlines; strokes that touch become one. Copies stay copies. */
 export function toShapes(items, mask, level = 0) {
   const l = flat(items, mask, level), own = l.filter(s => s.m !== 'copy'), strokes = own.some(s => s.m !== 'shape'), w = own.find(s => s.w)?.w;
-  return [...l.filter(s => s.m === 'copy').map(s => ({ ...s, items: toShapes(s.items, s.mask, level), mask: null })), ...(strokes ? outline(own, level).map(s => ({ ...s, ...(w && { w }) })) : own.map(s => ({ ...s, loops: s.loops.map(o => { if (o.nodes && o.nl === level) return o; const N = fitLoop(o.p, .12); return N ? { closed: 1, nodes: N, nl: level, p: curve(N, true) } : o; }) })))];
+  return [...l.filter(s => s.m === 'copy').map(s => ({ ...s, items: toShapes(s.items, s.mask, level), mask: null })), ...(strokes ? outline(own, level).map(s => ({ ...s, ...(w && { w }) })) : own.map(s => ({ ...s, loops: s.loops.map(o => { if (o.nodes && (o.ex || o.nl === level)) return o; const N = fitLoop(o.p, .12); return N ? { closed: 1, nodes: N, nl: level, p: curve(N, true) } : o; }) })))];
 }
 export const onlyShapes = (items, mask) => !mask && items.every(s => s.m === 'snap' || (s.m === 'shape' && s.loops.every(l => l.nodes)) || (s.m === 'copy' && onlyShapes(s.items, s.mask)));
 

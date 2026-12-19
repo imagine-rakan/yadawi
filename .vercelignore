@@ -4,3 +4,4 @@ node_modules
 *.mjs
 package*.json
 README.md
+assets/folder-*.js
