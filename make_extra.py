@@ -24,6 +24,17 @@ def page_code(n, code=G.page_code):
 
 
 G.page_code = page_code
+# The font has no joined forms for the letters with a high hamza and shows the isolated ones instead (and leaves yeh without its dots at the start of a word).
+# They are put together here: the joined letter, a little kashida where there is no room, and the hamza. text: joined letter, room, where the hamza goes, width
+HAMZA = {Z + 'ٵ': (Z + 'ـا', 95, None), Z + 'ٶ': (Z + 'ــو', 290, None), Z + 'ٷ': (Z + 'ــۇ', 290, None), Z + 'ٸ': (Z + 'ي', 250, None), Z + 'ٸ' + Z: (Z + 'ـي' + Z, 120, None), 'ٸ' + Z: ('ي' + Z, 120, 501)}
+
+
+def joined(text, shape=B.shape):
+    if text not in HAMZA: return shape(text)
+    t, x, w = HAMZA[text]; run, adv = shape(t); return [q for q in run if q[0] != 'space'] + [(shape('ٴ')[0][0][0], x, 30)], w or adv
+
+
+B.shape = joined
 real_cell, real_shape = B.form_cell, B.shape
 
 

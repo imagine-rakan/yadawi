@@ -26,6 +26,7 @@ function ligature(list) {                                  // [{from:[gid..], to
     return tbl(s.length, ...s.map(l => new Buf().u16(l.to, l.from.length, ...l.from.slice(1))));
   }));
 }
+const multiple = map => { const k = [...map.keys()].sort(num); return tbl(1, coverage(k), k.length, ...k.map(g => new Buf().u16(map.get(g).length, ...map.get(g)))); };      // one glyph -> several
 const lookup = (type, flag, ...subs) => tbl(type, flag, subs.length, ...subs);
 function layout(lookups, feats) {                          // feats: [[tag, [lookup indices]]]
   feats = feats.slice().sort((a, b) => a[0] < b[0] ? -1 : 1);
@@ -53,6 +54,7 @@ function markPos(marks, bases, classes) {                  // marks: gid -> {c,x
 
 function glyf(g) {
   const o = new Buf(); if (!g.contours?.length) return o;
+  if (g.parts) { o.u16(-1, ...g.box); g.parts.forEach(([i, x, y], k) => o.u16(k < g.parts.length - 1 ? 0x23 : 3, i, x, y)); return o.pad(); }      // put together from other glyphs
   const P = g.contours.flat(); let e = -1;
   o.u16(g.contours.length, ...g.box); for (const c of g.contours) o.u16(e += c.length);
   o.u16(0); for (const p of P) o.u8(p.on ? 1 : 0);
@@ -78,7 +80,7 @@ function nameTable(family, date) {
 }
 
 /** glyphs: [{name, adv, contours, box, cls}] with glyphs[0] = .notdef; uni: Map(code -> gid) */
-export function writeTTF({ glyphs, uni, gsub, feats, pos, family }) {
+export function writeTTF({ glyphs, uni, gsub, feats, pos, family }) {      // a glyph with parts: [[gid, x, y]..] is made of those, and its contours are only what they come to
   const UPM = 1000, n = glyphs.length, T = {};
   const G = glyphs.map(g => ({ adv: 0, box: [0, 0, 0, 0], contours: [], ...g }));
   const ink = G.filter(g => g.contours.length);
@@ -90,7 +92,8 @@ export function writeTTF({ glyphs, uni, gsub, feats, pos, family }) {
   T.head = new Buf().u32(0x10000, 0x10000, 0, 0x5F0F3CF5).u16(3, UPM).u32(hi32, now, hi32, now).u16(lo(0), lo(1), hi(2), hi(3), 0, 8, 2, 1, 0);
   T.hhea = new Buf().u32(0x10000).u16(asc, desc, 0, Math.max(...G.map(g => g.adv)), lo(0), Math.min(0, ...ink.map(g => g.adv - g.box[2])), hi(2), 1, 0, 0, 0, 0, 0, 0, 0, n);
   T.hmtx = new Buf(); for (const g of G) T.hmtx.u16(g.adv, g.contours.length ? g.box[0] : 0);
-  T.maxp = new Buf().u32(0x10000).u16(n, Math.max(0, ...G.map(g => g.contours.flat().length)), Math.max(0, ...G.map(g => g.contours.length)), 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0);
+  const most = (l, f) => l.reduce((m, g) => Math.max(m, f(g)), 0), plain = G.filter(g => !g.parts), made = G.filter(g => g.parts), pts = g => g.contours.reduce((s, c) => s + c.length, 0), cs = g => g.contours.length;
+  T.maxp = new Buf().u32(0x10000).u16(n, most(plain, pts), most(plain, cs), most(made, pts), most(made, cs), 1, 0, 0, 0, 0, 0, 0, most(made, g => g.parts.length), made.length ? 2 : 0);
   const codes = [...uni.keys()].sort(num);
   T['OS/2'] = new Buf().u16(4, Math.round(G.reduce((s, g) => s + g.adv, 0) / n), 400, 5, 0, 650, 600, 0, 75, 650, 600, 0, 350, 50, 300, 0).u8(0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
     .u32(1 << 6 | 1, 0, 0, 0).tag('NONE').u16(0x40, codes[0], codes.at(-1), asc, desc, 0, asc, -desc).u32(1 << 6 | 1, 0).u16(450, 700, 0, 32, 4);
@@ -103,7 +106,8 @@ export function writeTTF({ glyphs, uni, gsub, feats, pos, family }) {
   if (pos) {
     const l = [], f = [], put = (tag, ...a) => f.push([tag, [l.push(lookup(...a)) - 1]]);
     if (pos.kern) put('kern', 2, 8, pairPos(pos.kern));                                   // looks past vowel marks
-    if (pos.marks) { put('mark', 4, 0, markPos(pos.marks, pos.bases, 2)); put('mkmk', 6, 0, markPos(pos.marks, pos.mk, 2)); }
+    const mark = []; if (pos.marks) mark.push(l.push(lookup(4, 0, markPos(pos.marks, pos.bases, 2))) - 1); if (pos.dots) mark.push(l.push(lookup(4, 0, ...pos.dots.map(q => markPos(q.marks, q.bases, 1)))) - 1); if (mark.length) f.push(['mark', mark]);
+    if (pos.marks) { put('mkmk', 6, 0, markPos(pos.marks, pos.mk, 2)); }
     T.GPOS = layout(l, f);
   }
   const tags = Object.keys(T).sort(), k = tags.length, p = 2 ** Math.floor(Math.log2(k)) * 16;
@@ -115,4 +119,4 @@ export function writeTTF({ glyphs, uni, gsub, feats, pos, family }) {
   const out = Uint8Array.from(o.b), adj = (0xB1B0AFBA - sum(out)) >>> 0;
   new DataView(out.buffer).setUint32(head + 8, adj); out.asc = asc; return out;
 }
-export { single, ligature, lookup };
+export { single, multiple, ligature, lookup };

@@ -7,17 +7,17 @@ export class BackupError extends Error { constructor(why) { super(why); this.why
 
 const within = (v, a, b, or) => num(v) ? Math.round(Math.max(a, Math.min(b, v))) : or;
 export function roomOf(d) {                                // spacing as kept or read back: {track, space, side, kern}, all in font units
-  const o = { track: within(d?.track, -120, 300, 0), space: within(d?.space, 60, 900, 260), side: {}, kern: {}, anc: {} };
+  const o = { track: within(d?.track, -120, 300, 0), space: within(d?.space, 60, 900, 260), side: {}, kern: {}, anc: {}, lift: {} };
   for (const [k, v] of Object.entries(d?.side || {})) if (Array.isArray(v)) { const s = [within(v[0], -300, 500, 0), within(v[1], -300, 500, 0)]; if (s[0] || s[1]) o.side[k] = s; }
   for (const [k, v] of Object.entries(d?.kern || {})) { const n = within(v, -500, 500, 0); if (n && k.split('\n').length === 2) o.kern[k] = n; }
-  for (const [k, v] of Object.entries(d?.anc || {})) if (Array.isArray(v)) { const s = [0, 1].map(i => Array.isArray(v[i]) && v[i].length === 2 && v[i].every(num) ? v[i].map(n => Math.max(-2000, Math.min(2000, n))) : null); if (s[0] || s[1]) o.anc[k] = s; }      // where marks sit, in points on the sheet
+  for (const of of ['anc', 'lift']) for (const [k, v] of Object.entries(d?.[of] || {})) if (Array.isArray(v)) { const s = [0, 1].map(i => Array.isArray(v[i]) && v[i].length === 2 && v[i].every(num) ? v[i].map(n => Math.max(-2000, Math.min(2000, n))) : null); if (s[0] || s[1]) o[of][k] = s; }      // where marks sit, in points on the sheet, and how far the dots were carried along with them
   return o;
 }
 
 export async function pack({ cells, own, join, name, room }) {    // cells: [id, {strokes, mask, simp}]
   const masks = [], at = new Map(), put = m => { if (!m) return null; if (!at.has(m)) { at.set(m, masks.length); masks.push({ x: m.x, y: m.y, w: m.w, h: m.h, a: b64(m.a) }); } return at.get(m); };
   const items = l => l.filter(s => s.m !== 'snap').map(s => s.m === 'copy' ? { ...s, items: items(s.items), mask: put(s.mask) } : s);
-  const out = cells.map(([id, w]) => [id, { strokes: items(w.strokes), mask: put(w.mask), simp: w.simp || 0, ...(w.jn && { jn: w.jn }) }]);
+  const out = cells.map(([id, w]) => [id, { strokes: items(w.strokes), mask: put(w.mask), simp: w.simp || 0, ...(w.nd && { nd: 1 }), ...(w.jn && { jn: w.jn }) }]);
   const text = JSON.stringify({ yadawi: 1, date: new Date().toISOString(), name, join: { on: join.on, w: join.w, len: join.len, cap: join.cap, cut: join.cut, raw: !!join.raw, mine: join.mine || {}, over: join.over || {} }, room, own, cells: out, masks });
   const blob = new Blob([text]); if (typeof CompressionStream === 'undefined') return blob;
   return through(blob, new CompressionStream('gzip')).blob();
@@ -42,7 +42,7 @@ function items(list, mask, deep = 0) {
   });
 }
 const grips = jn => { const l = ['r', 'l'].filter(k => [jn?.[k]?.x, jn?.[k]?.ax, jn?.[k]?.ay].every(num)); return l.length ? Object.fromEntries(l.map(k => [k, { x: jn[k].x, ax: jn[k].ax, ay: jn[k].ay }])) : null; };
-const overOf = o => { const out = {}; if (o && typeof o === 'object' && !Array.isArray(o)) for (const [k, v] of Object.entries(o)) if (k.length < 80 && Array.isArray(v) && v.length === 2 && v.every(n => typeof n === 'number' && isFinite(n))) { const s = v.map(n => Math.round(Math.max(-3000, Math.min(0, n)))); if (s[0] || s[1]) out[k] = s; } return out; };
+const overOf = o => { const out = {}; if (o && typeof o === 'object' && !Array.isArray(o)) for (const [k, v] of Object.entries(o)) if (k.length < 80 && Array.isArray(v) && v.length === 2 && v.every(n => typeof n === 'number' && isFinite(n))) { const s = v.map(n => Math.round(Math.max(-3000, Math.min(300, n)))); if (s[0] || s[1]) out[k] = s; } return out; };
 export async function unpack(file) {
   let d; const h = new Uint8Array(await file.slice(0, 2).arrayBuffer()), zip = h[0] === 0x1f && h[1] === 0x8b;
   if (zip && typeof DecompressionStream === 'undefined') throw new BackupError('old');
@@ -52,7 +52,7 @@ export async function unpack(file) {
     try { const a = Uint8Array.from(atob(m.a), c => c.charCodeAt(0)); return [m.x, m.y, m.w, m.h].every(Number.isInteger) && m.w > 0 && m.h > 0 && a.length === m.w * m.h ? { x: m.x, y: m.y, w: m.w, h: m.h, a } : null; } catch { return null; }
   }), mask = i => { if (i == null) return null; if (!masks[i]) throw 0; return masks[i]; };
   const cells = []; let lost = 0;
-  for (const e of d.cells) try { const [id, w] = e; if (typeof id !== 'string') throw 0; cells.push([id, { strokes: items(w.strokes, mask), mask: mask(w.mask), simp: num(w.simp) ? Math.max(0, Math.min(10, w.simp)) : 0, jn: grips(w.jn), redo: [] }]); } catch { lost++; }
+  for (const e of d.cells) try { const [id, w] = e; if (typeof id !== 'string') throw 0; cells.push([id, { strokes: items(w.strokes, mask), mask: mask(w.mask), simp: num(w.simp) ? Math.max(0, Math.min(10, w.simp)) : 0, nd: w.nd ? 1 : 0, jn: grips(w.jn), redo: [] }]); } catch { lost++; }
   const own = (Array.isArray(d.own) ? d.own : []).filter(o => typeof o?.t === 'string' && o.t && [...o.t].length <= 24 && (!o.blank || num(o.adv)))
     .map(o => ({ id: 'own:' + o.t, t: o.t, n: String(o.n || o.t).slice(0, 60), ...(o.blank && { blank: true, adv: Math.max(0, Math.min(2000, o.adv)) }) }));
   return { cells, own, lost, room: d.room ? roomOf(d.room) : null, name: typeof d.name === 'string' ? d.name.slice(0, 40) : '', join: d.join && typeof d.join.on === 'boolean' ? { on: d.join.on, w: num(d.join.w) ? Math.max(2, Math.min(16, d.join.w)) : null, len: num(d.join.len) ? Math.max(2, Math.min(24, d.join.len)) : 6, cap: ['flat', 'bevel', 'round'].includes(d.join.cap) ? d.join.cap : 'flat', cut: num(d.join.cut) ? Math.max(.1, Math.min(.5, d.join.cut)) : .25, raw: d.join.raw === true, mine: d.join.mine && typeof d.join.mine === 'object' && !Array.isArray(d.join.mine) ? Object.fromEntries(Object.entries(d.join.mine).filter(([k, v]) => typeof v === 'boolean' && k.length < 80)) : {}, over: overOf(d.join.over) } : null };
