@@ -9,7 +9,7 @@ from fontTools.pens.transformPen import TransformPen
 
 cells, page = [], [0]
 real_frame, real_cell = G.frame, B.form_cell
-PAGES = 112                                                  # with the pages that make_extra.py adds after these
+PAGES = 146                                                  # with the pages that make_extra.py adds after these
 
 
 def page_code(n):

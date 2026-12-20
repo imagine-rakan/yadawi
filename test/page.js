@@ -44,5 +44,11 @@
     own.splice(0); syncOwn(); work.clear(); spent.clear(); draw(L('د'), line([50, 50], [90, 80])); show(L('د')); const q = part(), d = look(L('د')); eq(q.id, p.id, 'same code as on the other device'); eq(q.n, p.n, 'same name'); await restore(f); await wait(1200); eq(look(L('د')), d, 'changed by the other device'); eq(own.length, 2, 'both parts'); eq(comps(L('ا'))[0].src === q.id, false, 'tied to the wrong part');
     const b = all(); await restore(f); await wait(1200); eq(own.length, 2, 'restored twice'); eq(all(), b, 'restored twice');
   });
+  await test('every letter has both swash forms, with one body and shared dots', async () => {
+    const sw = (t, f) => byId.get(`swash:${t}:${f}`), l = T.cells.filter(c => c.k === 'swash'); const n = 2 * (35 + Object.keys(X.names).length); eq(l.length, n, 'cells'); eq(new Set(l.map(c => c.id)).size, n, 'ids'); eq(new Set(l.map(c => [c.p, c.x, c.y].join())).size, n, 'places on the sheet'); eq(l.filter(c => !(c.p > 0 && c.p <= T.pages)).length, 0, 'pages'); eq(l.filter(c => places(c).slots.length !== places(L(c.t, c.f)).slots.length).length, 0, 'dots as on the letter');
+    const p = [[200, 72], [170, 85], [136, 68]]; show(sw('ب', 'fin')); draw(cur, line(...p)); spread(); await wait(1000); for (const t of 'بتث') eq(has(sw(t, 'fin').id), true, t); eq(has(sw('پ', 'fin').id), false, 'a language not chosen'); pen.langs = ['fa']; spread(); await wait(1000); eq(has(sw('پ', 'fin').id), true, 'پ'); pen.langs = []; eq(has(L('ت', 'fin').id), false, 'kept to the swashes'); eq(dotted(sw('ب', 'fin'), work.get('swash:ب:fin')), true, 'dot');
+    draw(byId.get('dots:2'), line([75, 70], [95, 70])); draw(L('ت'), line([114, 58], [57, 63])); draw(L('ا', 'fin'), line([80, 30], [80, 80])); draw(L('ت', 'fin'), line([122, 72], [51, 68])); await wait(1500); dress(sw('ت', 'fin')); eq(ready(sw('ت', 'fin')), true, 'ready');
+    const a = look(sw('ت', 'fin')); draw(sw('ب', 'fin'), line([200, 72], [170, 100], [136, 68])); syncSoon('swash:ب:fin'); await wait(1500); eq(look(sw('ت', 'fin')) === a, false, 'body follows'); await build(); const id = o => font.shape('بت', { swash: o })[1].id; eq(id(false), 'letter:ت:fin', 'in the font, off'); eq(id(true), 'swash:ت:fin', 'in the font, on');
+  });
   await fetch('/', { method: 'POST', body: JSON.stringify(out) });
 })();

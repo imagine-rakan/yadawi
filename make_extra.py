@@ -2,7 +2,8 @@
 """Cells beyond the first 52 pages of the worksheet -> src/extra.json, and their pages, added to src/worksheet.pdf. Run make_template.py first.
  - every sister of a worksheet ligature (the worksheet has ـبن; here are ـتن ـثن ـنن ـين ـئن)
  - letters, digits and signs of other languages written in the Arabic script
- - shadda together with a vowel, and the marks the worksheet leaves out"""
+ - shadda together with a vowel, and the marks the worksheet leaves out
+ - a swash for every letter that has none on the pages before. Only their places go to extra.json: the app takes the rest from the letter itself"""
 import io, itertools, json, os, re, sys, unicodedata, zlib
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.dirname(HERE))
 import build_sample as B
@@ -15,7 +16,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfgen import canvas
 
 Z = B.ZWJ
-FIRST, PAGES = 52, 112                                       # pages before these, and in all; PAGES stands in make_template.py too
+FIRST, PAGES = 52, 146                                       # pages before these, and in all; PAGES stands in make_template.py too
 
 
 def page_code(n, code=G.page_code):
@@ -47,7 +48,7 @@ class Sheet:
         for y in [s.t0] + [s.top - i*B.ROW_H for i in range(rows+1)]: B.line(c, B.MX, y, B.W-B.MX, y, B.GRID, .7)
         for x in (B.MX, lx, B.W-B.MX): B.line(c, x, s.t0, x, bot, B.GRID, .7)
         if not s.wide:
-            for i in (1, 2, 3): B.line(c, lx-i*G.FW, s.t0 if not s.flow else s.top, lx-i*G.FW, bot, B.GRID, .7)
+            for i in (2,) if s.kind in SWASH else (1, 2, 3): B.line(c, lx-i*G.FW, s.t0 if not s.flow else s.top, lx-i*G.FW, bot, B.GRID, .7)
         B.legend(c); c.showPage(); s.kind = None
     def start(s, kind, flow, sub, title):
         new = s.seen != kind if hasattr(s, 'seen') else True; s.end(); s.n += 1; s.seen = s.kind = kind; s.flow = flow; s.row = s.col = 0; s.open = s.wide = False
@@ -56,7 +57,20 @@ class Sheet:
         G.head(s.c, lx+B.LETTER_W/2, s.top+8.5, *(('Set', 'المجموعة') if flow else ('Letter', 'الحرف')))
         if flow: G.head(s.c, (B.MX+lx)/2, s.top+8.5, *title)
         else:
-            for i, (_, en, ar) in enumerate(B.COLS): G.head(s.c, lx-(i+.5)*G.FW, s.top+8.5, en, ar)
+            for i, (en, ar) in enumerate([('Isolated swash', 'منفصل'), ('Final swash', 'نهاية الكلمة')] if kind in SWASH else [q[1:] for q in B.COLS]): G.head(s.c, lx-(i+.5)*G.FW*(2 if kind in SWASH else 1), s.top+8.5, en, ar)
+    def label(s, t, n):
+        """the letter at the start of a row; returns the top of the row"""
+        c, lx = s.c, B.W - B.MX - B.LETTER_W; s.open = True; y = s.top - s.row*B.ROW_H; en = unicodedata.name(t).replace('ARABIC LETTER ', '').title()
+        cx = lx + B.LETTER_W/2; ar2, en2 = ('يتصل من اليمين فقط', 'Joins on the right only') if t in ro or t in G.RIGHT_ONLY else ('يتصل من الجهتين', 'Joins both sides')
+        G.fit(c, t, cx, y-18, y-80, 90, 62, B.TEXT); B.draw_ar(c, n, cx, y-97, 14, B.TEXT); B.txt(c, en, cx, y-117, min(9, 9*108/pdfmetrics.stringWidth(en, 'UIB', 9)), B.TEXT, 'UIB', 'm'); B.draw_ar(c, ar2, cx, y-132, 10, B.SUB); B.txt(c, f'{en2}  ·  U+{ord(t):04X}', cx, y-144, 6.5, B.SUB, 'UI', 'm')
+        return y
+    def swash(s, kind, t, form, f, n):
+        if form == 'iso':
+            if s.kind and s.open: s.row += 1; s.open = False
+            if s.kind != kind or s.row == 3: s.start(kind, False, (SWASH[kind] + '.   Grey is the normal form, for size and joining only: draw your own swash around it.', '', ''), None)
+            s.label(t, n)
+        y = s.top - s.row*B.ROW_H; x = B.W - B.MX - B.LETTER_W - (1 if form == 'iso' else 2)*B.FORM_W; real_cell(s.c, x, y, form, dict(f))
+        B.txt(s.c, f'uni{ord(t):04X}' + ('.fina' if form == 'fin' else '') + '.swsh', x+B.FORM_W-5, y-B.ROW_H+5, 6, B.SUB, 'UI', 'r'); return [s.n, R(x), R(B.H - y)]
     def place(s, kind, t, form, f, n):
         """draws one cell and returns page, x, y"""
         c, lx = s.c, B.W - B.MX - B.LETTER_W; size = B.FORM_W
@@ -65,9 +79,7 @@ class Sheet:
             if getattr(s, 'key', None) != key or s.kind is None:
                 if s.kind and s.open: s.row += 1; s.open = False
                 if s.kind != 'Letters of other languages' or s.row == 3 or s.wide != (size > 200): s.start('Letters of other languages', False, ('Letters of other languages. Draw only the ones your languages use.', '', ''), None); s.wide = size > 200
-                s.key = key; s.open = True; y = s.top - s.row*B.ROW_H; en = unicodedata.name(t).replace('ARABIC LETTER ', '').title()
-                cx = lx + B.LETTER_W/2; ar2, en2 = ('يتصل من اليمين فقط', 'Joins on the right only') if t in ro else ('يتصل من الجهتين', 'Joins both sides')
-                G.fit(c, t, cx, y-18, y-80, 90, 62, B.TEXT); B.draw_ar(c, n, cx, y-97, 14, B.TEXT); B.txt(c, en, cx, y-117, min(9, 9*108/pdfmetrics.stringWidth(en, 'UIB', 9)), B.TEXT, 'UIB', 'm'); B.draw_ar(c, ar2, cx, y-132, 10, B.SUB); B.txt(c, f'{en2}  ·  U+{ord(t):04X}', cx, y-144, 6.5, B.SUB, 'UI', 'm')
+                s.key = key; y = s.label(t, n)
                 if t in ro:
                     for i in (1, 2): G.no_form(c, lx-(i+1)*G.FW, y)
             y = s.top - s.row*B.ROW_H; i = ['iso', 'ini', 'med', 'fin'].index(form); x = lx - (i+1)*size if size < 200 else lx - (i % 2 + 1)*size - 8
@@ -92,6 +104,7 @@ class Sheet:
         s.end(); assert s.n == PAGES, s.n; return s.c.getpdfdata()
 
 
+SWASH = {'More swashes': 'Swash (swsh): the letters that share a body with the ones on the pages before, and the rest', 'Swashes of other languages': 'Swash (swsh): letters of other languages. Draw only the ones your languages use'}
 sheet = Sheet()
 board = canvas.Canvas(io.BytesIO(), pagesize=(B.W, B.H))            # the sample draws on this; only the geometry is kept
 CMAP = B.TT.getBestCmap()
@@ -166,6 +179,7 @@ def cell(kind, t, form, f, **more):
 
 def rows(kind, t, ks, like, **more):
     forms = {k: analyse((Z if k in ('med', 'fin') else '') + t + (Z if k in ('ini', 'med') else ''), k, like) for k in ks}
+    if kind == 'letter': FORMS[t] = forms
     B.FORM_W, B.BASE_OFF = G.FW, G.STD
     try: B.BASE_OFF = G.baseline_for(dict(char=t, forms=forms))
     except AssertionError: skipped.append(t); return
@@ -175,7 +189,7 @@ def rows(kind, t, ks, like, **more):
 
 have = lambda t: all(ord(c) in CMAP for c in t)
 langs = lambda chars: [l[0] for l in LANGS if all(c in l[2]+l[3] for c in chars)]
-names, ro = {}, ''
+names, ro, FORMS = {}, '', {}
 for ch, n, like in LETTERS:
     if not have(ch): skipped.append(ch); continue
     names[ch] = n; r = right_only(ch); ro += ch if r else ''
@@ -222,8 +236,18 @@ for t, n in MARKS:
     if not ink: skipped.append(n); continue
     B.BASE_OFF = min(max(G.STD, -min(ys)*B.S + 2), B.DRAW_H - max(ys)*B.S - 2); cell('mark', t, 'iso', f, ex='mark', n=n); out[-1]['num'] = []; B.BASE_OFF = G.STD
 
+# ---- swashes: the cell of the letter, twice as wide, with the letter in the middle ----
+where = {o['id']: o for o in json.load(open(os.path.join(HERE, 'src', 'template.json'), encoding='utf8'))['cells'] + out}; swash = {}
+for kind, l in zip(SWASH, ([t for t in 'اأإآتثجخدذزشضطظغةؤىئ'], list(names))):
+    for t in l:
+        for k in ('iso', 'fin'):
+            o = where[f'letter:{t}:{k}']; B.FORM_W, B.JOIN_X, B.BASE_OFF = G.FW*2, 850 if t == 'ڪ' else 440, B.DRAW_H - o['base']; f = dict(FORMS[t][k] if t in FORMS else G.form(t, k))
+            swash[f'swash:{t}:{k}'] = sheet.swash(kind, t, k, f, names.get(t) or G.NAME[t][0])
+            B.form_cell(board, 0, B.H, k, f); g = f['_geo']; x = (B.FORM_W - o['w'])/2; assert all(abs(a+x-u) < .02 and abs(b-B.H+v) < .02 for (a, b), (u, v, *_) in zip(o['num'], g['nums'])), t      # what the app works out is what is printed
+B.FORM_W, B.JOIN_X, B.BASE_OFF = G.FW, 440, G.STD
+
 assert len({o['id'] for o in out}) == len(out)
-json.dump(dict(pages=PAGES, names=names, rightOnly=ro, langs=[[a, b] for a, b, *_ in LANGS], cells=out), open(os.path.join(HERE, 'src', 'extra.json'), 'w', encoding='utf8'), ensure_ascii=False, separators=(',', ':'))
+json.dump(dict(pages=PAGES, names=names, rightOnly=ro, langs=[[a, b] for a, b, *_ in LANGS], swash=swash, cells=out), open(os.path.join(HERE, 'src', 'extra.json'), 'w', encoding='utf8'), ensure_ascii=False, separators=(',', ':'))
 from collections import Counter
 print(Counter((o['k'], o['ex']) for o in out), os.path.getsize(os.path.join(HERE, 'src', 'extra.json'))); print('right only', ro); print('skipped', skipped)
 

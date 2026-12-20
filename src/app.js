@@ -27,6 +27,15 @@ function cellOf(o) { const base = T.cells[0], w = [...o.t].length > 1 ? 337.95 :
 for (const o of own) { const c = cellOf(o); T.cells.push(c); byId.set(c.id, c); }
 // Dots, the hamza and the marks of other languages are drawn once, in places of their own, and every letter takes its dots from there. They are not glyphs, so they stay out of T.cells.
 const movePath = (d, x, y) => d.replace(/([A-Z])([^A-Z]*)/g, (_, c, l) => c + (l.match(/-?[\d.]+/g) || []).map((v, i) => +(+v + (c === 'H' ? x : c === 'V' ? y : i % 2 ? y : x)).toFixed(2)).join(' '));
+// The first pages have a swash for one letter of each body only. The other letters get theirs here: the model of the letter itself, in the middle of the wider swash cell. X.swash: its page and place there.
+{
+  const ORDER = 'اأإآبتثجحخدذرزسشصضطظعغفقكلمنهةوؤيىئ', i = T.cells.findIndex(c => c.k === 'swash'), w = T.cells[i].w;
+  const l = [...ORDER, ...Object.keys(X.names)].flatMap(t => ['iso', 'fin'].map(f => {
+    const id = `swash:${t}:${f}`, c = byId.get(`letter:${t}:${f}`), x = (w - c.w) / 2, to = v => v == null ? v : v + x; if (byId.has(id)) return byId.get(id);
+    const [p, px, py] = X.swash[id], n = { ...c, id, k: 'swash', ex: c.ex || 'swash', p, x: px, y: py, w, path: movePath(c.path, x, 0), l0: to(c.l0), r0: to(c.r0), b0: to(c.b0), b1: to(c.b1), jr: to(c.jr), red: c.red.map(q => [q[0] + x, q[1]]), num: c.num.map(q => [q[0] + x, q[1]]) }; byId.set(id, n); return n;
+  }));
+  T.cells.splice(i, T.cells.filter(c => c.k === 'swash').length, ...l);
+}
 const needsOf = k => k === 4 ? 1 : k === '^' ? 'v' : k;      // the drawing a kind of mark is made of
 const far = (a, b) => a.reduce((n, v, i) => n + Math.abs(v - b[i]), 0);
 const DOTS = [[1, 'ن', tr('نقطة', 'One dot')], [2, 'ت', tr('نقطتان', 'Two dots')], [3, 'ث', tr('ثلاث نقاط', 'Three dots')], ['h', 'أ', tr('همزة', 'Hamza')], ['m', 'آ', tr('مدّة', 'Madda')], ['k', 'ك', tr('علامة الكاف', 'Kaf mark')], ['g', 'گ', tr('شرطة الگاف', 'Gaf bar')], ['t', 'ٹ', tr('طاء صغيرة', 'Small tah')], ['o', 'ټ', tr('حلقة', 'Ring')], ['v', 'ڵ', tr('سبعة صغيرة', 'Small v')], ['u', 'ۇ', tr('ضمّة', 'Small damma')], ['i', 'ۈ', tr('ألف صغيرة', 'Small alef')], ['w', 'ٲ', tr('همزة متموجة', 'Wavy hamza')], ['s', 'ٱ', tr('همزة الوصل', 'Wasla')]].map(([dn, ch, n]) => {
@@ -36,7 +45,7 @@ const DOTS = [[1, 'ن', tr('نقطة', 'One dot')], [2, 'ت', tr('نقطتان',
   return { id: 'dots:' + dn, k: 'dots', dn, t: '', f: 'iso', n, takers: takers.filter(c => c.ex === 'lang'), langs: typeof dn === 'number' || takers.some(c => c.ex !== 'lang') ? null : [...new Set(takers.flatMap(c => c.langs))], p: 0, w, base: base.base, zoom: 3, path: movePath(l.map(q => q.d).join(''), w / 2 - at(0), T.h / 2 - at(1)), l0: w / 2 - 20, r0: w / 2 + 20, b0: w / 2 - 20, b1: w / 2 + 20, red: [], num: [] };
 }); for (const c of DOTS) byId.set(c.id, c);
 const GROUPS = [['letter', tr('الحروف', 'Letters')], ['dots', tr('النقاط والهمزة', 'Dots and hamza')], ['ext', tr('لغات أخرى', 'Other languages')], ['lig', tr('التراكيب', 'Ligatures')], ['swash', tr('السواش', 'Swashes')], ['digit', tr('الأرقام', 'Digits')], ['sign', tr('الترقيم والرموز', 'Punctuation')], ['mark', tr('التشكيل', 'Marks')], ['own', tr('محارفي', 'My glyphs')]];
-const sect = c => c.ex === 'lang' ? 'ext' : c.k;               // the tab a cell lives under
+const sect = c => c.ex === 'lang' && c.k !== 'swash' ? 'ext' : c.k;               // the tab a cell lives under
 const FORM = { iso: tr('منفصل', 'On its own'), ini: tr('أول الكلمة', 'Start of a word'), med: tr('وسط الكلمة', 'Middle of a word'), fin: tr('آخر الكلمة', 'End of a word') };
 const title = c => c.k === 'own' || c.k === 'dots' ? c.n : c.n ? named(c.n) : c.k === 'lig' ? c.t : named(T.names[c.t] || c.t);
 const sub = c => c.n ? '' : (c.k === 'swash' ? tr('سواش، ', 'Swash, ') : '') + FORM[c.f];
@@ -239,9 +248,9 @@ const STARTS = ['بتثنيئپٹٺټٽٿٻڀںڼڻڽݨیێېٸؠ', HAH, SEEN, '
 const bodyOf = (t, f) => [...t].map((ch, i, a) => ((i < a.length - 1 ? !T.rightOnly.includes(ch) : f === 'ini' || f === 'med') ? STARTS : ENDS).find(g => g.includes(ch)) || ch).join('|');
 const bodies = new Map(), bodyKey = (t, f) => { const q = f + t; let k = bodies.get(q); if (k == null) bodies.set(q, k = bodyOf(t, f)); return k; };
 const kin = (a, b) => a.k === b.k && a.t.length === b.t.length && bodyKey(a.t, a.f) === bodyKey(b.t, a.f) && bodyKey(a.t, b.f) === bodyKey(b.t, b.f);
-const siblings = c => c.k === 'letter' || c.k === 'lig' ? family(c).filter(o => o !== c && wanted(o)) : [];
+const shares = c => c.k === 'letter' || c.k === 'lig' || c.k === 'swash', siblings = c => shares(c) ? family(c).filter(o => o !== c && wanted(o)) : [];
 const families = new Map(), familyKey = c => `${c.k}/${c.t.length}/${c.f}/${bodyKey(c.t, c.f)}`;      // sorted once: this is asked many times at every stroke
-function family(c) { if (!families.size) for (const o of T.cells) if (o.k === 'letter' || o.k === 'lig') { const k = familyKey(o); families.has(k) ? families.get(k).push(o) : families.set(k, [o]); } return families.get(familyKey(c)) || []; }
+function family(c) { if (!families.size) for (const o of T.cells) if (shares(o)) { const k = familyKey(o); families.has(k) ? families.get(k).push(o) : families.set(k, [o]); } return families.get(familyKey(c)) || []; }
 const wanted = c => c.ex !== 'lang' || pen.langs.some(l => c.langs.includes(l)) || has(c.id);          // letters of a language appear once it is chosen
 const name = c => c.k === 'lig' ? c.t : title(c);
 
@@ -294,7 +303,7 @@ function related() {                                        // the cell drawn be
   return T.cells.filter(c => c !== cur && ready(c)).map(c => [rank(c), c]).filter(x => x[0] < 9).sort((a, b) => a[0] - b[0]).slice(0, 5).map(x => x[1]);
 }
 function align(a, b) {                                      // where a's drawing belongs in b: match the part the two forms share
-  const end = c => c.jl == null, start = c => c.jr == null, letter = c => c.k === 'letter' || c.k === 'lig' || c.k === 'swash';
+  const end = c => c.jl == null, start = c => c.jr == null, letter = shares;
   if (letter(a) && letter(b) && (a.t === b.t || kin(a, b))) {
     if (end(a) && end(b)) return [b.num[1][0] - a.num[1][0], b.num[1][1] - a.num[1][1]];
     if (!end(a) && !end(b)) return [b.jl - a.jl, b.base - a.base];
@@ -769,7 +778,7 @@ function spotOf(c, k, o = glyph(c)) {                       // where the marks o
   return [o.x0 + mid * T.S, c.base - (mark ? (k ? b[3] : b[1]) : k ? Math.min(0, b[1]) - 60 : Math.max(330, b[3] + 60)) * T.S];
 }
 function clan(c) { if (!pen.sync) return [c]; const root = [...above(c)].at(-1) || c.id; return T.cells.filter(o => o === c || (has(o.id) && (o.id === root || above(o).has(root)))); }
-const mates = c => pen.allspots && bodied(c) ? T.cells.filter(o => o === c || (bodied(o) && has(o.id))) : clan(c), bodied = c => (c.k === 'letter' || c.k === 'lig' || c.k === 'swash') && !c.blank && c.t !== '\u0640';      // who moves along: every letter drawn, or those of the same body
+const mates = c => pen.allspots && bodied(c) ? T.cells.filter(o => o === c || (bodied(o) && has(o.id))) : clan(c), bodied = c => shares(c) && !c.blank && c.t !== '\u0640';      // who moves along: every letter drawn, or those of the same body
 // Sides and spots are steps of the letter they were moved in. room: [which, id, before, after] for all that changed, other letters included.
 const roomNow = () => ({ side: { ...gaps.side }, anc: { ...gaps.anc }, lift: { ...gaps.lift }, over: { ...join.over } });
 function roomStep(prev, was) {
