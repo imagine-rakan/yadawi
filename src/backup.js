@@ -38,7 +38,7 @@ function items(list, mask, deep = 0) {
     if (s?.m === 'pen' || s?.m === 'reed' || s?.m === 'erase') { if (!num(s.w) || s.w <= 0) throw 0; return line(s); }
     if (s?.m === 'shape' && Array.isArray(s.loops)) return { ...s, loops: s.loops.map(l => line(l, true)) };
     if (!num(s?.x) || !num(s?.y)) throw 0; if (s.m === 'move') return { m: 'move', x: s.x, y: s.y };
-    if (s.m === 'copy') return { ...s, items: items(s.items, mask, deep + 1), mask: mask(s.mask) }; throw 0;
+    if (s.m === 'copy') return { ...s, ...(s.comp && { kx: num(s.kx) && s.kx ? s.kx : 1, ky: num(s.ky) && s.ky ? s.ky : 1 }), items: items(s.items, mask, deep + 1), mask: mask(s.mask) }; throw 0;
   });
 }
 const grips = jn => { const l = ['r', 'l'].filter(k => [jn?.[k]?.x, jn?.[k]?.ax, jn?.[k]?.ay].every(num)); return l.length ? Object.fromEntries(l.map(k => [k, { x: jn[k].x, ax: jn[k].ax, ay: jn[k].ay }])) : null; };
@@ -54,6 +54,6 @@ export async function unpack(file) {
   const cells = []; let lost = 0;
   for (const e of d.cells) try { const [id, w] = e; if (typeof id !== 'string') throw 0; cells.push([id, { strokes: items(w.strokes, mask), mask: mask(w.mask), simp: num(w.simp) ? Math.max(0, Math.min(10, w.simp)) : 0, nd: w.nd ? 1 : 0, jn: grips(w.jn), redo: [] }]); } catch { lost++; }
   const own = (Array.isArray(d.own) ? d.own : []).filter(o => typeof o?.t === 'string' && o.t && [...o.t].length <= 24 && (!o.blank || num(o.adv)))
-    .map(o => ({ id: 'own:' + o.t, t: o.t, n: String(o.n || o.t).slice(0, 60), ...(o.blank && { blank: true, adv: Math.max(0, Math.min(2000, o.adv)) }) }));
+    .map(o => ({ id: 'own:' + o.t, t: o.t, n: String(o.n || o.t).slice(0, 60), ...(o.blank && { blank: true, adv: Math.max(0, Math.min(2000, o.adv)) }), ...(o.part && { part: true }) }));
   return { cells, own, lost, room: d.room ? roomOf(d.room) : null, name: typeof d.name === 'string' ? d.name.slice(0, 40) : '', join: d.join && typeof d.join.on === 'boolean' ? { on: d.join.on, w: num(d.join.w) ? Math.max(2, Math.min(16, d.join.w)) : null, len: num(d.join.len) ? Math.max(2, Math.min(24, d.join.len)) : 6, cap: ['flat', 'bevel', 'round'].includes(d.join.cap) ? d.join.cap : 'flat', cut: num(d.join.cut) ? Math.max(.1, Math.min(.5, d.join.cut)) : .25, raw: d.join.raw === true, mine: d.join.mine && typeof d.join.mine === 'object' && !Array.isArray(d.join.mine) ? Object.fromEntries(Object.entries(d.join.mine).filter(([k, v]) => typeof v === 'boolean' && k.length < 80)) : {}, over: overOf(d.join.over) } : null };
 }
