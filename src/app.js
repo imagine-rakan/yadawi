@@ -21,6 +21,8 @@ const byId = new Map(T.cells.map(c => [c.id, c]));
 // Glyphs people add themselves: one character, a whole word that becomes one glyph, a shape of their own, or a blank of a set width
 const own = []; try { own.push(...JSON.parse(localStorage.getItem('khat-own') || '[]')); } catch { /* storage is off */ }
 const saveOwn = () => { try { localStorage.setItem('khat-own', JSON.stringify(own)); } catch { /* storage is off */ } };
+const spent = new Set(), newUid = () => Math.random().toString(36).slice(2, 12);      // uid: tells apart two glyphs that got the same code and name on two devices
+function newCode(also = []) { let u = 0xE000; while (spent.has(String.fromCharCode(u)) || [...own, ...also].some(o => o.t === String.fromCharCode(u))) u++; const t = String.fromCharCode(u); spent.add(t); return t; }      // a code is not given again while undo may still know it
 function cellOf(o) { const base = T.cells[0], w = [...o.t].length > 1 ? 337.95 : 168.97, b = [...o.t].length > 1 ? 60 : 50; return { id: o.id, k: 'own', t: o.t, f: 'iso', n: o.n, blank: o.blank, part: o.part, adv: o.adv, p: 0, w, base: base.base, path: '', l0: b - 3.4, r0: w - b + 3.4, b0: b, b1: w - b, red: [], num: [] }; }
 for (const o of own) { const c = cellOf(o); T.cells.push(c); byId.set(c.id, c); }
 // Dots, the hamza and the marks of other languages are drawn once, in places of their own, and every letter takes its dots from there. They are not glyphs, so they stay out of T.cells.
@@ -317,7 +319,7 @@ function copyItem(c, to, part) {                            // to a sister lette
 }
 function copyFrom(c) {
   const round = c !== cur && above(c).has(cur.id); if (has(cur.id) && (round || (copied(cur.id) && linked(work.get(cur.id)).src === c.id))) { say1(tr(`هيكل ${name(c)} هو هيكل ${name(cur)} نفسه.`, `${name(c)} already shares the body of ${name(cur)}.`)); return; }
-  const w = get(cur.id), prev = { ...w, strokes: [...w.strokes] }; if (c.t === cur.t || !kin(c, cur)) w.simp = Math.max(w.simp || 0, work.get(c.id).simp || 0); const it = copyItem(c, cur); if (round) { delete it.body; delete it.src; } w.strokes.push(it); if (c.t !== cur.t || work.get(c.id).strokes.some(s => s.dot != null)) dress(cur); if (it.body) follow(c, cur); commit(prev, work.get(cur.id)); }
+  const w = get(cur.id), prev = { ...w, strokes: [...w.strokes] }; if (c.t === cur.t || !kin(c, cur)) w.simp = Math.max(w.simp || 0, work.get(c.id).simp || 0); const it = copyItem(c, cur); if (round) { delete it.body; delete it.src; } const comps = it.body ? [] : it.items.filter(s => s.comp); it.items = it.items.filter(s => !comps.includes(s)); w.strokes.push(...(it.items.length ? [it] : []), ...comps.map(s => shift(s, it.x, it.y)).flatMap(s => leans(s.src, cur.id) ? untied(s) : [s])); if (c.t !== cur.t || work.get(c.id).strokes.some(s => s.dot != null)) dress(cur); if (it.body) follow(c, cur); commit(prev, work.get(cur.id)); }
 const targets = c => ready(c) ? siblings(c).filter(o => !has(o.id) || copied(o.id)) : [];
 function spread() {
   fill(targets(cur).map(o => [cur, o]));
@@ -1771,8 +1773,8 @@ function dragJoin(dx, dy) {
 }
 // Undo and redo. A quiet step is one the person never saw, so it goes together with the next. A body that changes back changes back in its sisters too.
 function travel(back, step) {
-  const w = work.get(cur.id); if (!w) return; const was = linked(w)?.items; let s, n = 0; const rooms = []; do { s = step(w); if (s) n++; if (s?.room) rooms.push(s.room); } while (s?.quiet); if (!n) return;
-  const q = linked(w); if (q && was && q.items !== was) w.strokes = w.strokes.map(o => o === q ? { ...q, edited: 1 } : o); sel.clear(); picked.clear(); w.strokes = renew(cur.id, w.strokes) || w.strokes; for (const r of rooms) swing(r, back); changed();
+  const w = work.get(cur.id); if (!w) return; const was = linked(w)?.items; let s, n = 0; const rooms = [], parts = []; do { s = step(w); if (s) n++; if (s?.room) rooms.push(s.room); if (s?.part) parts.push(s.part); } while (s?.quiet); if (!n) return;
+  const q = linked(w); if (q && was && q.items !== was) w.strokes = w.strokes.map(o => o === q ? { ...q, edited: 1 } : o); sel.clear(); picked.clear(); for (const p of parts) partStep(p, back); w.strokes = renew(cur.id, w.strokes) || w.strokes; for (const r of rooms) swing(r, back); changed();
 }
 const undo = () => draft ? unlay() : travel(true, w => { const s = w.strokes.findLast(q => q.m === 'snap'); if (!s) return null; s.next = stateOf(w); Object.assign(w, s.prev); w.redo = [...w.redo, s]; return s; });
 const redo = () => draft ? null : travel(false, w => { const s = w.redo.at(-1); if (!s) return null; w.redo = w.redo.slice(0, -1); Object.assign(w, s.next); return s; });
@@ -1968,8 +1970,8 @@ on($('ownform'), 'submit', e => {
   e.preventDefault(); const blank = document.querySelector('[name=ownk]:checked').value === 'blank', bad = m => { $('ownerr').textContent = m; $('ownerr').hidden = false; }; let t = $('ownt').value.normalize('NFC').trim();
   const there = t && T.cells.find(c => c.t === t && c.k !== 'swash'); if (there) { if (there.k === 'own') return bad(tr('أضفت هذا المحرف من قبل.', 'You have already added this glyph.')); $('owndlg').close(); show(there, true); say1(tr('هذا موجود في الخانات أصلًا، فتحته لك.', 'This one is already on the list, so I opened it.')); return; }
   if ([...t].length > 24) return bad(tr('اكتب 24 حرفًا كحد أقصى.', 'Type 24 characters at most.')); if (blank && [...t].length > 1) return bad(tr('المحرف الفارغ يكون لحرف واحد، أو اترك الخانة فارغة.', 'A blank glyph stands for a single character, or leave the box empty.'));
-  if (!t) { let u = 0xE000; while (own.some(o => o.t === String.fromCharCode(u))) u++; t = String.fromCharCode(u); }                        // no character given: a private code of its own
-  const o = { id: 'own:' + t, t, n: $('ownn').value.trim() || (/[\ue000-\uf8ff]/.test(t) ? tr(`محرف ${own.length + 1}`, `Glyph ${own.length + 1}`) : t), ...(blank && { blank: true, adv: +$('ownw').value }) }, c = cellOf(o);
+  let uid; if (!t) { t = newCode(); uid = newUid(); }                        // no character given: a private code of its own
+  const o = { id: 'own:' + t, t, n: $('ownn').value.trim() || (/[\ue000-\uf8ff]/.test(t) ? tr(`محرف ${own.length + 1}`, `Glyph ${own.length + 1}`) : t), ...(blank && { blank: true, adv: +$('ownw').value }), ...(uid && { uid }) }, c = cellOf(o);
   own.push(o); saveOwn(); T.cells.push(c); byId.set(c.id, c); $('owndlg').close(); group = 'own'; show(c, true); tiles(); count(); say1(blank ? tr('أضفت محرفًا فارغًا.', 'Blank glyph added.') : tr('محرف جديد! ارسمه كما تحب.', 'A new glyph! Draw it any way you like.'));
 });
 function ownBar() {
@@ -1985,7 +1987,7 @@ let delArm = 0; on($('owndel'), 'click', () => {
 });
 function dropCells(list) {                                  // drawings go, and a glyph of one's own leaves the list with them; the note takes it all back
   endPath(false); settle(); sel.clear(); picked.clear(); warn(null); const ids = new Set(list.map(c => c.id)), old = new Map(), tab = group;
-  old.gone = [...own.entries()].filter(([, o]) => ids.has(o.id)); for (const id of ids) { old.set(id, work.get(id)); work.delete(id); }
+  old.gone = [...own.entries()].filter(([, o]) => ids.has(o.id)); for (const [, o] of old.gone) spent.add(o.t); for (const id of ids) { old.set(id, work.get(id)); work.delete(id); }
   if (old.gone.length) {
     own.splice(0, own.length, ...own.filter(o => !ids.has(o.id))); syncOwn();
     for (const o of [...T.cells, ...DOTS]) { const w = work.get(o.id), l = w?.strokes.some(s => s.comp && ids.has(s.src)) && renew(o.id, w.strokes, ids); if (l) { old.set(o.id, w); work.set(o.id, { ...w, strokes: l }); touched(o.id); } }      // what was built on it keeps its shape
@@ -2104,12 +2106,13 @@ function feedNow() {                                        // never under the p
   if (here) { picked.clear(); sel.clear(); redraw(); buttons(); } else compBar();
 }
 function fitted2(was, now) {                                // the stretch and shift that turn one set of points into the other, or null when it was reshaped
-  const pts = l => l.flatMap(s => s.m === 'shape' ? s.loops.flatMap(o => o.p) : s.p), a = pts(was), b = pts(now); if (was.length !== now.length || a.length !== b.length || !a.length) return null; const k = [1, 1], t = [0, 0];
-  for (const i of [0, 1]) { let lo = i, hi = i; for (let j = i; j < a.length; j += 3) { if (a[j] < a[lo]) lo = j; if (a[j] > a[hi]) hi = j; } if (a[hi] - a[lo] > .01) k[i] = (b[hi] - b[lo]) / (a[hi] - a[lo]); t[i] = b[lo] - k[i] * a[lo]; for (let j = i; j < a.length; j += 3) if (Math.abs(k[i] * a[j] + t[i] - b[j]) > .05) return null; }
-  return [...k, ...t];
+  const pts = l => l.flatMap(s => s.m === 'shape' ? s.loops.flatMap(o => o.p) : s.p), a = pts(was), b = pts(now); if (was.length !== now.length || a.length !== b.length || !a.length) return null;
+  const ends = [0, 1].map(i => { let lo = i, hi = i; for (let j = i; j < a.length; j += 3) { if (a[j] < a[lo]) lo = j; if (a[j] > a[hi]) hi = j; } return [lo, hi]; }), k = ends.map(([lo, hi]) => a[hi] - a[lo] > .01 ? (b[hi] - b[lo]) / (a[hi] - a[lo]) : 0);
+  const n = was.findIndex(s => s.w), r = n < 0 ? 1 : now[n].w / was[n].w; if (!k[0] && !k[1]) k[0] = k[1] = r; else for (const i of [0, 1]) k[i] ||= r * r / Math.abs(k[1 - i]);      // points all on one line, or a lone dot: the width tells the rest, see resize
+  const t = ends.map(([lo], i) => b[lo] - k[i] * a[lo]); for (let j = 0; j < a.length; j++) if (j % 3 < 2 && Math.abs(k[j % 3] * a[j] + t[j % 3] - b[j]) > .05) return null; return [...k, ...t];
 }
 function tied(strokes) {                                    // after an edit: a component that was only stretched or mirrored stays one, one that was cut becomes loose pieces
-  let cut = 0; const out = strokes.flatMap(s => { if (!s.comp) return [s]; const { was, edited, ...c } = s; if (!edited) return [c]; const f = was && has(c.src) && fitted2(was, c.items); if (f) return [compOf(c.src, (c.kx || 1) * f[0], (c.ky || 1) * f[1], c.x + f[2], c.y + f[3])]; cut++; return untied(c); });
+  let cut = 0; const out = strokes.flatMap(s => { if (!s.comp) return [s]; const { was, edited, ...c } = s; if (!byId.has(c.src)) return untied(c); if (!edited) return [c]; const f = was && has(c.src) && fitted2(was, c.items); if (f) return [compOf(c.src, (c.kx || 1) * f[0], (c.ky || 1) * f[1], c.x + f[2], c.y + f[3])]; cut++; return untied(c); });
   if (cut) say1(tr('تغيّر شكل المكوّن هنا فانفصل عن أصله. تراجع إن لم ترد ذلك.', 'The component was reshaped here, so it is no longer tied to its source. Undo if you didn’t mean that.')); return out;
 }
 const pickedComps = () => { const all = entries(work.get(cur.id)); return [...new Set([...chosenPieces()].map(i => all[i]?.up[0]).filter(c => c?.comp))]; };
@@ -2123,10 +2126,15 @@ function placeComp(c) {
   function pickComp() { setTool('move'); picked.clear(); const l = work.get(cur.id).strokes.filter(s => s.comp), t = old ? l.find(s => s.src === c.id && s.x === o.x && s.y === o.y) : l.at(-1); entries(work.get(cur.id)).forEach((e, i) => { if (e.up[0] === t) picked.add(i); }); redraw(); pieceBar(); }
 }
 function makePart() {                                       // the chosen pieces become a part of their own, and a component of it takes their place
-  const items = grab(); if (!items) return; let u = 0xE000; while (own.some(o => o.t === String.fromCharCode(u))) u++; const t0 = String.fromCharCode(u), o = { id: 'own:' + t0, t: t0, n: tr(`جزء ${own.filter(q => q.part).length + 1}`, `Part ${own.filter(q => q.part).length + 1}`), part: true }, c = cellOf(o), dx = (c.w - cur.w) / 2, dy = c.base - cur.base;
+  const items = grab(); if (!items) return; const t0 = newCode(), o = { id: 'own:' + t0, t: t0, n: tr(`جزء ${own.filter(q => q.part).length + 1}`, `Part ${own.filter(q => q.part).length + 1}`), part: true, uid: newUid() }, c = cellOf(o), dx = (c.w - cur.w) / 2, dy = c.base - cur.base;
   own.push(o); saveOwn(); T.cells.push(c); byId.set(c.id, c); work.set(c.id, { strokes: items.map(s => shift(s, dx, dy)), redo: [], mask: null, simp: level() }); touched(c.id);
-  const w = tidy(), all = unitsOf(entries(w), chosenPieces()).flatMap(q => q.idx), { t } = editable(w, all); unhold(t, unitsOf(entries(t), new Set(all))); t.strokes.push(compOf(c.id, 1, 1, -dx, -dy)); picked.clear(); sel.clear(); commit(w, t);
+  const w = tidy(), all = unitsOf(entries(w), chosenPieces()).flatMap(q => q.idx), { t } = editable(w, all); unhold(t, unitsOf(entries(t), new Set(all))); t.strokes.push(compOf(c.id, 1, 1, -dx, -dy)); picked.clear(); sel.clear(); commit(w, t, { part: { o, v: versions.get(c.id) } });
   entries(work.get(cur.id)).forEach((e, i) => { if (e.up[0]?.src === c.id) picked.add(i); }); redraw(); pieceBar(); tiles(); count(); say1(tr(`صار «${o.n}» جزءًا مشتركًا في «محارفي». أضفه إلى أي حرف.`, `“${o.n}” is now a shared part under “My glyphs”. Add it to any glyph.`));
+}
+function partStep(p, back) {                                // undoing the step that made a part takes the part away too, unless it was drawn on or used since
+  const id = p.o.id, i = own.findIndex(o => o.id === id);
+  if (back) { if (i < 0 || versions.get(id) !== p.v || [...T.cells, ...DOTS].some(o => work.get(o.id)?.strokes.some(s => s.comp && s.src === id))) return; p.o = own[i]; p.w = work.get(id); own.splice(i, 1); work.delete(id); syncOwn(); touched(id); }
+  else { if (i >= 0 || !p.w) return; own.push(p.o); work.set(id, p.w); syncOwn(); touched(id); p.v = versions.get(id); } tiles();
 }
 function openSource(s) { const c = byId.get(s.src); if (c) { show(c); say1(tr(`هذا أصل المكوّن: ${[name(c), c.k === 'letter' ? sub(c) : ''].filter(Boolean).join(comma)}.`, `This is the component’s source: ${[name(c), c.k === 'letter' ? sub(c) : ''].filter(Boolean).join(comma)}.`)); } }
 function compBar() {
@@ -2426,11 +2434,12 @@ async function restore(file) {
   await loaded; let d; $('restore').value = ''; const see = () => $('backmsg').scrollIntoView({ block: 'nearest' });
   try { d = await unpack(file); } catch (e) { backSay({ old: tr('هذا المتصفح قديم ولا يستطيع فتح النسخة. حدّثه ثم جرّب مرة أخرى.', 'This browser is too old to open the copy. Update it and try again.'), new: tr('هذه النسخة محفوظة من إصدار أحدث للموقع. حدّث الصفحة ثم جرّب مرة أخرى.', 'This copy was saved by a newer version of the site. Refresh the page and try again.') }[e.why] || tr('هذا الملف ليس نسخة رسومات من هذا الموقع، أو أنه تالف.', 'This file isn’t a copy of drawings from this site, or it is damaged.')); return see(); }
   const was = { own: own.map(o => ({ ...o })), join: { ...join }, gaps, name: $('family').value, work: new Map() }, moved = new Map();
+  const mine = t => /^[\ue000-\uf8ff]$/.test(t), twin = (a, b) => a.uid || b.uid ? a.uid === b.uid : a.n === b.n;
   for (const o of d.own) {
     const i = own.findIndex(q => q.id === o.id);
-    if (i >= 0 && own[i].n !== o.n && /^[\ue000-\uf8ff]$/.test(o.t)) {                                     // two devices gave the same private code to different shapes
-      const same = own.find(q => q.n === o.n && /^[\ue000-\uf8ff]$/.test(q.t)); let u = 0xE000; while (own.some(q => q.t === String.fromCharCode(u)) || d.own.some(q => q.t === String.fromCharCode(u))) u++;
-      const id = o.id; o.t = same?.t || String.fromCharCode(u); o.id = 'own:' + o.t; moved.set(id, o.id); if (same) own[own.indexOf(same)] = o; else own.push(o);
+    if (mine(o.t) && (i >= 0 ? !twin(own[i], o) : own.some(q => o.uid && q.uid === o.uid))) {                                     // two devices gave the same private code to different shapes
+      const same = own.find(q => mine(q.t) && twin(q, o));
+      const id = o.id; o.t = same?.t || newCode(d.own); o.id = 'own:' + o.t; moved.set(id, o.id); if (same) own[own.indexOf(same)] = o; else own.push(o);
     } else if (i >= 0) own[i] = o; else if (!byId.has(o.id) && !T.cells.some(c => c.t === o.t && c.k !== 'swash')) own.push(o);
   }
   syncOwn(); let n = 0, over = 0, lost = d.lost;

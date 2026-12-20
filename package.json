@@ -2,6 +2,6 @@
   "name": "yadawi",
   "private": true,
   "type": "module",
-  "scripts": { "build": "node build.mjs" },
+  "scripts": { "build": "node build.mjs", "test": "node test/run.mjs" },
   "devDependencies": { "esbuild": "0.28.2", "pdfjs-dist": "4.10.38", "@fontsource-variable/alexandria": "5.2.6" }
 }
