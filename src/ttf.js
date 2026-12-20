@@ -80,26 +80,29 @@ function nameTable(family, date) {
 }
 
 /** glyphs: [{name, adv, contours, box, cls}] with glyphs[0] = .notdef; uni: Map(code -> gid) */
-export function writeTTF({ glyphs, uni, gsub, feats, pos, family }) {      // a glyph with parts: [[gid, x, y]..] is made of those, and its contours are only what they come to
-  const UPM = 1000, n = glyphs.length, T = {};
-  const G = glyphs.map(g => ({ adv: 0, box: [0, 0, 0, 0], contours: [], ...g }));
+export function writeTTF({ glyphs, uni, gsub, feats, pos, family, upm = 1000 }) {      // a glyph with parts: [[gid, x, y]..] is made of those, and its contours are only what they come to
+  // Everything comes in with 1000 units to the em and is written with upm of them
+  const n = glyphs.length, T = {}, z = v => Math.round(v * upm / 1000), each = (map, f) => new Map([...map].map(([g, v]) => [g, f(v)])), spots = l => l.map(q => q.map(z)), hooks = map => each(map, m => ({ ...m, x: z(m.x), y: z(m.y) }));
+  const G = glyphs.map(g => ({ ...g, adv: z(g.adv || 0), box: (g.box || [0, 0, 0, 0]).map(z), contours: (g.contours || []).map(c => c.map(p => ({ ...p, x: z(p.x), y: z(p.y) }))), ...(g.parts && { parts: g.parts.map(([i, x, y]) => [i, z(x), z(y)]) }) }));
+  for (const g of G) if (g.parts) g.box = [0, 1, 2, 3].map(k => Math[k < 2 ? 'min' : 'max'](...g.parts.map(([i, x, y]) => G[i].box[k] + (k % 2 ? y : x))));      // rounded part by part
+  if (pos) pos = { ...pos, ...(pos.kern && { kern: each(pos.kern, l => l.map(([g, a, b]) => [g, z(a), z(b)])) }), ...(pos.marks && { marks: hooks(pos.marks), mk: each(pos.mk, spots), bases: each(pos.bases, spots) }), ...(pos.dots && { dots: pos.dots.map(q => ({ marks: hooks(q.marks), bases: each(q.bases, spots) })) }) };
   const ink = G.filter(g => g.contours.length);
   const lo = k => Math.min(0, ...ink.map(g => g.box[k])), hi = k => Math.max(0, ...ink.map(g => g.box[k]));
-  const asc = Math.max(1000, hi(3) + 20), desc = Math.min(-500, lo(1) - 20);
+  const asc = Math.max(z(1000), hi(3) + z(20)), desc = Math.min(z(-500), lo(1) - z(20));
   const gl = new Buf(), loca = new Buf().u32(0); for (const g of G) { gl.add(glyf(g)); loca.u32(gl.n); }
   T.glyf = gl.n ? gl : gl.u32(0); T.loca = loca;
   const now = Math.floor(Date.now() / 1000) + 2082844800, hi32 = Math.floor(now / 2 ** 32);
-  T.head = new Buf().u32(0x10000, 0x10000, 0, 0x5F0F3CF5).u16(3, UPM).u32(hi32, now, hi32, now).u16(lo(0), lo(1), hi(2), hi(3), 0, 8, 2, 1, 0);
+  T.head = new Buf().u32(0x10000, 0x10000, 0, 0x5F0F3CF5).u16(3, upm).u32(hi32, now, hi32, now).u16(lo(0), lo(1), hi(2), hi(3), 0, 8, 2, 1, 0);
   T.hhea = new Buf().u32(0x10000).u16(asc, desc, 0, Math.max(...G.map(g => g.adv)), lo(0), Math.min(0, ...ink.map(g => g.adv - g.box[2])), hi(2), 1, 0, 0, 0, 0, 0, 0, 0, n);
   T.hmtx = new Buf(); for (const g of G) T.hmtx.u16(g.adv, g.contours.length ? g.box[0] : 0);
   const most = (l, f) => l.reduce((m, g) => Math.max(m, f(g)), 0), plain = G.filter(g => !g.parts), made = G.filter(g => g.parts), pts = g => g.contours.reduce((s, c) => s + c.length, 0), cs = g => g.contours.length;
   T.maxp = new Buf().u32(0x10000).u16(n, most(plain, pts), most(plain, cs), most(made, pts), most(made, cs), 1, 0, 0, 0, 0, 0, 0, most(made, g => g.parts.length), made.length ? 2 : 0);
   const codes = [...uni.keys()].sort(num);
-  T['OS/2'] = new Buf().u16(4, Math.round(G.reduce((s, g) => s + g.adv, 0) / n), 400, 5, 0, 650, 600, 0, 75, 650, 600, 0, 350, 50, 300, 0).u8(0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
-    .u32(1 << 6 | 1, 0, 0, 0).tag('NONE').u16(0x40, codes[0], codes.at(-1), asc, desc, 0, asc, -desc).u32(1 << 6 | 1, 0).u16(450, 700, 0, 32, 4);
+  T['OS/2'] = new Buf().u16(4, Math.round(G.reduce((s, g) => s + g.adv, 0) / n), 400, 5, 0, ...[650, 600, 0, 75, 650, 600, 0, 350, 50, 300].map(z), 0).u8(0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    .u32(1 << 6 | 1, 0, 0, 0).tag('NONE').u16(0x40, codes[0], codes.at(-1), asc, desc, 0, asc, -desc).u32(1 << 6 | 1, 0).u16(z(450), z(700), 0, 32, 4);
   T.cmap = cmap(uni); T.name = nameTable(family, now);
   const names = new Buf(); for (const g of G) { const s = g.name.slice(0, 60); names.u8(s.length).tag(s); }
-  T.post = new Buf().u32(0x20000, 0).u16(-100, 50).u32(0, 0, 0, 0, 0).u16(n, ...G.map((_, i) => 258 + i)).add(names);
+  T.post = new Buf().u32(0x20000, 0).u16(z(-100), z(50)).u32(0, 0, 0, 0, 0).u16(n, ...G.map((_, i) => 258 + i)).add(names);
   const cls = G.map((g, i) => [i, g.cls || 1]).slice(1);
   T.GDEF = tbl(1, 0, new Buf().u16(2, cls.length, ...cls.flatMap(([i, c]) => [i, i, c])), 0, 0, 0);
   if (gsub.length) T.GSUB = layout(gsub, feats);
@@ -117,6 +120,6 @@ export function writeTTF({ glyphs, uni, gsub, feats, pos, family }) {      // a 
   tags.forEach((t, i) => { if (t === 'head') head = at; o.tag(t).u32(sum(T[t].b), at, size[i]); at += T[t].n; });
   tags.forEach(t => o.add(T[t]));
   const out = Uint8Array.from(o.b), adj = (0xB1B0AFBA - sum(out)) >>> 0;
-  new DataView(out.buffer).setUint32(head + 8, adj); out.asc = asc; return out;
+  new DataView(out.buffer).setUint32(head + 8, adj); out.asc = asc * 1000 / upm; return out;
 }
 export { single, multiple, ligature, lookup };

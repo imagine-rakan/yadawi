@@ -84,5 +84,6 @@ export function mirror(o, side, c) {
   const k = side === 'h' ? 0 : 1, turn = side === 'h' ? a => 180 - a : a => -a;
   o.p = o.p.map((v, i) => i % 3 === k ? 2 * c - v : v);
   if (o.nodes) o.nodes = o.nodes.map(q => q.map((v, i) => i === k ? 2 * c - v : (i === 4 + k || i === 6 + k) && v != null ? -v : v));
+  if (o.br) { if (o.fl) delete o.fl; else o.fl = 1; }       // the grain of a brush is turned over with its line
   if (o.a != null) o.a = (turn(o.a) % 180 + 180) % 180; if (o.turn) o.turn = o.turn.map((v, i) => i % 2 ? turn(v) : v); if (o.lean) o.lean = o.lean.map((v, i) => i % 3 === 1 ? turn(v) : v); return o;
 }
