@@ -69,6 +69,16 @@
     eq(dot() < .3, true, 'flat as before'); eq(Math.abs(dot(1) - 1) < .1, true, 'round at 100%');
     const r = await unpack(new File([await pack({ cells: [[c.id, work.get(c.id)]], own: [], join, room: gaps, name: 'x' })], 'a.json')); eq(r.cells[0][1].strokes[0].rn, 1, 'from a backup');
   });
+  await test('pieces and points are aligned, distributed and centred', async () => {
+    const c = L('د'), ink = () => entries(work.get(c.id)).map(e => boxOfEntry(e).map((v, i) => +(v + (i % 2 ? e.y : e.x)).toFixed(1))), lefts = () => ink().map(b => b[0]);
+    draw(c, line([40, 40], [60, 40]), line([50, 60], [90, 60]), line([100, 80], [110, 80])); show(c); setTool('move'); picked.clear(); [0, 1, 2].forEach(i => picked.add(i));
+    alignDo('d', 0, 0); const l = lefts(); eq(Math.abs(l[1] - l[0] - (l[2] - l[1])) < .2, true, 'even gaps'); alignDo('a', 0, 0); eq(new Set(lefts()).size, 1, 'one left edge');
+    picked.clear(); picked.add(0); alignDo('a', 0, .5); const b = ink()[0]; eq(Math.abs((b[0] + b[2]) / 2 - c.w / 2) < .2, true, 'one alone goes to the middle of the cell');
+    draw(c, { m: 'pen', w: 7, p: [40, 40, 1, 60, 70, 1], nodes: [[40, 40, 1, 1], [60, 70, 1, 1]], nl: 0, ex: 1 }); show(c); setTool('edit'); selectAll(); alignDo('a', 1, 0); const N = entries(work.get(c.id))[0].s.nodes; eq(N[0][1], N[1][1], 'points level');
+    sel.clear(); sel.add('0:0'); alignDo('a', 0, 0); eq(entries(work.get(c.id))[0].s.nodes[0][0], 40, 'one point stays where it is');
+    draw(c, line([40, 90], [90, 90]), { m: 'copy', x: 0, y: 0, items: [line([50, 20], [54, 20]), line([70, 30], [74, 30])] }); show(c); setTool('move'); picked.clear(); picked.add(1); picked.add(2); alignDo('a', 1, 0); eq(ink()[1][1], ink()[2][1], 'dots chosen alone are levelled');
+    draw(c, line([40, 90], [90, 90]), { m: 'copy', x: 0, y: 0, items: [line([50, 20], [54, 20]), line([70, 30], [74, 30])] }); show(c); setTool('move'); picked.clear(); [0, 1, 2].forEach(i => picked.add(i)); alignDo('a', 0, 0); const q = ink(); eq(q[1][0], q[0][0], 'the pair goes to the edge'); eq(+(q[2][0] - q[1][0]).toFixed(1), 20, 'and stays a pair'); setTool('pen');
+  });
   await test('a backup comes back whole, and never over the part of another device', async () => {
     const p = part(), a = all(), file = async () => new File([await pack({ cells: [...work].filter(([id]) => has(id)), own, join, name: 'x', room: gaps })], 'a.yadawi'), f = await file(); draw(byId.get(p.id), line([60, 60], [90, 60])); await wait(1200); await restore(f); await wait(1200); eq(all(), a, 'same device'); eq(own.length, 1, 'one part');
     own.splice(0); syncOwn(); work.clear(); spent.clear(); draw(L('د'), line([50, 50], [90, 80])); show(L('د')); const q = part(), d = look(L('د')); eq(q.id, p.id, 'same code as on the other device'); eq(q.n, p.n, 'same name'); await restore(f); await wait(1200); eq(look(L('د')), d, 'changed by the other device'); eq(own.length, 2, 'both parts'); eq(comps(L('ا'))[0].src === q.id, false, 'tied to the wrong part');

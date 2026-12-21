@@ -285,6 +285,7 @@ body.full #livebox{flex:none}
 #tool button{flex-direction:column;gap:2px;padding:7px 2px 5px;min-height:60px;font-size:13px;line-height:1.5;background:none;color:var(--mute)}
 #tool button:hover{background:var(--soft);color:var(--text)}#tool button[aria-pressed=true]{background:var(--sel);color:var(--selt)}
 /* above the board: history, menus, window, then the way to the next letter */
+#align{display:flex;align-items:center}#align button{width:26px;min-height:44px;padding:0;border:0;background:none;color:var(--text);display:grid;place-items:center}#align button:hover:enabled{background:var(--soft)}#align button:nth-child(3n+4){margin-left:11px;position:relative}#align button:nth-child(3n+4)::before{content:"";position:absolute;left:-6px;top:12px;bottom:12px;width:1px;background:var(--line)}#align svg{width:20px;height:20px;fill:currentColor}
 .cap .move{margin-inline-start:auto;gap:4px 14px}.move>div,.steps{display:flex;gap:2px}
 .move button{min-height:44px;font-size:14px;background:none;color:var(--text)}.move button:hover:enabled,.move button:has(+:popover-open){background:var(--soft)}
 .move .wide{width:auto;gap:6px;padding-inline:10px!important}.move span{color:inherit;font-size:14px}
@@ -308,11 +309,15 @@ body.full #livebox{flex:none}
 @media(max-width:1240px){.move .wide{width:44px;padding:0!important}.move .wide span{display:none}.cap .move{gap:4px 8px}}
 @media(min-width:901px) and (max-width:1100px){.steps span{display:none}.steps button{padding-inline:10px}.cap{padding-inline:10px}.cap .move{gap:4px 2px}.move>div{gap:0}}
 @media(max-width:900px){#tool{display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) 1px repeat(2,minmax(0,1.15fr));gap:2px;padding:6px 8px;border:0;border-top:1px solid var(--line)}#tool button{min-height:54px}}
+.cap{flex-wrap:wrap;container-type:inline-size}#align{flex:none}
+@container (max-width:1050px){.cap .move{gap:4px 6px}.move>div{gap:0}.move .sq,.move .wide{width:38px;padding:0!important}.move .wide span{display:none}}
+@container (max-width:940px){.cap .steps{margin:0}.steps span{display:none}.steps button{padding-inline:8px}#align button{width:22px}#align button:nth-child(3n+4){margin-left:7px}#align button:nth-child(3n+4)::before{left:-4px}.cap .move{gap:4px 2px}.move .sq,.move .wide{width:36px}}
+@container (max-width:780px){#align{order:3}}@media(max-width:620px){#align{width:100%;justify-content:center}#align button{flex:1;max-width:32px}.cap .move{order:4}}
 @media(max-width:620px){.cap{flex-wrap:wrap;padding-bottom:4px}.cap .steps{margin-inline-start:auto}.cap .move{order:3;width:100%;justify-content:space-between;margin:0}.move .sq,.move .wide{width:42px}.steps button{padding-inline:10px}}
 .card{padding:10px 12px}.card #few{padding-inline:10px;font-size:14px}.card .chk{font-size:13px;gap:6px}
 
 #strokebox{margin:0}#strokebox .seg.look{grid-template-columns:repeat(3,40px)}#strokebox .seg.look button{min-height:34px}#strokebox .looks{margin:2px 0}
-.menu #wipe{padding-inline-start:44px}
+.menu #wipe{padding-inline-start:44px}.menu #wipe.sure{padding-inline:10px}
 #upmbox{display:grid;grid-template-columns:1fr auto auto;gap:6px;padding:0 10px 6px}#upmbox label{grid-column:1/-1;padding:0;min-height:32px;gap:6px;background:none}#upmbox input{width:100%;min-width:0;min-height:40px;box-sizing:border-box;text-align:center;font:inherit;color:inherit;background:var(--soft);border:1px solid var(--line);border-radius:8px}#upmbox button{width:auto;min-height:40px;padding:4px 12px;background:var(--soft);font-size:14px}
 #toasts .shut{background:none;width:44px;padding:0}#toasts .shut:hover{background:var(--hover)}
 /* the letter's name opens its other forms and the letters that share its body */

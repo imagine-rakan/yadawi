@@ -1407,6 +1407,43 @@ function flipPieces(side) {                                 // the chosen pieces
   for (const i of ids) { const e = all[i], q = boxOfEntry(e), o = k ? e.y : e.x; a = Math.min(a, q[k] + o); b = Math.max(b, q[k + 2] + o); }
   const { t, own } = editable(w, ids); own.forEach((o, n) => { const e = all[ids[n]]; mirror(o, side, (a + b) / 2 - (k ? e.y : e.x)); }); commit(w, t);
 }
+// ---------- align and distribute, as in Illustrator ----------
+// What is lined up: the chosen points with the white arrow, the chosen pieces with the black one, and otherwise the letter as one.
+// A linked group of dots chosen whole counts as one beside other things; chosen alone, its dots are lined up with each other.
+function alignGroups(all) {                                 // the pieces that each move as one, as entry numbers
+  const only = tool === 'move' && picked.size ? picked : null, groups = new Map();
+  for (const u of unitsOf(all, only)) {
+    const c = all[u.idx[0]].up[0], together = !only || c && all.every((e, i) => e.up[0] !== c || only.has(i)) && (c.comp || [...only].some(i => all[i]?.up[0] !== c)), key = !only || (together ? c : u);
+    if (!groups.has(key)) groups.set(key, []); groups.get(key).push(...u.idx);
+  }
+  return [...groups.values()];
+}
+function alignItems() {                                     // each with its box
+  if (!has(cur.id)) return []; const all = entries(work.get(cur.id));
+  if (tool === 'edit') return [...chosen()].flatMap(([k, l]) => { const e = all[k], N = e && nodesOf(e.s, level()); return l.filter(i => N?.[i]).map(i => { const x = N[i][0] + e.x, y = N[i][1] + e.y; return { k, i, box: [x, y, x, y] }; }); });
+  return alignGroups(all).map(idx => ({ idx, box: boxOfAll(all, idx) }));
+}
+const alignLeast = kind => kind === 'd' ? 3 : tool === 'edit' ? 2 : 1;      // one point alone is never thrown to the edge of the cell
+/** kind: 'a' align, 'd' distribute. k: 0 across, 1 down. f: the near edge 0, the middle .5, the far edge 1. One thing alone is aligned to the letter's cell. */
+function alignDo(kind, k, f) {
+  if (tool !== 'edit') { endPath(false); if (has(cur.id)) tidy(); }
+  const it = alignItems(); if (it.length < alignLeast(kind)) return;
+  const edge = b => b[k] + (b[k + 2] - b[k]) * f, d = it.map(() => [0, 0]);
+  if (kind === 'a') { const to = edge(it.length > 1 ? it.reduce((b, q) => growBox(b, q.box), null) : [0, cur.base - 300 * T.S, cur.w, cur.base]); it.forEach((q, n) => { d[n][k] = to - edge(q.box); }); }
+  else { const o = it.map((_, n) => n).sort((p, q) => edge(it[p].box) - edge(it[q].box)), a = edge(it[o[0]].box), z = edge(it[o.at(-1)].box); o.forEach((n, j) => { d[n][k] = a + (z - a) * j / (o.length - 1) - edge(it[n].box); }); }
+  if (d.every(v => Math.abs(v[k]) < .01)) return;
+  if (tool === 'edit') editNodes([...new Set(it.map(q => q.k))], m => { it.forEach((q, n) => { const p = m.get(q.k).N[q.i]; p[0] += d[n][0]; p[1] += d[n][1]; }); });
+  else { const w = work.get(cur.id); let t = w; it.forEach((q, n) => { const m = startMove(t, q.idx); m.go(...d[n]); t = m.t; }); commit(w, t); }
+}
+function alignBar() {                                      // runs as the board is repainted, so it counts and measures nothing
+  if (live) return; const n = tool === 'edit' ? sel.size : !has(cur.id) ? 0 : tool === 'move' && picked.size ? alignGroups(entries(work.get(cur.id))).length : 1; for (const b of $('align').children) b.disabled = n < alignLeast(b.dataset.d ? 'd' : 'a'); }
+{ const names = [[tr('محاذاة لليسار', 'Align left'), tr('توسيط أفقي', 'Align centres across'), tr('محاذاة لليمين', 'Align right')], [tr('محاذاة للأعلى', 'Align top'), tr('توسيط عمودي', 'Align centres down'), tr('محاذاة للأسفل', 'Align bottom')],
+    [tr('توزيع الحواف العليا', 'Distribute tops'), tr('توزيع المراكز عموديًا', 'Distribute centres down'), tr('توزيع الحواف السفلى', 'Distribute bottoms')], [tr('توزيع الحواف اليسرى', 'Distribute lefts'), tr('توزيع المراكز أفقيًا', 'Distribute centres across'), tr('توزيع الحواف اليمنى', 'Distribute rights')]];
+  [['a', 0], ['a', 1], ['d', 1], ['d', 0]].forEach(([kind, k], g) => [0, .5, 1].forEach((f, j) => {
+    const rect = (x, y, w, h) => `<rect ${k ? `x="${y}" y="${x}" width="${h}" height="${w}"` : `x="${x}" y="${y}" width="${w}" height="${h}"`}/>`;
+    const art = kind === 'a' ? rect(1.5 + 16 * f, 1, 1.5, 18) + [[14, 4], [9, 11]].map(([w, y]) => rect(3 + 14 * f - w * f, y, w, 5)).join('') : [0, 1].map(i => rect(3 + 9 * i, i ? 5 : 3, 5, i ? 10 : 14) + rect(2 + 9 * i + 6 * f, 1, 1.2, 18)).join('');
+    const b = el('button', { title: names[g][j], innerHTML: `<svg viewBox="0 0 20 20" aria-hidden="true">${art}</svg>` }); b.setAttribute('aria-label', b.title); if (kind === 'd') b.dataset.d = 1; on(b, 'click', () => alignDo(kind, k, f)); $('align').append(b);
+  })); }
 function convert() {
   const w = get(cur.id); if (!has(cur.id)) return; if (onlyShapes(w.strokes, w.mask)) { say1(tr('هذا الحرف شكل بالفعل، عدّل نقاطه.', 'This letter is already an outline. Edit its points.')); setTool('edit'); return; }
   picked.clear(); sel.clear(); commit(w, { ...w, strokes: toShapes(w.strokes.flatMap(untied), w.mask, level()), mask: null }); setTool('edit'); say1(tr('صار شكلًا: اسحب نقاط حوافه أو احذفها.', 'Now an outline: drag its points or delete them.'));
@@ -1987,7 +2024,7 @@ const ACTS = {
   all: actBtn('pall', tr('تحديد الكل', 'Select all'), () => { acts.mode = null; setTool('move'); picked.clear(); pickAll(); }), del: actBtn('pdel', tr('حذف', 'Delete'), () => { if (tool === 'edit') dropNodes(); else deletePieces(); }),
 };
 bar.append(...Object.values(ACTS));
-function actsSoon() { if (!acts.frame) acts.frame = requestAnimationFrame(() => { acts.frame = 0; paintActs(); }); }
+function actsSoon() { if (!acts.frame) acts.frame = requestAnimationFrame(() => { acts.frame = 0; paintActs(); alignBar(); }); }
 function paintActs() {
   const keys = acts.touch && pen.tkeys && ['path', 'move', 'edit'].includes(tool); if (keyBar.hidden === keys) { keyBar.hidden = !keys; if (!keys) keysUp(); } if (keys) keyNames();
   const w = work.get(cur.id), b = !w || !has(cur.id) ? null : tool === 'move' && picked.size ? pickedBox(w) : tool === 'edit' && sel.size ? numFrame() : null, mode = b ? 'sel' : acts.mode;
