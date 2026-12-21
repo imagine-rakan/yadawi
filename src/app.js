@@ -64,7 +64,7 @@ on($('theme'), 'click', () => theme(root.dataset.theme === 'dark' ? 'light' : 'd
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => { let own; try { own = localStorage.getItem('khat-theme'); } catch { /* storage is off */ } if (!own) theme(e.matches ? 'dark' : 'light'); });
 
 // ---------- what has been drawn: id -> {strokes, redo, mask} ----------
-const work = new Map(), traced = new Map();
+const work = new Map(), traced = new Map(), kept = new Map();      // kept: letters traced before the page was last closed, {id: {k, g}}, used again while nothing they hang on changed
 const get = id => { if (!work.has(id)) work.set(id, { strokes: [], redo: [], mask: null }); return work.get(id); };
 const inky = s => s.m === 'copy' ? !!s.mask || s.items.some(inky) : s.m !== 'erase' && s.m !== 'move' && s.m !== 'snap';      // a copy whose every piece was deleted is nothing but a shell
 const has = id => { const w = work.get(id); return !!w && (w.strokes.some(inky) || !!w.mask); };
@@ -119,7 +119,7 @@ const store = (() => {
       const d = await open; if (!d) return;
       await new Promise(r => {
         const q = d.transaction('cells').objectStore('cells').openCursor(); q.onerror = r;
-        q.onsuccess = () => { const c = q.result; if (!c) return r(); if (byId.has(c.key) && !work.has(c.key)) work.set(c.key, { strokes: c.value.strokes || [], simp: c.value.simp || 0, nd: c.value.nd || 0, jn: c.value.jn || null, redo: [], mask: c.value.mask || null }); c.continue(); };
+        q.onsuccess = () => { const c = q.result; if (!c) return r(); if (String(c.key).startsWith('#t:')) kept.set(c.key.slice(3), c.value); else if (byId.has(c.key) && !work.has(c.key)) work.set(c.key, { strokes: c.value.strokes || [], simp: c.value.simp || 0, nd: c.value.nd || 0, jn: c.value.jn || null, redo: [], mask: c.value.mask || null }); c.continue(); };
       });
     },
   };
@@ -1623,7 +1623,7 @@ on($('side'), 'click', () => sidePanel(!document.body.classList.contains('noside
 if (localStorage.getItem('khat-noside')) sidePanel(true, true);      // the board is sized later, once it is ready
 function fullscreen(v) { document.body.classList.toggle('full', v); $('full').setAttribute('aria-pressed', v); fit(); }
 const step = d => { if (cur.k === 'dots') { const l = dotCells(); show(l[l.indexOf(cur) + d] || dotsFrom || T.cells[0]); return; } let i = T.cells.indexOf(cur) + d; while (T.cells[i] && !wanted(T.cells[i])) i += d; if (T.cells[i]) show(T.cells[i]); };
-function touched(id) { const t = document.querySelector(`.tile[data-id="${CSS.escape(id)}"]`); traced.delete(id); if (has(id)) stale.add(id); else widths.delete(id); store.put(id); if (t && byId.has(id)) thumb(t); feedSoon(id); measureSoon(); versions.set(id, (versions.get(id) || 0) + 1); freshSoon(); }
+function touched(id) { const t = document.querySelector(`.tile[data-id="${CSS.escape(id)}"]`); traced.delete(id); if (has(id)) stale.add(id); else { widths.delete(id); kept.delete(id); store.keep('#t:' + id, null); } store.put(id); if (t && byId.has(id)) thumb(t); feedSoon(id); measureSoon(); versions.set(id, (versions.get(id) || 0) + 1); freshSoon(); }
 const versions = new Map();                                 // how often each drawing changed
 function changed() { clearTimeout(settleTimer); settling = null; if (guided !== has(cur.id)) { guided = has(cur.id); paintGuide(gG, scale, cur, false, view); } syncSoon(cur.id); touched(cur.id); redraw(); buttons(); count(); }
 const pos = e => {
@@ -1702,7 +1702,8 @@ const BRUSH = { pen: [tr('قلم', 'Pen'), tr('خط مدوّر الأطراف ب
 function brushArt(k) {                                      // a short wave drawn with the brush, as a mask that takes the colour of its button
   const c = el('canvas', { width: 168, height: 78 }), g = c.getContext('2d'), p = []; g.scale(3, 3); for (let i = 0; i <= 24; i++) { const t = i / 24; p.push(49 - 42 * t, 13 + 5.5 * Math.sin(t * Math.PI * 2), 1); } stroke(g, { ...kindOf(k), w: 8, a: 60, sd: 3, p }, '#000'); return `url(${c.toDataURL()})`;
 }
-for (const id of ['brushes', 'pathkind', 'strokekind']) $(id).prepend(...Object.entries(BRUSH).map(([k, [n, title]]) => { const b = el('button', { title }, el('i'), el('span', { textContent: n })); b.dataset.k = k; b.firstChild.style.setProperty('--art', BRUSH[k][2] ||= brushArt(k)); return b; }));
+for (const id of ['brushes', 'pathkind', 'strokekind']) $(id).prepend(...Object.entries(BRUSH).map(([k, [n, title]]) => { const b = el('button', { title }, el('i'), el('span', { textContent: n })); b.dataset.k = k; return b; }));
+requestAnimationFrame(() => setTimeout(() => { for (const i of document.querySelectorAll('#brushes [data-k] > i, #pathkind [data-k] > i, #strokekind [data-k] > i')) { const k = i.parentNode.dataset.k; if (BRUSH[k]) i.style.setProperty('--art', BRUSH[k][2] ||= brushArt(k)); } }));      // the brush pictures after the page shows: drawing them took a third of the start
 let otherBrush = 'pen';                                     // what Q goes back to from the reed
 function pickBrush(k) { if (k !== 'reed') otherBrush = k; pen.brush = k; savePen(); }
 on($('brushes'), 'click', e => { const k = e.target.closest('[data-k]')?.dataset.k; if (k) { pickBrush(k); setTool('pen'); } });
@@ -2298,13 +2299,15 @@ const PRE = {
 };
 let font = null, face = null, seq = 0, lastDrawn = null;
 const glyphKey = c => (join.on && (joins(c) || c.t === '\u0640') ? joinWidth() : 0) + '/' + join.len + '/' + thickK + '/' + capKey() + (rawOf(c) ? '/raw' : '');
+const APP = document.currentScript?.src || '', traceSig = (key, w) => APP + '|' + key + '|' + hash(JSON.stringify(w && [w.strokes.filter(s => s.m !== 'snap'), w.simp || 0, w.jn || null, w.mask], (_, v) => ArrayBuffer.isView(v) ? hash(new TextDecoder('latin1').decode(v)) : v));      // all a tracing hangs on; the app's own name, so a new version traces again
 const glyphFresh = c => c.blank || traced.get(c.id)?.key === glyphKey(c);
 let traceTimer = 0; function traceLater(id) { clearTimeout(traceTimer); traceTimer = setTimeout(() => { if (cur.id !== id || handBusy()) return traceLater(id); glyph(cur); redraw(); }, 30); }      // a letter one only passes over is not traced: the board shows first, the join after
 function glyph(c) {
   if (c.blank) return { contours: [], adv: c.adv, box: [0, 0, 0, 0] };
   const th = join.on && (joins(c) || c.t === '\u0640') ? joinWidth() : 0, raw = rawOf(c), key = glyphKey(c);
   if (traced.get(c.id)?.key !== key) {
-    traced.set(c.id, { key, g: traceOf(c, work.get(c.id), th, raw) });
+    const w = work.get(c.id), k = traceSig(key, w), p = kept.get(c.id), g = p?.k === k ? p.g : traceOf(c, w, th, raw); traced.set(c.id, { key, g });
+    if (w && g && p?.k !== k) { kept.set(c.id, { k, g }); store.keep('#t:' + c.id, { k, g }); }
   }
   const e = traced.get(c.id), ov = e.g && joins(c) && join.over[c.id]; if (!ov) return e.g;
   const k = ov.join(); if (e.tk !== k) { e.tk = k; e.tg = overlap(e.g, c, ov); } return e.tg;

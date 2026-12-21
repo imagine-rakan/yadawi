@@ -11,6 +11,10 @@
   };
   await loaded; pen.langs = [];
 
+  await test('a letter traced before the page closed is used again, until its drawing changes', async () => {
+    const c = L('د'); draw(c, line([20, 30], [60, 70])); const g = glyph(c); traced.delete(c.id); const fake = { ...g, adv: 999 }; kept.set(c.id, { ...kept.get(c.id), g: fake });
+    eq(glyph(c), fake, 'a drawing as it was takes the kept tracing'); draw(c, line([20, 30], [60, 72])); eq(glyph(c).adv !== 999, true, 'a changed drawing is traced again');
+  });
   await test('undo goes back to the first step and redo returns', async () => {
     const s0 = look(cur), seen = [s0]; const put = s => { const w = get(cur.id); commit(w, { ...w, strokes: [...w.strokes, s] }); seen.push(look(cur)); };
     for (let i = 0; i < 30; i++) put(line([20 + i, 30], [40 + i, 60])); picked.clear(); scalePieces(1.2); seen.push(look(cur)); await wait(600);
