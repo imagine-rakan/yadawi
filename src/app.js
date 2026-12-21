@@ -53,7 +53,7 @@ const title = c => c.k === 'own' || c.k === 'dots' || c.k === 'feat' ? c.n : c.n
 const sub = c => c.n ? '' : (c.k === 'swash' ? tr('سواش، ', 'Swash, ') : '') + FORM[c.f];
 
 // ---------- day and night ----------
-const DAY = { ink: '#12141a', rgb: [18, 20, 26], join: '#1558e0', dash: '#d6dce3', rule: '#8a92a2', ext: '#e6e8ec', model: '#cfd2d8', kin: '#7a4df0', band: '#bcd5ff', mate: '#4a5264', grey: '#b9bfca' };
+const DAY = { ink: '#12141a', rgb: [18, 20, 26], join: '#1f4fd8', dash: '#d6dce3', rule: '#8a92a2', ext: '#e6e8ec', model: '#cfd2d8', kin: '#7a4df0', band: '#bcd5ff', mate: '#4a5264', grey: '#b9bfca' };
 const NIGHT = { ink: '#f3f5fa', rgb: [243, 245, 250], join: '#4d8dff', dash: '#3a4050', rule: '#8089a0', ext: '#2c3240', model: '#4b5266', kin: '#b79bff', band: '#213a6e', mate: '#a9b1c4', grey: '#4d5466' };
 const root = document.documentElement; let K = root.dataset.theme === 'dark' ? NIGHT : DAY;
 function theme(v, keep) {
@@ -221,13 +221,14 @@ function paintGuide(g, k, c, small, o = still) {
   if (c.k === 'own' && (c.blank || !/[\ue000-\uf8ff]/.test(c.t))) { g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.direction = 'rtl'; const z = c.blank ? 20 : 78; g.font = `400 ${z}px "Segoe UI", "Geeza Pro", Tahoma, sans-serif`; const m = g.measureText(c.blank ? tr('فارغ', 'Blank') : c.t).width, k = Math.min(1, c.w * .72 / m); g.font = g.font.replace(/[\d.]+px/, z * k + 'px'); g.fillText(c.blank ? tr('فارغ', 'Blank') : c.t, c.w / 2, c.base); }
   if (small) return; if (pen.mates) paintMates(g, k, c, o);
   if (join.on && !drawn) {                                  // the shared join, where this letter will meet its neighbours
-    const h = joinWidth(), band = (x0, x1) => { g.fillStyle = K.band; g.fillRect(x0, jy - h / 2, x1 - x0, h); g.strokeStyle = '#1558e0'; g.lineWidth = .5; g.setLineDash([2, 1.6]); for (const y of [jy - h / 2, jy + h / 2]) { g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke(); } g.setLineDash([]); };
+    const h = joinWidth(), band = (x0, x1) => { g.fillStyle = K.band; g.fillRect(x0, jy - h / 2, x1 - x0, h); g.strokeStyle = '#1f4fd8'; g.lineWidth = .5; g.setLineDash([2, 1.6]); for (const y of [jy - h / 2, jy + h / 2]) { g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke(); } g.setLineDash([]); };
     if (c.jr != null) band(c.r0, jr); if (c.jl != null) band(jl, c.l0);
   }
   if (pen.coords && c.k !== 'dots') { const u = cssPt(), x = c.w / 2; g.strokeStyle = g.fillStyle = K.mate; g.lineWidth = 1.5 / u; g.beginPath(); g.moveTo(x, c.base - 5 / u); g.lineTo(x, c.base + 5 / u); g.moveTo(x - 5 / u, c.base); g.lineTo(x + 5 / u, c.base); g.stroke(); g.font = `600 ${11 / u}px Alexandria, sans-serif`; g.textAlign = 'left'; g.textBaseline = 'top'; g.fillText('0', x + 5 / u, c.base + 3 / u); }      // where the coordinates start
-  if (c.k === 'dots') return; ln(jy, '#4a9fe8', .7);
+  if (c.k === 'dots') return; ln(jy, K.join, .7);
   { const u = cssPt(), name = (text, y, col, under) => { g.fillStyle = col; g.textBaseline = under ? 'top' : 'bottom'; g.fillText(text, L + 8 / u, y + (under ? 4 : -3) / u); }; g.font = `500 ${12 / u}px Alexandria, sans-serif`; g.textAlign = 'left'; g.direction = document.dir;      // each line by its name and its height in font units; the baseline's goes under it, as the blue line is close above
     name(`${tr('الارتفاع', 'Height')} ${shown(300)}`, c.base - 300 * T.S, K.mate); name(`${tr('الوصلات', 'Joins')} ${shown(T.join)}`, jy, K.join); name(tr('خط السطر 0', 'Baseline 0'), c.base, K.mate, true); }
+  if (pen.coords) { const d = +$('size').value * .707, x = R - d - 8 / cssPt(); g.fillStyle = K.join; g.globalAlpha = .28; for (let y = c.base - d; y - d >= c.base - 300 * T.S; y -= 2 * d) { g.beginPath(); g.moveTo(x, y - d); g.lineTo(x + d, y); g.lineTo(x, y + d); g.lineTo(x - d, y); g.fill(); } g.globalAlpha = 1; const u = cssPt(); g.font = `500 ${12 / u}px Alexandria, sans-serif`; g.textAlign = 'right'; g.textBaseline = 'bottom'; g.direction = document.dir; g.fillText(`${tr('نقاط القلم', 'Nib dots')} ${+(300 * T.S / (2 * d)).toFixed(1)}`, x + d, c.base - 300 * T.S - 3 / u); }      // the height counted in nib dots, as a calligrapher measures a letter
   const dot = (x, y, r, col) => { g.fillStyle = col; g.strokeStyle = '#fff'; g.lineWidth = .5; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.stroke(); };
   if (pen.dots) for (const [x, y] of c.red) dot(x, y, 1.4, '#e5242a');
   if (!drawn) for (const j of [jr, jl]) if (j != null) dot(j, jy, 2.4, '#ffd400');
@@ -2122,7 +2123,6 @@ function cheer(n, all = cellsAll) {
   if (!taught && join.on && joins(cur) && has(cur.id) && !rawOf(cur)) { taught = true; $('cheer').textContent = tr('الأزرق طرف الوصلة، والباهت زائد لا يدخل في الخط. غيّر طولها من قسم «الوصلة».', 'Blue is the end of the join, and the faint part stays out of the font. Change its length under “Join”.'); return; }
   $('cheer').textContent = wait && n ? tr(`${wait.k === 'lig' ? wait.t : title(wait)} ينتظر نقاطه، لا تنسني!`, `${wait.k === 'lig' ? wait.t : title(wait)} is waiting for its dots. Don’t forget me!`) : CHEERS[k][1];
 }
-on(document, 'pointermove', e => { if (live) return; const r = $('nuqta').getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2, l = Math.hypot(x, y) || 1; $('nuqta').style.setProperty('--x', (x / l * 3).toFixed(1) + 'px'); $('nuqta').style.setProperty('--y', (y / l * 3).toFixed(1) + 'px'); }, { passive: true });
 let armed = 0, making = false;
 on($('wipe'), 'click', () => {
   const reset = () => { clearTimeout(armed); armed = 0; $('wipe').textContent = tr('حذف كل الرسومات', 'Delete all drawings'); $('wipe').classList.remove('sure'); };
