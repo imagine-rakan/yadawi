@@ -101,6 +101,23 @@ function across(a, W, H, x, y) {
   if (!best) return null; const r = Math.round(best.c); let l = x, R = x; while (l > 0 && a[r * W + l - 1] >= 128) l--; while (R < W - 1 && a[r * W + R + 1] >= 128) R++;
   const v = best.u - best.t + 1, h = R - l + 1; return { c: best.c + .5, w: v * h / Math.hypot(v, h) };
 }
+/** Which way the stroke is heading where it stops at A: away from the ink around that point. Only for one falling or rising steeply out toward the join. */
+function heading(a, W, H, A, out) {
+  const R = Math.round(A[2] * 1.6); let n = 0, x = 0, y = 0;
+  for (let j = Math.max(0, Math.round(A[1]) - R); j <= Math.min(H - 1, A[1] + R); j++) for (let i = Math.max(0, Math.round(A[0]) - R); i <= Math.min(W - 1, A[0] + R); i++) if (a[j * W + i] >= 128 && Math.hypot(i + .5 - A[0], j + .5 - A[1]) <= R) { n++; x += i + .5; y += j + .5; }
+  if (!n) return null; const dx = A[0] - x / n, dy = A[1] - y / n, l = Math.hypot(dx, dy);
+  return l > A[2] * .3 && dx * out > 0 && Math.abs(dy) > l * .35 ? [dx / l, dy / l] : null;      // under 20° it is level enough: the usual join
+}
+/** A tail that carries on past A, down and out: the join starts from its end, or the end would be left hanging under it. Returns [x, y, width] or null. */
+function tailEnd(a, W, H, jy, A, out) {
+  const { lab } = pieces(a, W, H), near = Math.round(A[2]); let own = 0;
+  for (let r = 0; r <= near && !own; r++) for (let j = -r; j <= r && !own; j++) for (let i = -r; i <= r && !own; i++) own = lab[(Math.round(A[1]) + j) * W + Math.round(A[0]) + i] || 0;
+  let E = null, best = -1e9; for (let k = 0; k < lab.length; k++) if (own && lab[k] === own) { const x = k % W + .5, y = (k / W | 0) + .5; if (y > A[1] && (x - A[0]) * out > 0 && (x - A[0]) * out + y > best) { best = (x - A[0]) * out + y; E = [x, y]; } }
+  if (!E || Math.hypot(E[0] - A[0], E[1] - A[1]) < A[2] * .8 || E[1] - jy > Math.max(A[2] * 1.5, 14 * Q)) return null;      // nothing hangs there, or it is a deep tail that is no place to join
+  let n = 0, x = 0, y = 0; const R = Math.round(A[2] * .6);
+  for (let j = Math.max(0, Math.round(E[1]) - R); j <= Math.min(H - 1, E[1] + R); j++) for (let i = Math.max(0, Math.round(E[0]) - R); i <= Math.min(W - 1, E[0] + R); i++) if (lab[j * W + i] === own) { n++; x += i + .5; y += j + .5; }
+  return n ? [x / n, y / n, A[2]] : null;
+}
 /** Makes one joined side of the drawing in a, and tells what was done. len: how far it reaches out of the letter. fix: {x, ax, ay} set by hand, in points,
  *  with eh the x of the outer handle and hx, hy the handle at the letter, both from their own end; left out, the curve is the usual one.
  *  The drawing itself is never wiped or reshaped: the join only adds, from the tip of the ink (or the point set by hand) out to its end. */
@@ -122,12 +139,15 @@ function makeJoin(a, W, H, jy, side, edge, width, spare, len, fix) {
       const k = thick(A[0], A[1]); if (k) A = [A[0] - out * Math.min(k.w * .5, Q), k.c, Math.max(Q, Math.min(th, k.w))]; off = A[1] - jy;
     }
   }
+  let h = null; if (!fix) { const E = tailEnd(a, W, H, jy, A, out), at = E || A; h = heading(a, W, H, at, out); if (h && E) { A = E; off = E[1] - jy; } }
   th = Math.min(th, A[2]);                                  // never thicker than the ink it carries on from
   const reach = Math.max(len, lean + 2 * Q, Math.min(16 * Q, Math.abs(off) * 1.5)); bx ??= Math.round(A[0] + out * reach); bx = Math.max(Q + 1, Math.min(W - Q - 2, bx)); if ((bx - A[0]) * out < 2 * Q) bx = Math.round(A[0] + out * 2 * Q);
   const L = [[bx + out * (th / 2 + 2 * Q), jy, th]], n = 28, flat = out * Q, sx = bx - flat, d = A[0] - sx, within = v => Math.max(Math.min(sx, A[0]), Math.min(Math.max(sx, A[0]), v));
-  const p1 = fix?.eh != null ? within(sx + fix.eh * Q) : sx + d * .5, p2 = fix?.hx != null ? within(A[0] + fix.hx * Q) : A[0] - d * .42, q2 = A[1] + (fix?.hy || 0) * Q;      // the outer handle stays level, so letters meet flat; neither goes past the ends, so the curve never loops
+  const pull = h ? A[2] * .8 : 0;                     // a slanted tail: the join leaves it the way it was going, then turns up to the line
+  const p1 = fix?.eh != null ? within(sx + fix.eh * Q) : sx + d * .5, p2 = fix?.hx != null ? within(A[0] + fix.hx * Q) : h ? within(A[0] + h[0] * pull) : A[0] - d * .42, q2 = A[1] + (h ? h[1] * pull : (fix?.hy || 0) * Q);      // the outer handle stays level, so letters meet flat; neither goes past the ends, so the curve never loops
   for (let i = 0; i <= n; i++) { const t = i / n, m = 1 - t, a1 = 3 * m * m * t, a2 = 3 * m * t * t, a3 = t * t * t; L.push([m * m * m * sx + a1 * p1 + a2 * p2 + a3 * A[0], (m * m * m + a1) * jy + a2 * q2 + a3 * A[1], th + (A[2] - th) * ease(t)]); }
-  L.push([A[0] - out * A[2] * .22, A[1], A[2]]); paintPath(a, W, H, L, bx + out * Q, out); mend(a, W, H, jy, bx, Math.min(th, A[2]) * .95); leftovers(a, W, H, jy, bx, out, th);
+  const bend = q2 - A[1], arm = Math.hypot(p2 - A[0], bend), back = bend ? [(p2 - A[0]) / arm, bend / arm] : [out, 0];      // the last bit runs back into the ink the way the curve leaves it
+  L.push([A[0] - back[0] * A[2] * .22, A[1] - back[1] * A[2] * .22, A[2]]); paintPath(a, W, H, L, bx + out * Q, out); mend(a, W, H, jy, bx, Math.min(th, A[2]) * .95); leftovers(a, W, H, jy, bx, out, th);
   return { side, out, end: bx, at: [A[0], A[1]], off: Math.abs(off) / Q, dy: -off / Q, th, c: [(p1 - sx) / Q, (p2 - A[0]) / Q, (q2 - A[1]) / Q] };
 }
 /** Ink of the old tail that still lies beyond the end goes: nothing is left floating there. Dots above and below stay. */
