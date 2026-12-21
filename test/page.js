@@ -166,5 +166,13 @@
     eq(work.get(b.id).strokes.some(s => s.m === 'shape'), true, 'a filled outline becomes a shape'); eq(isSvgFile(new File([''], 'x.SVG')) && !isSvgFile(new File([''], 'x.pdf')), true, 'only svg files');
     const t = document.querySelector(`.tile[data-id="${CSS.escape(a.id)}"]`), r = t.getBoundingClientRect(); eq(plusHit({ clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }, t), false, 'the middle of a tile is not the +'); eq(plusHit({ clientX: r.right - 5, clientY: r.top + 5 }, t) || plusHit({ clientX: r.left + 5, clientY: r.top + 5 }, t), true, 'the corner is');
   });
+  await test('many SVG files each go to the letter their name says', async () => {
+    const id = n => cellOfName(n)?.id, svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="M10 10H90V90H10Z"/></svg>';
+    eq(id('ب.svg'), 'letter:ب:iso', 'plain'); eq(id('ب-أول.svg'), 'letter:ب:ini', 'start'); eq(id('ب_med.SVG'), 'letter:ب:med', 'middle, in English'); eq(id('ب آخر.svg'), 'letter:ب:fin', 'end, after a space');
+    eq(id('باء-وسط.svg'), 'letter:ب:med', 'by the name of the letter'); eq(id('الف.svg'), 'letter:ا:iso', 'without the hamza'); eq(id('0628-ini.svg'), 'letter:ب:ini', 'by code point'); eq(id('ا-زخرفة.svg'), 'swash:ا:iso', 'swash');
+    eq(id('064E.svg'), 'mark:\u064e:iso', 'a mark by code point'); eq(id('لا.svg'), 'lig:لا:iso', 'a ligature'); eq(id('ا-أول.svg'), undefined, 'a letter has no form it does not have'); eq(id('xyz.svg'), undefined, 'unknown'); eq(id('110000.svg'), undefined, 'a code beyond Unicode');
+    work.clear(); await importSvgSorted(['ب-أول', 'ت', 'ث-آخر', 'what'].map(n => new File([svg], n + '.svg', { type: 'image/svg+xml' })));
+    eq([L('ب', 'ini'), L('ت'), L('ث', 'fin')].every(c => has(c.id)), true, 'three letters drawn'); eq(has(L('ب').id), false, 'and not the others');
+  });
   await fetch('/', { method: 'POST', body: JSON.stringify(out) });
 })();

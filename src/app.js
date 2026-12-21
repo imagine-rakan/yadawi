@@ -1504,19 +1504,34 @@ function scalePieces(f) {                                   // the chosen pieces
 function importSvg(text, c) {                                // c: the letter it is meant for, when it is not the one on the board
   if (c && c !== cur) show(c, true);
   let r; try { r = readSvg(text); } catch { r = { els: [], text: 0 }; }
-  if (!r.els.length) { say1(r.text ? tr('هذا نص لم يُحوَّل. حوّله إلى مسارات (Create Outlines) في برنامجك ثم انسخه.', 'That’s live text. Turn it into outlines in your program, then copy it again.') : tr('لم أجد شكلًا أستطيع لصقه.', 'I found no shape to paste.')); return; }
+  if (!r.els.length) { say1(r.text ? tr('هذا نص لم يُحوَّل. حوّله إلى مسارات (Create Outlines) في برنامجك ثم انسخه.', 'That’s live text. Turn it into outlines in your program, then copy it again.') : tr('لم أجد شكلًا أستطيع لصقه.', 'I found no shape to paste.')); return false; }
   const b = boxOfSubs(r.els.flatMap(e => e.subs)), bw = Math.max(b[2] - b[0], 1e-6), bh = Math.max(b[3] - b[1], 1e-6);
   let m = cur.path ? boxOfSubs(parseD(cur.path)) : null; if (!m || !(m[2] - m[0] > 1) || !(m[3] - m[1] > 1)) m = [cur.w * .25, cur.base - 300 * T.S, cur.w * .75, cur.base];
   const k = Math.min((m[3] - m[1]) / bh, (m[2] - m[0]) / bw), items = svgItems(r.els, k, (m[0] + m[2]) / 2 - (b[0] + b[2]) / 2 * k, (m[1] + m[3]) / 2 - (b[1] + b[3]) / 2 * k, level(), inkSize);
-  if (!items.length) { say1(tr('لم أجد شكلًا أستطيع لصقه.', 'I found no shape to paste.')); return; }
-  endPath(false); drop(items, 0, 0); say1(tr('لصقت الشكل بحجم الحرف. حرّكه أو كبّره وصغّره، أو عدّل نقاطه بأداة النقاط.', 'Pasted at the letter’s size. Move or resize it, or edit its points with the Points tool.'));
+  if (!items.length) { say1(tr('لم أجد شكلًا أستطيع لصقه.', 'I found no shape to paste.')); return false; }
+  endPath(false); drop(items, 0, 0); say1(tr('لصقت الشكل بحجم الحرف. حرّكه أو كبّره وصغّره، أو عدّل نقاطه بأداة النقاط.', 'Pasted at the letter’s size. Move or resize it, or edit its points with the Points tool.')); return true;
 }
 // An SVG file for one letter: the + on its tile, the File menu for the one on the board, or a drop on its tile. Each file lands where the model letter sits.
 let svgTarget = null, dropTile = null; const isSvgFile = f => f.type === 'image/svg+xml' || /\.svg$/i.test(f.name);
 async function importSvgFiles(files, c) { for (const f of files) importSvg(await f.text(), c); }
+// Many files at once: each goes to the letter its name says. "ب.svg", "ب-أول.svg" (ini, med, fin, iso also work), "ا-زخرفة.svg", "باء.svg", or the code point "064E.svg" for what a file name cannot hold.
+const FORMTOK = new Map([['iso', 'iso'], ['منفصل', 'iso'], ['ini', 'ini'], ['أول', 'ini'], ['اول', 'ini'], ['med', 'med'], ['وسط', 'med'], ['fin', 'fin'], ['آخر', 'fin'], ['اخر', 'fin']]), fold = s => s.replace(/[أإآٱ]/g, 'ا');
+function cellOfName(file) {
+  const parts = file.replace(/\.svg$/i, '').normalize('NFC').trim().split(/[-_.\s]+/).filter(Boolean); let f = 'iso', swash = false;
+  while (parts.length > 1) { const w = parts.at(-1).toLowerCase(), k = FORMTOK.get(fold(w)) || FORMTOK.get(w); if (k) f = k; else if (w === 'swash' || w === 'زخرفة') swash = true; else break; parts.pop(); }
+  const base = parts.join(' '), hex = /^(?:u\+)?([0-9a-f]{4,6})$/i.exec(base), n = hex ? parseInt(hex[1], 16) : -1, code = n >= 0 && n <= 0x10ffff ? String.fromCodePoint(n) : null, named = Object.keys(T.names).find(k => fold(T.names[k]) === fold(base));
+  return T.cells.find(c => (c.t === base || c.t === code || c.t === named || (c.k === 'own' && c.n === base)) && c.f === f && (c.k === 'swash') === swash) || null;
+}
+async function importSvgSorted(files) {
+  const done = new Set(), left = []; let bad = 0;
+  for (const f of files) { const c = cellOfName(f.name); if (!c) { left.push(f.name); continue; } if (importSvg(await f.text(), c)) done.add(c.id); else bad++; }
+  say1(tr(`استوردت ${done.size} من ${files.length}.`, `Imported ${done.size} of ${files.length}.`) + (left.length ? tr(` لم أتعرّف على الاسم: ${left.slice(0, 3).join(comma)}${left.length > 3 ? '…' : ''}.`, ` Name not recognised: ${left.slice(0, 3).join(', ')}${left.length > 3 ? '…' : ''}.`) : '') + (bad ? tr(` ${bad} بلا شكل صالح.`, ` ${bad} had no usable shape.`) : ''));
+  if (left.length || bad) { clearTimeout(cheerTimer); cheerTimer = setTimeout(() => { cheerTimer = 0; cheer(said); }, 10000); }
+}
 const plusHit = (e, t) => { const r = t.getBoundingClientRect(), x = getComputedStyle(t).direction === 'rtl' ? e.clientX - r.left : r.right - e.clientX; return x < 30 && e.clientY - r.top < 30; };      // the + is drawn in the tile's corner
 on($('svgpick'), 'click', () => { svgTarget = null; });
-on($('svgin'), 'change', e => { const f = [...e.target.files].filter(isSvgFile), c = svgTarget; svgTarget = null; e.target.value = ''; $('filemenu').hidePopover?.(); if (f.length) importSvgFiles(f, c); else say1(tr('اختر ملف SVG.', 'Choose an SVG file.')); });
+const svgChosen = (e, sorted) => { const f = [...e.target.files].filter(isSvgFile), c = svgTarget; svgTarget = null; e.target.value = ''; $('filemenu').hidePopover?.(); if (!f.length) say1(tr('اختر ملف SVG.', 'Choose an SVG file.')); else if (sorted) importSvgSorted(f); else importSvgFiles(f, c); };
+on($('svgin'), 'change', e => svgChosen(e, false)); on($('svgmore'), 'change', e => svgChosen(e, true));
 const MARK = 'yadawi:pieces'; let pasteWait = 0;
 async function pasteAny() {                                 // the system clipboard first, for shapes copied in other programs; then pieces copied here
   let s = '', mine = false;
@@ -2244,7 +2259,7 @@ on(document, 'dragover', e => { e.preventDefault(); document.body.classList.add(
 on(document, 'dragleave', e => { if (!e.relatedTarget) { document.body.classList.remove('drop'); overTile(null); } });
 on(document, 'drop', e => {
   e.preventDefault(); document.body.classList.remove('drop'); const c = dropTile && byId.get(dropTile.dataset.id); overTile(null); const f = [...e.dataTransfer.files];
-  if (f.length && f.every(isSvgFile)) { importSvgFiles(f, c); return; } take(f);
+  if (f.length && f.every(isSvgFile)) { if (f.length > 1) importSvgSorted(f); else importSvgFiles(f, c); return; } take(f);
 });
 
 // ---------- components ----------
