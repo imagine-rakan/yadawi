@@ -2,14 +2,15 @@ import T from './template.json';
 import X from './extra.json';
 import { BRUSHES, brushStroke } from './brush.js';
 import { Q, traceCell, joinWidths } from './trace.js';
-import { setPaint, loopsOf, shifted, shift, inside, clean, flat, open, box as boxOf, erase, toShapes, onlyShapes, mirror } from './shape.js';
+import { setPaint, loopsOf, shifted, shift, inside, area, clean, flat, open, box as boxOf, erase, toShapes, onlyShapes, mirror } from './shape.js';
+import { readFont, patchFont, quadSubs, psName } from './sfnt.js';
 import { tr, en, comma, many, named } from './lang.js';
 import EN from './en.js';
 import { buildFont, loose, isLow } from './font.js';
 import { pack, unpack, isBackup, roomOf, upmOf, fine } from './backup.js';
 import { outlines, piecesOf, ringOf, slotsOf, wants } from './dots.js';
 import { find } from './find.js';
-import { simplify, fewer, thin, without, curve, handles, segment, bezier, relax, soften, tolerance } from './simplify.js';
+import { simplify, fewer, thin, without, curve, handles, segment, bezier, relax, soften, tolerance, fitLoop } from './simplify.js';
 import { perfect, turned } from './perfect.js';
 import { looksSvg, readSvg, parseD, boxOfSubs, svgItems } from './svgin.js';
 
@@ -43,12 +44,12 @@ const DOTS = [[1, 'ن', tr('نقطة', 'One dot')], [2, 'ت', tr('نقطتان',
   const base = byId.get(`letter:${ch}:iso`), wide = q => q.b[2] - q.b[0], all = outlines(dn === 'o' ? ringOf(ch, base.path).ring : base.path).sort((p, q) => wide(q) - wide(p) || 0), body = dn === 'o' ? null : (big => all.reduce((p, q) => far(q.b, big) < far(p.b, big) ? q : p))(piecesOf(base.path).reduce((p, q) => q.a > p.a ? q : p).b);      // the piece with the most ink; by its box alone a wide hamza would pass for the body of a thin alef
   const l = all.filter(q => q !== body && (!body || wide(q) > 8.5 || q.b[0] < body.b[0] || q.b[2] > body.b[2] || q.b[1] < body.b[1] || q.b[3] > body.b[3]));      // without the body and the hole in its head
   const at = k => (Math.min(...l.map(q => q.b[k])) + Math.max(...l.map(q => q.b[k + 2]))) / 2, w = base.w, takers = T.cells.filter(c => (c.k === 'letter' || c.k === 'lig' || c.k === 'swash') && wants(c.t, c.f).some(k => needsOf(k) === dn));
-  return { id: 'dots:' + dn, k: 'dots', dn, t: '', f: 'iso', n, takers: takers.filter(c => c.ex === 'lang'), langs: typeof dn === 'number' || takers.some(c => c.ex !== 'lang') ? null : [...new Set(takers.flatMap(c => c.langs))], p: 0, w, base: base.base, zoom: 3, path: movePath(l.map(q => q.d).join(''), w / 2 - at(0), T.h / 2 - at(1)), l0: w / 2 - 20, r0: w / 2 + 20, b0: w / 2 - 20, b1: w / 2 + 20, red: [], num: [] };
+  return { id: 'dots:' + dn, k: 'dots', dn, ch, t: '', f: 'iso', n, takers: takers.filter(c => c.ex === 'lang'), langs: typeof dn === 'number' || takers.some(c => c.ex !== 'lang') ? null : [...new Set(takers.flatMap(c => c.langs))], p: 0, w, base: base.base, zoom: 3, path: movePath(l.map(q => q.d).join(''), w / 2 - at(0), T.h / 2 - at(1)), l0: w / 2 - 20, r0: w / 2 + 20, b0: w / 2 - 20, b1: w / 2 + 20, red: [], num: [] };
 }); for (const c of DOTS) byId.set(c.id, c);
-const GROUPS = [['letter', tr('الحروف', 'Letters')], ['dots', tr('النقاط والهمزة', 'Dots and hamza')], ['ext', tr('لغات أخرى', 'Other languages')], ['lig', tr('التراكيب', 'Ligatures')], ['swash', tr('السواش', 'Swashes')], ['digit', tr('الأرقام', 'Digits')], ['sign', tr('الترقيم والرموز', 'Punctuation')], ['mark', tr('التشكيل', 'Marks')], ['own', tr('محارفي', 'My glyphs')]];
+const GROUPS = [['letter', tr('الحروف', 'Letters')], ['dots', tr('النقاط والهمزة', 'Dots and hamza')], ['ext', tr('لغات أخرى', 'Other languages')], ['lig', tr('التراكيب', 'Ligatures')], ['swash', tr('السواش', 'Swashes')], ['feat', tr('خصائص الخط', 'Font features')], ['digit', tr('الأرقام', 'Digits')], ['sign', tr('الترقيم والرموز', 'Punctuation')], ['mark', tr('التشكيل', 'Marks')], ['own', tr('محارفي', 'My glyphs')]];
 const sect = c => c.ex === 'lang' && c.k !== 'swash' ? 'ext' : c.k;               // the tab a cell lives under
 const FORM = { iso: tr('منفصل', 'On its own'), ini: tr('أول الكلمة', 'Start of a word'), med: tr('وسط الكلمة', 'Middle of a word'), fin: tr('آخر الكلمة', 'End of a word') };
-const title = c => c.k === 'own' || c.k === 'dots' ? c.n : c.n ? named(c.n) : c.k === 'lig' ? c.t : named(T.names[c.t] || c.t);
+const title = c => c.k === 'own' || c.k === 'dots' || c.k === 'feat' ? c.n : c.n ? named(c.n) : c.k === 'lig' ? c.t : named(T.names[c.t] || c.t);
 const sub = c => c.n ? '' : (c.k === 'swash' ? tr('سواش، ', 'Swash, ') : '') + FORM[c.f];
 
 // ---------- day and night ----------
@@ -111,6 +112,8 @@ const store = (() => {
       if (!w || (!w.strokes.length && !m)) s.delete(id); else s.put({ strokes: w.strokes.filter(q => q.m !== 'snap'), simp: w.simp || 0, nd: w.nd || 0, jn: w.jn || null, mask: m && { x: m.x, y: m.y, w: m.w, h: m.h, a: m.a } }, id);
     }),
     clear: () => tx(s => s.clear()),
+    keep: (k, v) => tx(s => { if (v == null) s.delete(k); else s.put(v, k); }),
+    read: async k => { const d = await open; if (!d) return null; return new Promise(r => { try { const q = d.transaction('cells').objectStore('cells').get(k); q.onsuccess = () => r(q.result ?? null); q.onerror = () => r(null); } catch { r(null); } }); },
     settled: async () => { const d = await open; if (d) await new Promise(r => { try { const t = d.transaction('cells', 'readwrite'); t.oncomplete = t.onerror = t.onabort = r; t.objectStore('cells').count(); } catch { r(); } }); },
     load: async () => {
       const d = await open; if (!d) return;
@@ -214,7 +217,7 @@ function paintGuide(g, k, c, small, o = still) {
   g.fillStyle = K.ext; if (c.circle) g.fill(P(c.circle));
   if (c.jr != null) g.fillRect(c.r0 - 2, c.base - e, jr - c.r0 + 2, e);
   if (c.jl != null) g.fillRect(jl, c.base - e, c.l0 + 2 - jl, e);
-  g.fillStyle = K.model; g.fill(P(c.path));
+  if (!has(c.id)) { g.fillStyle = K.model; g.fill(P(c.path)); }      // the model only guides an empty letter: once drawn or copied it would hide what was made
   if (c.k === 'own' && (c.blank || !/[\ue000-\uf8ff]/.test(c.t))) { g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.direction = 'rtl'; const z = c.blank ? 20 : 78; g.font = `400 ${z}px "Segoe UI", "Geeza Pro", Tahoma, sans-serif`; const m = g.measureText(c.blank ? tr('فارغ', 'Blank') : c.t).width, k = Math.min(1, c.w * .72 / m); g.font = g.font.replace(/[\d.]+px/, z * k + 'px'); g.fillText(c.blank ? tr('فارغ', 'Blank') : c.t, c.w / 2, c.base); }
   if (small) return; if (pen.mates) paintMates(g, k, c, o);
   if (join.on && !drawn) {                                  // the shared join, where this letter will meet its neighbours
@@ -264,7 +267,7 @@ function alphaOf(c, paint, h = T.h) {
   const W = gB.canvas.width = Math.round(c.w * Q), H = gB.canvas.height = Math.round(h * Q); paint(gB);
   const d = gB.getImageData(0, 0, W, H).data, a = new Uint8ClampedArray(W * H); for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3]; return [a, W, H];
 }
-let gaps = roomOf(), gapsWas = null;                        // the room around and between letters in font units, and where marks sit
+let gaps = roomOf(), gapsWas = null, opened = null;      // opened: a font one opened, kept whole: {F, map: {cell id: [gid, x0, advance]}, sig: {cell id: drawing as opened}, name}                        // the room around and between letters in font units, and where marks sit
 try { gaps = roomOf(JSON.parse(localStorage.getItem('khat-space'))); } catch { /* storage is off */ }
 // Ink may lie anywhere in the space around the model letter. far: how far from it, in points; room: how much is needed on each side.
 const FAR = 340;
@@ -319,7 +322,10 @@ function align(a, b) {                                      // where a's drawing
 }
 function splitDots(c) {                                     // [body, dots] of a drawing, as loose pieces
   const w = work.get(c.id), tied = w.strokes.filter(s => s.dot != null), l = open(w.strokes.filter(s => s.dot == null), w.mask, w.simp || 0); if (!model(c).marks.length) return [l, tied, []];
-  const dot = dotTest(c), body = l.filter(q => !dot(q)), loose = l.filter(dot); return body.length ? [body, [...loose, ...tied], loose] : [l, tied, []];
+  const dot = opened?.map[c.id] ? smallTest(l) : dotTest(c), body = l.filter(q => !dot(q)), loose = l.filter(dot); return body.length ? [body, [...loose, ...tied], loose] : [l, tied, []];
+}
+function smallTest(l) {                                     // in a font one opened the letter sits where its font puts it, not on the model: its dots are simply its small pieces
+  const m = l.map(q => { const b = boxOf(q), w = b[2] - b[0], h = b[3] - b[1]; return [Math.hypot(w, h), w * h]; }), top = m.reduce((a, q) => q[1] > a[1] ? q : a); return q => { const v = m[l.indexOf(q)]; return v !== top && (v[0] < top[0] * .45 || v[1] < top[1] * .3); };
 }
 function dotTest(c) {                                       // does this loose piece lie nearer the model's dots than its body?
   const m = model(c), near = (x, y, set) => { let d = 1e9; for (const q of set) d = Math.min(d, (q[0] - x) ** 2 + (q[1] - y) ** 2); return d; };
@@ -424,7 +430,12 @@ function handDots(c) { const v = looseKey(c); let o = looseAt.get(c.id); if (o?.
 const seated = new Map();
 function seatOf(c, w) {                                     // the same, remembered for as long as the body and the dot drawing stay as they are
   const own = w.strokes.filter(s => s.dot == null && s.m !== 'snap'), o = seated.get(c.id), same = o && o.mask === w.mask && o.simp === (w.simp || 0) && o.own.length === own.length && o.own.every((s, i) => s === own[i]), P = places(c).slots, arts = P.map(q => art(q.n, q.flip));
-  if (same && o.arts.every((a, i) => a === arts[i])) return i => o.at[i]; const put = seats(c, w), at = P.map((q, i) => arts[i] && put(q, arts[i])); seated.set(c.id, { own, mask: w.mask, simp: w.simp || 0, arts, at }); return i => at[i];
+  if (same && o.arts.every((a, i) => a === arts[i])) return i => o.at[i]; const put = seats(c, w), at = P.map((q, i) => arts[i] && put(q, arts[i])); if (opened && P.length === 1 && at[0]) at[0] = fontSeat(c, w, P[0], arts[0], at[0]) || at[0]; seated.set(c.id, { own, mask: w.mask, simp: w.simp || 0, arts, at }); return i => at[i];
+}
+function fontSeat(c, w, q, a, seat) {                            // a body repeated from a font one opened: its dots go where that font put the dots of the letter it came from, if on the same side
+  const s = linked(w), src = s && opened.map[s.src] && byId.get(s.src); if (!src) return null; const l = splitDots(src)[2]; if (!l.length) return null;
+  const low = (y, m) => y > middle(m.span)[1], m = model(src), my = m.blobs.reduce((t, o) => t + o.y, 0) / (m.blobs.length || 1); if (!m.blobs.length || low(q.y, model(c)) !== low(my, m)) return null;
+  const at = middle(boxAll(l)), b = middle(boxAll(open(a.items, null, 0))); return [+(at[0] + s.x - b[0]).toFixed(2), +(at[1] + s.y - b[1]).toFixed(2), ...seat.slice(2)];
 }
 const slotNear = (P, s) => { const b = boxOf(s), m = middle(b); if (Math.max(b[2] - b[0], b[3] - b[1]) > 46) return -1; let best = 24, n = -1; P.forEach((q, i) => { const d = Math.hypot(q.x - m[0], q.y - m[1]); if (d < best) { best = d; n = i; } }); return n; };      // which place a piece drawn by hand fills
 function dress(c, force) {                                  // lays the dots of a letter, or brings them up to date; true when something changed
@@ -438,14 +449,16 @@ function dress(c, force) {                                  // lays the dots of 
   }
   let sit = null, strokes = w.strokes, n = 0, hand = null;
   P.forEach((q, i) => {
-    const a = art(q.n, q.flip), old = on.find(s => s.dot === i && s.src === 'dots:' + q.n); if (!a || (!old && nd)) return; let at = null;
+    const a = art(q.n, q.flip), old = on.find(s => s.dot === i && s.src === 'dots:' + q.n); if (!a || (!old && (nd || opened?.map[c.id]))) return;      // a letter of a font one opened has its dots already: only those tied to the dots cell follow it
+    let at = null;
     if (!old && !force && ((q.n === 'k' && !own.some(s => s.body)) || (hand ||= handDots(c) ? splitDots(c)[2].map(s => slotNear(P, s)) : []).includes(i))) return;      // it is there already, drawn by hand; the mark of a kaf is often joined to it
 
     const seat = (sit ||= seatOf(c, w))(i), up = gaps.lift[c.id]?.[seat[2]] || [0, 0], mx = up[0] - (old?.lx || 0), my = up[1] - (old?.ly || 0);      // carried along when the marks of that side were moved
     if (old?.edited) { if (!old.items.length) return; const l = open(old.items, old.mask, w.simp || 0), f = printOf(l); if (!old.print || f[0] !== old.print[0] || Math.hypot(f[1] - old.print[1], f[2] - old.print[2]) > .3) { if (mx || my) { strokes = strokes.map(s => s === old ? { ...old, x: old.x + mx, y: old.y + my, lx: up[0], ly: up[1] } : s); n++; } return; } const m = middle(boxAll(l)); at = [old.x + m[0], old.y + m[1]]; } else if (old) at = [old.x, old.y];
-    const auto = [seat[0] + up[0], seat[1] + up[1]], fixed = at && Math.hypot(at[0] - old.px, at[1] - old.py) > .6 ? 1 : 0, [x, y] = fixed ? [at[0] + mx, at[1] + my] : auto;
+    const auto = [seat[0] + up[0], seat[1] + up[1]], fixed = at && (old.font || Math.hypot(at[0] - old.px, at[1] - old.py) > .6) ? 1 : 0,      // where a font one opened put them, they stay
+      [x, y] = fixed ? [at[0] + mx, at[1] + my] : auto;
     if (old && !old.edited && !mx && !my && Math.hypot(old.x - x, old.y - y) < .3 && bodySig(old.items) === a.key) return;
-    const item = { m: 'copy', x, y, items: structuredClone(a.items), mask: null, src: 'dots:' + q.n, dot: i, px: auto[0], py: auto[1], print: a.print, ...(fixed && { fixed }), ...((up[0] || up[1]) && { lx: up[0], ly: up[1] }) }; strokes = old ? strokes.map(s => s === old ? item : s) : [...strokes, item]; n++;
+    const item = { m: 'copy', x, y, items: structuredClone(a.items), mask: null, src: 'dots:' + q.n, dot: i, px: auto[0], py: auto[1], print: a.print, ...(fixed && { fixed }), ...(old?.font && { font: 1 }), ...(old?.fm && { fm: old.fm }), ...((up[0] || up[1]) && { lx: up[0], ly: up[1] }) }; strokes = old ? strokes.map(s => s === old ? item : s) : [...strokes, item]; n++;
   });
   if (!n && nd === (w.nd || 0)) return false; work.set(c.id, { ...w, strokes, nd }); touched(c.id); return n > 0;
 }
@@ -476,7 +489,7 @@ function bareOf(c) {                                        // the drawing witho
 async function dressMany(l) {
   const old = new Map(), b = [$('dotbare'), $('dothand')]; for (const q of b) q.disabled = true; let t = performance.now();
   for (const c of l) { old.set(c.id, work.get(c.id)); if (handDots(c)) setStrokes(c.id, bareOf(c)); dress(c, true); if (performance.now() - t > 40) { await new Promise(q => setTimeout(q)); t = performance.now(); } }
-  before = old; $('notetext').textContent = tr(`الحروف التي أخذت نقاطها: ${l.length}.`, `Letters that took their dots: ${l.length}.`); $('note').hidden = false; clearTimeout(noteTimer); noteTimer = setTimeout(() => { $('note').hidden = true; }, 20000); count(); fit();
+  before = old; old.n = ++editSeq; buttons(); $('notetext').textContent = tr(`الحروف التي أخذت نقاطها: ${l.length}.`, `Letters that took their dots: ${l.length}.`); $('note').hidden = false; clearTimeout(noteTimer); noteTimer = setTimeout(() => { $('note').hidden = true; }, 20000); count(); fit();
 }
 function paintDots(g, c) {                                  // a dot drawing, close up
   const W = g.canvas.width, H = g.canvas.height, w = has(c.id) && work.get(c.id), l = w && open(w.strokes, w.mask, w.simp || 0), b = l?.length ? boxAll(l) : [c.w / 2 - 12, T.h / 2 - 10, c.w / 2 + 12, T.h / 2 + 10], m = middle(b), k = Math.min(W / Math.max(34, (b[2] - b[0]) * 1.5), H / Math.max(27, (b[3] - b[1]) * 1.5)), o = { x: W / 2 - m[0] * k, y: H / 2 - m[1] * k };
@@ -506,7 +519,7 @@ function syncNow() {
   dressSoon(names);
   if (pen.mates) repaint(); names.delete(cur.id); if (!names.size) return; const l = [...new Set([...names].map(id => name(byId.get(id))))]; redraw(); buttons(); count(); say1(tr(`تحدّث معه: ${l.slice(0, 6).join(comma)}${l.length > 6 ? `، و${l.length - 6} غيرها` : ''}.`, `Updated with it: ${l.slice(0, 6).join(', ')}${l.length > 6 ? ` and ${l.length - 6} more` : ''}.`));
 }
-let before = null, noteTimer = 0;
+let before = null, noteTimer = 0, editSeq = 0;      // editSeq orders the steps of each letter against changes to many letters at once
 let filling = false;
 async function fill(pairs) {                                // a few letters at a time, so the page stays alive however many there are
   if (!pairs.length || filling) return; filling = true; const parts = new Map(), old = new Map(), was = new Map(pairs.map(([, o]) => [o.id, work.get(o.id)])); let n = 0, done = 0, t = performance.now(); clearTimeout(noteTimer);
@@ -519,11 +532,11 @@ async function fill(pairs) {                                // a few letters at 
   }
   for (const c of parts.keys()) if (!old.has(c.id)) { const w = work.get(c.id); if (dress(c)) old.set(c.id, w); }
   } finally { filling = false; $('unfill').disabled = false; }
-  before = old; const left = [...old.keys()].filter(id => pending(byId.get(id))).length;
+  before = old; old.n = ++editSeq; buttons(); const left = [...old.keys()].filter(id => pending(byId.get(id))).length;
   $('notetext').textContent = tr(`نسخت ${parts.size === 1 ? 'الهيكل' : `الهياكل (${parts.size})`} إلى ${n} ${n > 2 && n < 11 ? 'أشكال' : 'شكلًا'}.${left ? ` بقيت النقاط على ${left} منها.` : ''}`, `Copied ${parts.size === 1 ? 'the body' : many(parts.size, 'body', 'bodies')} to ${many(n, 'glyph')}.${left ? ` Still waiting for dots: ${left}.` : ''}`);
   $('note').hidden = false; clearTimeout(noteTimer); noteTimer = setTimeout(() => { $('note').hidden = true; }, 12000); count(); fit();
 }
-on($('unfill'), 'click', () => { if (!before) return; if (before.join) { Object.assign(join, before.join); joinChanged(); } if (before.pen) setSize(before.pen); for (const [i, o] of before.gone || []) if (!own.some(q => q.id === o.id)) own.splice(i, 0, o); if (before.gone?.length) syncOwn(); for (const [id, w] of before) { if (before.then && before.then.get(id) !== versions.get(id)) continue; if (w) work.set(id, w); else work.delete(id); touched(id); } if (before.gone) tiles(); before = null; pickBar(); if (gapsWas) { gaps = gapsWas; gapsWas = null; saveRoom(); } $('note').hidden = true; count(); fit(); });
+on($('unfill'), 'click', () => { if (!before) return; if (before.join) { Object.assign(join, before.join); joinChanged(); } if (before.pen) setSize(before.pen); for (const [i, o] of before.gone || []) if (!own.some(q => q.id === o.id)) own.splice(i, 0, o); if (before.gone?.length) syncOwn(); for (const [id, w] of before) { if ((before.then && before.then.get(id) !== versions.get(id)) || (work.get(id)?.strokes.findLast(q => q.m === 'snap')?.n || 0) > before.n) continue; /* what was drawn after it stays */ if (w) work.set(id, w); else work.delete(id); touched(id); } if (before.gone) tiles(); before = null; pickBar(); if (gapsWas) { gaps = gapsWas; gapsWas = null; saveRoom(); } $('note').hidden = true; count(); fit(); });
 function sources() {
   dotBar(); if (cur.k === 'dots') { $('from').hidden = $('fromhint').hidden = true; $('from').dataset.key = ''; return; } $('fromhint').hidden = false;
   const src = related(), to = targets(cur), wait = siblings(cur).filter(pending), box = $('from'), fresh = to.filter(o => !has(o.id)), more = allPairs().filter(([c, o]) => !has(o.id) && c !== cur).length;
@@ -611,7 +624,7 @@ on($('thickall'), 'click', async () => {
     old.set(id, w); work.set(id, { ...w, strokes: r.items, redo: [] }); touched(id); lines += r.n; if (i % 8 === 7) { b.textContent = tr(`أطبّق ${i + 1} من ${todo.length}`, `Applying ${i + 1} of ${todo.length}`); await new Promise(q => setTimeout(q)); }
   }
   if (join.w) { join.w = Math.max(2, Math.min(16, Math.round(join.w * k * 10) / 10)); joinChanged(); } setSize(Math.max(2, Math.min(16, Math.round(inkSize * k * 2) / 2))); accepted.clear(); widths.clear();
-  $('thick').value = 100; thickInfo(); b.textContent = tr('طبّق السُّمك على كل الحروف', 'Apply the width to every letter'); before = old; shownJoin = 0; joinInfo(); redraw(); fit(); count(); measureSoon();
+  $('thick').value = 100; thickInfo(); b.textContent = tr('طبّق السُّمك على كل الحروف', 'Apply the width to every letter'); before = old; old.n = ++editSeq; buttons(); shownJoin = 0; joinInfo(); redraw(); fit(); count(); measureSoon();
   $('notetext').textContent = tr(`صار سُمك الخطوط ${Math.round(k * 100)}% في ${old.size === 1 ? 'شكل واحد' : old.size === 2 ? 'شكلين' : old.size < 11 ? old.size + ' أشكال' : old.size + ' شكلًا'}.${shapes ? ` ${shapes} منها فيها أشكال بلا سُمك بقيت كما هي.` : ''}`, `Lines are now ${Math.round(k * 100)}% as wide in ${old.size} glyph${old.size === 1 ? '' : 's'}.${shapes ? ` ${shapes} of them hold outlines with no width, which stayed as they were.` : ''}`);
   $('note').hidden = false; clearTimeout(noteTimer); noteTimer = setTimeout(() => { $('note').hidden = true; }, 30000); if (!lines) say1(tr('لا خطوط لها سُمك هنا: حروفك كلها أشكال.', 'No lines with a width here: your letters are all outlines.'));
 });
@@ -751,7 +764,7 @@ on($('jointake'), 'click', () => { const l = measure(cur); if (l.length) { join.
 // tell where vowel marks go above and below a letter, or which point of a mark lands there.
 const snapTop = () => (18 * Math.min(3, devicePixelRatio || 1) - view.y) / scale;                             // the tabs stay at the top of the board
 function sideLines() {
-  if (!pen.edges || cur.k === 'dots' || cur.k === 'mark' || cur.blank || cur.t === '\u0640' || !has(cur.id)) return []; const o = live?.s ? traced.get(cur.id)?.g : glyph(cur); if (!o) return [];
+  if (!pen.edges || cur.k === 'dots' || cur.k === 'mark' || cur.blank || cur.t === '\u0640' || !has(cur.id)) return []; const o = live?.s || !glyphFresh(cur) ? traced.get(cur.id)?.g : glyph(cur); if (!live?.s && !glyphFresh(cur)) traceLater(cur.id); if (!o) return [];
   const free = loose(cur), s = gaps.side[cur.id] || [0, 0], out = [];
   for (const [i, side] of [[0, 'r'], [1, 'l']]) {
     const way = i ? -1 : 1, x = i ? o.x0 : o.x0 + o.adv * T.S;
@@ -764,7 +777,7 @@ function sideLines() {
   return out;
 }
 function anchors() {                                        // [{k: 0 above, 1 below; x, y in points; mine: placed by hand}]
-  if (!pen.anchors || cur.k === 'dots' || cur.blank || cur.t === '\u0640' || !has(cur.id)) return []; const o = live?.s ? traced.get(cur.id)?.g : glyph(cur); if (!o) return [];
+  if (!pen.anchors || cur.k === 'dots' || cur.blank || cur.t === '\u0640' || !has(cur.id)) return []; const o = live?.s || !glyphFresh(cur) ? traced.get(cur.id)?.g : glyph(cur); if (!live?.s && !glyphFresh(cur)) traceLater(cur.id); if (!o) return [];
   return (cur.k === 'mark' ? [+isLow(cur.t)] : [0, 1]).map(k => { const p = spotOf(cur, k, o), c = cur; let own = null, d = [0, 0];
     const move = q => { const to = (of, p) => { const n = [...(gaps[of][q.o.id] || [null, null])]; n[k] = [p[0] + d[0], p[1] + d[1]].map(q => Math.round(q * 100) / 100); gaps[of][q.o.id] = n; }; to('anc', q.at); if (c.k !== 'mark') to('lift', q.lift); };
     const one = (o, at) => ({ o, at, lift: gaps.lift[o.id]?.[k] || [0, 0], hand: handOn(o, k) });
@@ -833,8 +846,8 @@ function paintEdges(g) {
   g.restore();
 }
 // Units to the em: the drawings stay as they are, only the numbers they are counted in change, here and in the font
-function upmInfo() { $('upm').value = gaps.upm; }
-function setUpm(v) { if (v == null) return upmInfo(); v = upmOf(v); if (v !== gaps.upm) { gaps.upm = v; roomed(); repaint(); numBar(true); if (finding()) findInfo(); } upmInfo(); }
+function upmInfo() { $('upm').value = gaps.upm; for (const e of $('upmbox').querySelectorAll('input,button')) e.disabled = !!opened; }
+function setUpm(v) { if (v == null || opened) return upmInfo(); v = upmOf(v); if (v !== gaps.upm) { gaps.upm = v; roomed(); repaint(); numBar(true); if (finding()) findInfo(); } upmInfo(); }
 on($('upm'), 'change', () => setUpm(readNum($('upm').value))); on($('upm'), 'keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('upm').blur(); } e.stopPropagation(); });
 for (const b of $('upmbox').querySelectorAll('button')) on(b, 'click', () => setUpm(+b.textContent));
 function edgeInfo() { $('edgereset').hidden = !gaps.side[cur.id] && !gaps.anc[cur.id] && !join.over[cur.id]; }
@@ -871,7 +884,7 @@ function editable(w, ids) {                                     // a copy of the
 }
 // Every step leaves a mark with the letter as it was before. Undo goes from mark to mark and takes nothing else away, so what was drawn on another day, or came from another letter, stays.
 const stateOf = w => ({ strokes: w.strokes, mask: w.mask, jn: w.jn, simp: w.simp, nd: w.nd });
-const stamped = (prev, strokes, more) => [...strokes.filter(s => s.m !== 'snap'), { m: 'snap', prev: stateOf(prev), ...more }];
+const stamped = (prev, strokes, more) => [...strokes.filter(s => s.m !== 'snap'), { m: 'snap', prev: stateOf(prev), n: ++editSeq, ...more }];
 function commit(prev, t, more) { work.set(cur.id, { ...t, strokes: stamped(prev, tied(t.strokes), more), redo: [] }); changed(); }      // one step in undo, whatever changed
 function added() { const w = get(cur.id); w.strokes = stamped({ ...w, strokes: w.strokes.slice(0, -1) }, w.strokes); w.redo = []; }      // the last stroke has just been drawn
 function tidy() {                                           // before pieces are handled: old moves and erasures are worked in, and every blob becomes a piece
@@ -978,7 +991,7 @@ function inked(s, wait) {                                   // changed(), for a 
 function redraw() {
   if (live?.wet && !live.snap) { const l = live; live = null; const w = work.get(cur.id); if (w) { w.strokes.pop(); redraw(); w.strokes.push(l.s); } live = l; startWet(); return; }      // the view changed under the pen
   wipeWet(); actsSoon();
-  const w = work.get(cur.id); if (pen.tint) { gI.setTransform(scale, 0, 0, scale, view.x, view.y); paintTinted(gI, w); } else paintInk(gI, scale, w, view); gI.setTransform(scale, 0, 0, scale, view.x, view.y); if ((!onNodes() || paneNow === 'join') && (!live || live.jh || live.path || live.edge) && has(cur.id) && joins(cur)) { (pen.tint ? tintFinal : paintFinal)(gI, cur); paintGrips(gI); } paintEdges(gI); if (live?.low) paintBase(gI); if (tool === 'move' && w && !white()) paintPicked(gI, w); if (tool === 'path') paintDraft(gI); if (!onNodes() || !w || paneNow === 'join') return;
+  const w = work.get(cur.id); if (pen.tint) { gI.setTransform(scale, 0, 0, scale, view.x, view.y); paintTinted(gI, w); } else paintInk(gI, scale, w, view); gI.setTransform(scale, 0, 0, scale, view.x, view.y); if ((!onNodes() || paneNow === 'join') && (!live || live.jh || live.path || live.edge) && has(cur.id) && joins(cur)) { if (glyphFresh(cur)) { (pen.tint ? tintFinal : paintFinal)(gI, cur); paintGrips(gI); } else traceLater(cur.id); } paintEdges(gI); if (live?.low) paintBase(gI); if (tool === 'move' && w && !white()) paintPicked(gI, w); if (tool === 'path') paintDraft(gI); if (!onNodes() || !w || paneNow === 'join') return;
   const g = gI, u = 1 / cssPt(), few = sel.size <= 8; g.setTransform(scale, 0, 0, scale, view.x, view.y);
   const all = entries(w).map(e => [e, ptsOf(e)]);
   for (const [e, N] of all) {
@@ -1384,7 +1397,7 @@ function convert() {
 async function convertAll() {
   const b = $('shapeall'), todo = [...DOTS, ...T.cells].filter(c => has(c.id) && !onlyShapes(work.get(c.id).strokes, work.get(c.id).mask)); if (!todo.length) { say1(tr('كل حروفك أشكال بالفعل.', 'All your letters are already outlines.')); return; } b.disabled = true; const old = new Map();
   for (let i = 0; i < todo.length; i++) { const id = todo[i].id, w = work.get(id); if (!w) continue; old.set(id, w); work.set(id, { ...w, strokes: toShapes(w.strokes, w.mask, w.simp || 0), mask: null, redo: [] }); touched(id); if (i % 4 === 3) { b.textContent = tr(`أحوّل ${i + 1} من ${todo.length}`, `Converting ${i + 1} of ${todo.length}`); await new Promise(r => setTimeout(r)); } }
-  b.disabled = false; b.textContent = tr('حوّل كل الحروف', 'All to outlines'); before = old; $('notetext').textContent = tr(`الحروف التي صارت أشكالًا قابلة للتعديل: ${old.size}.`, `Letters turned into editable outlines: ${old.size}.`); $('note').hidden = false; clearTimeout(noteTimer); noteTimer = setTimeout(() => { $('note').hidden = true; }, 30000); setTool('edit'); fit(); count();
+  b.disabled = false; b.textContent = tr('حوّل كل الحروف', 'All to outlines'); before = old; old.n = ++editSeq; buttons(); $('notetext').textContent = tr(`الحروف التي صارت أشكالًا قابلة للتعديل: ${old.size}.`, `Letters turned into editable outlines: ${old.size}.`); $('note').hidden = false; clearTimeout(noteTimer); noteTimer = setTimeout(() => { $('note').hidden = true; }, 30000); setTool('edit'); fit(); count();
 }
 // The box around the chosen pieces has eight handles; a side stretches one way only. A corner with a mouse stretches freely and Shift keeps the
 // proportions, as in Illustrator. With a finger or a pen it keeps them unless the lock in the piece bar is open, and Shift on a keyboard flips that.
@@ -1592,7 +1605,7 @@ function fit() {
 }
 function buttons() {
   if (odd && !work.get(cur.id)?.strokes.includes(odd.s)) warn(null);                // the stroke was undone or cleared
-  nodeBar(); pieceBar(); pathBar(); const w = work.get(cur.id); $('cform').textContent = pending(cur) ? sub(cur) + (lacks(cur) ? tr('، ينقصه: ', ', missing: ') + lacks(cur) : tr('، ارسم بقيته لإكماله', ', draw the rest to finish it')) : sub(cur); $('undo').disabled = !draft && !w?.strokes.some(s => s.m === 'snap' && !s.quiet); $('redo').disabled = !!draft || !w?.redo.length; $('clear').disabled = !draft && !has(cur.id); simpInfo(); joinInfo(); sources(); ownBar(); syncBar(); }
+  nodeBar(); pieceBar(); pathBar(); const w = work.get(cur.id); $('cform').textContent = pending(cur) ? sub(cur) + (lacks(cur) ? tr('، ينقصه: ', ', missing: ') + lacks(cur) : tr('، ارسم بقيته لإكماله', ', draw the rest to finish it')) : sub(cur); $('undo').disabled = !draft && !bulkBack() && !w?.strokes.some(s => s.m === 'snap' && !s.quiet); $('redo').disabled = !!draft || !w?.redo.length; $('clear').disabled = !draft && !has(cur.id); simpInfo(); joinInfo(); sources(); ownBar(); syncBar(); }
 function show(c, focus) {
   settle(); if (c !== cur) acts.mode = acts.touch && clip && clip.id !== c.id ? 'offer' : null;   $('fewtext').hidden = true; if (c !== cur) { view.z = 1; view.free = false; } if (c !== cur) { endPath(false); laid = null; pathHot = null; warn(null); sel.clear(); picked.clear(); }
   if (c.k === 'dots' && cur.k !== 'dots') dotsFrom = cur; if (!wanted(c)) { pen.langs = [...pen.langs, c.langs[0]]; savePen(); }
@@ -1840,7 +1853,8 @@ function travel(back, step) {
   const w = work.get(cur.id); if (!w) return; const was = linked(w)?.items; let s, n = 0; const rooms = [], parts = []; do { s = step(w); if (s) n++; if (s?.room) rooms.push(s.room); if (s?.part) parts.push(s.part); } while (s?.quiet); if (!n) return;
   const q = linked(w); if (q && was && q.items !== was) w.strokes = w.strokes.map(o => o === q ? { ...q, edited: 1 } : o); sel.clear(); picked.clear(); for (const p of parts) partStep(p, back); w.strokes = renew(cur.id, w.strokes) || w.strokes; for (const r of rooms) swing(r, back); changed();
 }
-const undo = () => draft ? unlay() : travel(true, w => { const s = w.strokes.findLast(q => q.m === 'snap'); if (!s) return null; s.next = stateOf(w); Object.assign(w, s.prev); w.redo = [...w.redo, s]; return s; });
+function bulkBack() { if (!before || $('unfill').disabled) return false; const s = work.get(cur.id)?.strokes.findLast(q => q.m === 'snap' && !q.quiet); return !s || (s.n || 0) < before.n; }      // a change to many letters at once is undone in its turn among the steps of this letter
+const undo = () => draft ? unlay() : bulkBack() ? ($('unfill').click(), buttons()) : travel(true, w => { const s = w.strokes.findLast(q => q.m === 'snap'); if (!s) return null; s.next = stateOf(w); Object.assign(w, s.prev); w.redo = [...w.redo, s]; return s; });
 const redo = () => draft ? null : travel(false, w => { const s = w.redo.at(-1); if (!s) return null; w.redo = w.redo.slice(0, -1); Object.assign(w, s.next); return s; });
 on($('undo'), 'click', undo); on($('redo'), 'click', redo); on($('prev'), 'click', () => step(-1)); on($('full'), 'click', () => fullscreen(!document.body.classList.contains('full'))); on($('next'), 'click', () => step(1));
 on($('clear'), 'click', () => { if (draft?.prev) work.set(cur.id, draft.prev); draft = null; if (!has(cur.id)) { work.delete(cur.id); changed(); return; } const w = get(cur.id); sel.clear(); picked.clear(); commit(w, { ...w, strokes: [], mask: null, jn: null }); });      // undo brings it back
@@ -1884,7 +1898,7 @@ function flyOpen(t) {
 }
 function flyShut() { if (!fly) return; fly = false; document.body.classList.remove('fly'); $('flyhead').hidden = true; $('panel').removeAttribute('style'); $('panel').classList.remove('pop'); for (const b of $('tool').children) b.removeAttribute('aria-expanded'); if (paneNow !== 'tool') pane('tool'); }
 function flyPlace() {                                       // level with its tool, or above the row of tools on a narrow screen, and always in sight
-  const p = $('panel'), b = spotBtn(), r = b.getBoundingClientRect(), s = document.querySelector('.studio').getBoundingClientRect(), row = innerWidth <= 900, end = Math.min(s.bottom, innerHeight - (document.body.classList.contains('full') ? 0 : $('bar').offsetHeight)) - 8, top = Math.max(s.top, 0) + 8;
+  const p = $('panel'), b = spotBtn(), r = b.getBoundingClientRect(), s = document.querySelector('.studio').getBoundingClientRect(), row = innerWidth <= 900, end = Math.min(s.bottom, innerHeight) - 8, top = Math.max(s.top, 0) + 8;
   for (const q of $('tool').children) if (q === b) q.setAttribute('aria-expanded', 'true'); else q.removeAttribute('aria-expanded'); $('flyname').textContent = b.textContent.trim(); $('flyicon').replaceChildren(b.querySelector('svg').cloneNode(true)); $('flypin').setAttribute('aria-pressed', pen.flypin);
   if (row) { const t = $('tool').getBoundingClientRect().top; p.style.maxHeight = Math.max(180, Math.min(innerHeight * .6, t - top - 10)) + 'px'; p.style.top = 'auto'; p.style.bottom = s.bottom - t + 10 + 'px'; p.style.transformOrigin = `${r.left + r.width / 2 - s.left - 8}px 100%`; return; }
   p.style.bottom = 'auto'; p.style.maxHeight = Math.max(200, end - top) + 'px'; const y = Math.max(top, Math.min(r.top - 10, end - p.offsetHeight)); p.style.top = y - s.top + 'px'; p.style.transformOrigin = `${document.dir === 'rtl' ? '0' : '100%'} ${r.top + r.height / 2 - y}px`;
@@ -2004,7 +2018,8 @@ function letterMenu() {
 }
 // ---------- cells overview ----------
 function tabs() {
-  $('tabs').replaceChildren(...GROUPS.map(([k, n]) => {
+  if (group === 'feat' && !T.cells.some(c => c.k === 'feat')) group = 'letter';
+  $('tabs').replaceChildren(...GROUPS.filter(([k]) => k !== 'feat' || T.cells.some(c => c.k === 'feat')).map(([k, n]) => {      // the features of a font one opened, while it is open
     const all = k === 'dots' ? dotCells() : T.cells.filter(c => sect(c) === k && wanted(c)), b = el('button', { role: 'tab' }, n, el('small', { textContent: all.length ? `${all.filter(ready).length}/${all.length}` : '' }));
     b.setAttribute('aria-selected', k === group); on(b, 'click', () => { const c = !picking && (all.find(q => !has(q.id)) || all[0]); if (c) show(c); else { group = k; tabs(); tiles(); } }); return b;
   }));
@@ -2060,7 +2075,7 @@ function dropCells(list) {                                  // drawings go, and 
   }
   for (const id of ids) touched(id); old.then = new Map([...old.keys()].map(id => [id, versions.get(id)]));      // what is drawn again after this is not undone
   $('notetext').textContent = tr(`المحارف المحذوفة: ${ids.size}.`, `Glyphs deleted: ${ids.size}.`);
-  before = old; gapsWas = null; show(byId.has(cur.id) ? cur : T.cells.find(q => q.k === 'own') || T.cells.find(q => q.t === 'ب')); group = picking ? tab : group; tiles(); count();
+  before = old; old.n = ++editSeq; buttons(); gapsWas = null; show(byId.has(cur.id) ? cur : T.cells.find(q => q.k === 'own') || T.cells.find(q => q.t === 'ب')); group = picking ? tab : group; tiles(); count();
   $('note').hidden = false; clearTimeout(noteTimer); noteTimer = setTimeout(() => { $('note').hidden = true; }, 30000);
 }
 // ---------- choosing many glyphs in the list, to delete them ----------
@@ -2087,16 +2102,17 @@ on($('pickdel'), 'click', () => {
 });
 for (const id of ['tiles', 'pickbar']) on($(id), 'keydown', e => { if (!picking) return; if (e.key === 'Escape') pickMode(false); else if (e.key === 'Delete' || e.key === 'Backspace') $('pickdel').click(); else return; e.preventDefault(); e.stopPropagation(); });      // these keys belong to the list now, not to the board
 function count() {
-  const n = T.cells.filter(c => ready(c) && !c.part).length; cheer(n);
-  $('done').textContent = n; const all = T.cells.filter(c => !c.part && (!c.ex || (c.ex === 'lang' && wanted(c)) || ready(c))).length; $('total').textContent = tr(`من ${all} شكلًا، ولا يلزم إكمالها`, `of ${all} glyphs, no need to do them all`);
+  const n = T.cells.filter(c => ready(c) && !c.part).length, all = T.cells.filter(c => !c.part && (!c.ex || (c.ex === 'lang' && wanted(c)) || ready(c))).length; cheer(n, all);
+  $('done').textContent = n; $('total').textContent = tr(`من ${all} شكلًا، ولا يلزم إكمالها`, `of ${all} glyphs, no need to do them all`);
   $('fill').style.width = n / all * 100 + '%'; if (!making) $('make').disabled = !n; tabs();
 }
 // Nuqta, the dot that lives on the bar: says one short thing at a time
 let said = -1, taught = false; const CHEERS = [[0, tr('أهلًا! أنا نقطة. ابدأ بأي حرف تحبه.', 'Hi! I’m Nuqta, the dot. Start with any letter you like.')], [1, tr('أول حرف! بداية حلوة.', 'First letter! A lovely start.')], [3, tr('يدك بدأت تأخذ أسلوبها.', 'Your hand is finding its style.')], [8, tr('جرّب «أنشئ الخط» وشوف حروفك تتكلم.', 'Try “Make my font” and watch your letters talk.')], [15, tr('انسخ الهياكل ووفّر على يدك نصف الطريق.', 'Copy the bodies and save your hand half the way.')], [28, tr('ثمانية وعشرون! كأنها أبجدية كاملة.', 'Twenty-eight! As many as the whole alphabet.')], [60, tr('هذا صار خطًا له شخصية.', 'This font has a character of its own now.')], [117, tr('ما شاء الله، همّة خطّاط.', 'Mashallah, the spirit of a calligrapher.')], [200, tr('بقي القليل. أنا فخورة بك.', 'Almost there. I’m proud of you.')], [291, tr('اكتملت كلها! هذا خطك أنت.', 'All done! This font is truly yours.')]];
 let cheerTimer = 0; function say1(t) { $('cheer').textContent = t; hop(); clearTimeout(cheerTimer); cheerTimer = setTimeout(() => { cheerTimer = 0; cheer(said); }, 3500); }
 function hop() { const q = $('nuqta'); q.classList.remove('hop'); q.getBoundingClientRect(); q.classList.add('hop'); }
-function cheer(n) {
-  const k = CHEERS.filter(c => n >= c[0]).length - 1, wait = T.cells.find(c => has(c.id) && pending(c)); if (n > said && said >= 0) hop(); said = n; if (cheerTimer) return;
+let cellsAll = 291;
+function cheer(n, all = cellsAll) {
+  cellsAll = all; const k = n >= all ? CHEERS.length - 1 : n >= all * .7 ? CHEERS.length - 2 : CHEERS.filter(c => n >= c[0] && c[0] < 200).length - 1,      /* the last two follow the real number of cells: a font one opens has more */ wait = T.cells.find(c => has(c.id) && pending(c)); if (n > said && said >= 0) hop(); said = n; if (cheerTimer) return;
   if (!taught && join.on && joins(cur) && has(cur.id) && !rawOf(cur)) { taught = true; $('cheer').textContent = tr('الأزرق طرف الوصلة، والباهت زائد لا يدخل في الخط. غيّر طولها من قسم «الوصلة».', 'Blue is the end of the join, and the faint part stays out of the font. Change its length under “Join”.'); return; }
   $('cheer').textContent = wait && n ? tr(`${wait.k === 'lig' ? wait.t : title(wait)} ينتظر نقاطه، لا تنسني!`, `${wait.k === 'lig' ? wait.t : title(wait)} is waiting for its dots. Don’t forget me!`) : CHEERS[k][1];
 }
@@ -2105,7 +2121,7 @@ let armed = 0, making = false;
 on($('wipe'), 'click', () => {
   const reset = () => { clearTimeout(armed); armed = 0; $('wipe').textContent = tr('حذف كل الرسومات', 'Delete all drawings'); $('wipe').classList.remove('sure'); };
   if (!armed) { $('wipe').textContent = tr('اضغط مرة أخرى لتأكيد الحذف', 'Press again to delete'); $('wipe').classList.add('sure'); armed = setTimeout(reset, 4000); return; }
-  reset(); before = new Map(work); gapsWas = gaps; gaps = { ...roomOf(), upm: gaps.upm }; saveRoom(); const n = T.cells.filter(c => has(c.id)).length; work.clear(); traced.clear(); widths.clear(); store.clear(); $('result').hidden = true; tiles(); fit(); count();
+  reset(); (before = new Map(work)).n = ++editSeq; gapsWas = gaps; gaps = { ...roomOf(), upm: gaps.upm }; saveRoom(); const n = T.cells.filter(c => has(c.id)).length; work.clear(); traced.clear(); widths.clear(); store.clear(); saveBase(); $('result').hidden = true; tiles(); fit(); count();
   if (n) { $('notetext').textContent = tr(`حُذفت كل الرسومات (${n}).`, `All drawings deleted (${n}).`); $('note').hidden = false; clearTimeout(noteTimer); noteTimer = setTimeout(() => { $('note').hidden = true; }, 30000); $('filemenu').hidePopover?.(); $('note').scrollIntoView({ block: 'nearest' }); }
 });
 
@@ -2124,6 +2140,7 @@ function say(t, v) { const s = $('status'), bar = s.lastElementChild; s.hidden =
 async function take(files) {
   files = [...files]; if (!files.length || busy) return;
   for (const f of files) if (await isBackup(f).catch(() => false)) return restore(f);             // a saved copy of the drawings, not a sheet
+  for (const f of files) if (/\.(ttf|otf)$/i.test(f.name)) return openFont(f);                    // a font to edit
   busy = true; $('draw').scrollIntoView({ block: 'start' });
   try {
     say(tr('أقرأ الملف…', 'Reading the file…'), 0); reader ||= await getReader().catch(e => { console.error(e); throw Object.assign(e, { net: true }); });
@@ -2215,7 +2232,7 @@ on($('partname'), 'input', () => { const o = own.find(q => q.id === cur.id), n =
 
 // ---------- finding glyphs, and the sides of many at once ----------
 const finding = () => !$('finder').hidden, picks = new Set(), findWas = []; let found = [], findAt = 0;
-const findNames = c => { const n = c.k === 'lig' || c.k === 'swash' || c.k === 'own' || c.k === 'dots' ? c.n || '' : c.n || T.names[c.t] || ''; return [n, EN.names[n] || '']; };
+const findNames = c => { const n = c.k === 'lig' || c.k === 'swash' || c.k === 'own' || c.k === 'feat' || c.k === 'dots' ? c.n || '' : c.n || T.names[c.t] || ''; return [n, EN.names[n] || '']; };
 const sideOf = (c, i) => c.k === 'mark' || c.t === '\u0640' ? null : loose(c)[i] ? gaps.side : (i ? c.jl : c.jr) != null ? join.over : null;      // a free side has room beside it, a joined one a join that is pulled in or drawn out
 const sideVal = (c, i) => sideOf(c, i)?.[c.id]?.[i] || 0;
 const ready2 = c => has(c.id) || c.blank, pickable = c => ready2(c) && !!(sideOf(c, 0) || sideOf(c, 1));
@@ -2275,9 +2292,12 @@ const PRE = {
   [tr('تشكيل', 'Marks')]: 'الْعِلْمُ نُورٌ وَالْجَهْلُ ظَلَامٌ', [tr('أرقام', 'Digits')]: '٠١٢٣٤٥٦٧٨٩ 0123456789', [tr('تراكيب', 'Ligatures')]: 'محمد في الجبل، لمحة من الحب، كل سلام',
 };
 let font = null, face = null, seq = 0, lastDrawn = null;
+const glyphKey = c => (join.on && (joins(c) || c.t === '\u0640') ? joinWidth() : 0) + '/' + join.len + '/' + thickK + '/' + capKey() + (rawOf(c) ? '/raw' : '');
+const glyphFresh = c => c.blank || traced.get(c.id)?.key === glyphKey(c);
+let traceTimer = 0; function traceLater(id) { clearTimeout(traceTimer); traceTimer = setTimeout(() => { if (cur.id !== id || handBusy()) return traceLater(id); glyph(cur); redraw(); }, 30); }      // a letter one only passes over is not traced: the board shows first, the join after
 function glyph(c) {
   if (c.blank) return { contours: [], adv: c.adv, box: [0, 0, 0, 0] };
-  const th = join.on && (joins(c) || c.t === '\u0640') ? joinWidth() : 0, raw = rawOf(c), key = th + '/' + join.len + '/' + thickK + '/' + capKey() + (raw ? '/raw' : '');
+  const th = join.on && (joins(c) || c.t === '\u0640') ? joinWidth() : 0, raw = rawOf(c), key = glyphKey(c);
   if (traced.get(c.id)?.key !== key) {
     traced.set(c.id, { key, g: traceOf(c, work.get(c.id), th, raw) });
   }
@@ -2324,6 +2344,7 @@ async function install() {
   $('try').style.fontFamily = $('livetry').style.fontFamily = $('ftry').style.fontFamily = `${name}, Alexandria, sans-serif`;
 }
 async function build(step) {                                // everything drawn -> a font, ready for use on the page
+  if (opened) return buildBase();
   const todo = T.cells.filter(c => ready(c) && !c.part), drawn = new Map(); building = true;
   try {
     if (join.on) for (let i = 0; i < todo.length; i++) if (joins(todo[i]) && unmeasured(todo[i])) { measure(todo[i]); if (i % (step ? 12 : 3) === 0) { step?.(tr('أقيس الوصلات…', 'Measuring the joins…')); await new Promise(r => setTimeout(r)); } }
@@ -2401,7 +2422,7 @@ function grow() {
     ...known.map(c => { const b = el('button', { textContent: title(c) }); on(b, 'click', () => show(c, true)); return b; }));
 }
 on($('make'), 'click', () => make());
-on($('save'), 'click', async () => { await make(true); if (font) download(font.bytes, 'font/ttf', familyName().replace(/[\\/:*?"<>|]/g, '') + '.ttf'); });
+on($('save'), 'click', async () => { await make(true); if (font) download(font.bytes, font.ext === 'otf' ? 'font/otf' : 'font/ttf', familyName().replace(/[\\/:*?"<>|]/g, '') + '.' + (font.ext || 'ttf')); });
 on($('try'), 'input', () => { delete $('try').dataset.auto; grow(); });
 for (const i of ['fs', 'lh', 'liga', 'swsh']) on($(i), 'input', grow);
 $('presets').append(...Object.entries(PRE).map(([k, v]) => { const b = el('button', { textContent: k }); on(b, 'click', () => { $('try').value = v; delete $('try').dataset.auto; grow(); }); return b; }));
@@ -2430,7 +2451,9 @@ function proof() {
   }); else {
     let base = null, top = 0, low = 0;
     for (const m of items) {
-      if (!m.mark) { base = m; top = low = null; continue; } const k = font.marks.get(m.g), a = base?.rect && font.bases.get(base.g); if (!k || !a || !byId.has(m.id)) continue;
+      if (!m.mark) { base = m; top = low = null; continue; }
+      if (m.dx != null) { if (!base?.rect || !byId.has(m.id)) continue; const g = font.glyphs[m.g].box; spots.push({ id: m.id, mark: true, box: [base.x0 + (m.dx + g[0]) * s, base.line - (m.dy + g[3]) * s, base.x0 + (m.dx + g[2]) * s, base.line - (m.dy + g[1]) * s] }); continue; }      // a font one opened says where it put each mark
+      const k = font.marks.get(m.g), a = base?.rect && font.bases.get(base.g); if (!k || !a || !byId.has(m.id)) continue;
       const [x, y0] = a[k.c], y = (k.c ? low : top) ?? y0, g = font.glyphs[m.g].box, d = y - k.y; if (k.c) low = g[1] - 30 + d; else top = g[3] + 30 + d;
       const z = x - k.x; spots.push({ id: m.id, mark: true, box: [base.x0 + (z + g[0]) * s, base.line - (g[3] + d) * s, base.x0 + (z + g[2]) * s, base.line - (g[1] + d) * s] });
     }
@@ -2491,10 +2514,12 @@ function backSay(t, undo) { $('backtext').textContent = t; $('backmsg').hidden =
 on($('backup'), 'click', async () => {
   endPath(false);
   await loaded; const cells = [...DOTS, ...T.cells].filter(c => has(c.id)).map(c => [c.id, work.get(c.id)]); if (!cells.length && !own.length) return backSay(tr('لا توجد رسومات بعد. ارسم حرفًا أولًا.', 'No drawings yet. Draw a letter first.'));
-  try { download(await pack({ cells, own, join, name: familyName(), room: gaps }), 'application/octet-stream', familyName().replace(/[\\/:*?"<>|]/g, '') + '.yadawi'); backSay(tr(`حفظت نسخة فيها كل رسوماتك (${cells.length}). افتحها من «استعد نسخة» على أي جهاز.`, `Saved a copy with all your drawings (${cells.length}). Open it with “Restore a copy” on any device.`)); }
+  try { download(await pack({ cells, own, join, name: familyName(), room: gaps, font: opened && { b: opened.F.b, map: opened.map, sig: opened.sig, name: opened.name, fam: opened.fam } }), 'application/octet-stream', familyName().replace(/[\\/:*?"<>|]/g, '') + '.yadawi'); backSay(tr(`حفظت نسخة فيها كل رسوماتك (${cells.length}). افتحها من «استعد نسخة» على أي جهاز.`, `Saved a copy with all your drawings (${cells.length}). Open it with “Restore a copy” on any device.`)); }
   catch (e) { console.error(e); backSay(tr('تعذّر حفظ النسخة. جرّب مرة أخرى.', 'Couldn’t save the copy. Try again.')); }
 });
 on($('restore'), 'change', e => { const f = e.target.files[0]; if (f) restore(f); });
+on($('fontin'), 'change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) openFont(f); });
+on($('fontdrop'), 'click', dropFont);
 async function restore(file) {
   endPath(false);
   await loaded; let d; $('restore').value = ''; const see = () => $('backmsg').scrollIntoView({ block: 'nearest' });
@@ -2508,16 +2533,209 @@ async function restore(file) {
       const id = o.id; o.t = same?.t || newCode(d.own); o.id = 'own:' + o.t; moved.set(id, o.id); if (same) own[own.indexOf(same)] = o; else own.push(o);
     } else if (i >= 0) own[i] = o; else if (!byId.has(o.id) && !T.cells.some(c => c.t === o.t && c.k !== 'swash')) own.push(o);
   }
+  if (d.font) { const b = baseOf(d.font); if (b) { was.base = opened; opened = b; saveBase(); syncFeat(b.map); } }
   syncOwn(); let n = 0, over = 0, lost = d.lost;
   for (const [k, w] of d.cells) { const id = moved.get(k) || k; if (!byId.has(id)) { lost++; continue; } if (has(id)) over++; was.work.set(id, work.get(id)); for (const s of w.strokes) if (moved.has(s.src)) s.src = moved.get(s.src); work.set(id, w); n++; }
   heal();
   const settle = () => { $('result').hidden = true; for (const id of was.work.keys()) touched(id); if (!byId.has(cur.id)) cur = T.cells.find(c => c.t === 'ب'); warn(null); sel.clear(); joinChanged(); saveName(); tabs(); tiles(); show(cur); count(); };
-  if (d.join) Object.assign(join, d.join); if (d.room) { gaps = d.room; for (const [a, b] of moved) gaps = JSON.parse(JSON.stringify(gaps).replaceAll(JSON.stringify(a).slice(1, -1), () => JSON.stringify(b).slice(1, -1))); saveRoom(); } if (d.name) $('family').value = d.name; settle();
+  if (d.join) Object.assign(join, d.join); if (d.room) { gaps = d.room; for (const [a, b] of moved) gaps = JSON.parse(JSON.stringify(gaps).replaceAll(JSON.stringify(a).slice(1, -1), () => JSON.stringify(b).slice(1, -1))); saveRoom(); } if (d.name) $('family').value = d.name; fontMode(); settle();
   const first = T.cells.find(c => has(c.id) && d.cells.some(([k]) => (moved.get(k) || k) === c.id)); if (first && !has(cur.id)) show(first);
   backSay(tr(`استعدت ${n === 1 ? 'شكلًا واحدًا' : `رسومات ${n} من الأشكال`}.${over ? ` حلّت ${over} منها محل رسومات كانت هنا.` : ''}${lost ? ` وتخطيت ${lost} لأنها تالفة أو غير معروفة.` : ''}`, `Restored ${many(n, 'glyph')}.${over ? ` ${over} of them replaced drawings that were here.` : ''}${lost ? ` Skipped ${lost} that were damaged or unknown.` : ''}`), () => {
     own.splice(0, own.length, ...was.own); for (const [id, w] of was.work) if (w) work.set(id, w); else work.delete(id);
-    syncOwn(); gaps = was.gaps; saveRoom(); Object.assign(join, was.join); $('family').value = was.name; settle(); backSay(tr('تراجعت، وعادت رسوماتك كما كانت.', 'Undone. Your drawings are back as they were.'));
+    syncOwn(); gaps = was.gaps; saveRoom(); Object.assign(join, was.join); $('family').value = was.name; if ('base' in was) { opened = was.base; saveBase(); syncFeat(opened?.map); } fontMode(); settle(); backSay(tr('تراجعت، وعادت رسوماتك كما كانت.', 'Undone. Your drawings are back as they were.'));
   }); see();
+}
+// ---------- a font one already has ----------
+// Its glyphs come onto the board as shapes, while the font itself is kept: what leaves is that font with only the glyphs drawn again changed,
+// so its ligatures, contextual forms and mark positions stay as they were. Letters it lacks are added after its last glyph.
+const FONT_ERR = { woff: tr('هذا ملف WOFF مضغوط للمواقع. افتح ملف TTF أو OTF الأصلي للخط.', 'That’s a WOFF web font. Open the font’s original TTF or OTF file.'), collection: tr('هذا ملف يجمع عدة خطوط (TTC). افتح خطًا واحدًا بصيغة TTF أو OTF.', 'That file holds several fonts (TTC). Open one font as TTF or OTF.'), variable: tr('هذا خط متغيّر، وتعديل حروفه يفسد محاوره. افتح نسخة ثابتة منه (Static).', 'That’s a variable font, and editing its glyphs would break its axes. Open a static version of it.'), cid: tr('هذا خط CID مبني للغات الشرق الآسيوية، ولا أستطيع تعديله بعد.', 'That’s a CID-keyed font, which can’t be edited here yet.'), big: tr('جداول هذا الخط أكبر من أن أضيف إليها. الحروف المعدّلة محفوظة، لكن الحروف الجديدة لم تُضف.', 'This font’s tables are too large to add to.'), bad: tr('لم أستطع قراءة هذا الملف كخط TTF أو OTF.', 'I couldn’t read that file as a TTF or OTF font.') };
+const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 0).toString(36) + '.' + s.length; };
+const drawingKey = id => { const w = work.get(id); return w?.mask ? 'mask' : hash(JSON.stringify(w?.strokes.filter(s => s.m !== 'snap' && !s.fm) || [])); };      // fm: a mark glyph of the font, set on the letter by its own rules: not part of the letter's glyph
+const keyAt = new Map();
+function edited(id) { const v = versions.get(id) || 0, o = keyAt.get(id); if (o?.v !== v) keyAt.set(id, { v, k: drawingKey(id) }); return keyAt.get(id).k !== opened.sig[id]; }
+let hbWait = null;
+const hbLoad = () => hbWait ||= script(__HB__).then(() => window.yadawiHB).catch(() => null);      // the shaper, fetched only for a font one opens
+function shaperOf(F, hb) {                                  // -> run(text, features): the glyphs the font draws for it, left to right, each with where it sits
+  const face = new hb.Face(new hb.Blob(F.b)), font = new hb.Font(face), cls = new Map();
+  const run = (text, feats = [], lang) => { const b = new hb.Buffer(); b.addText(text); b.guessSegmentProperties(); if (lang) b.setLanguage(lang); hb.shape(font, b, feats.map(f => hb.Feature.fromString(f))); const p = b.getGlyphPositions(); let x = 0; return b.getGlyphInfos().map((q, i) => { const o = { g: q.codepoint, cl: q.cluster, x: x + p[i].xOffset, y: p[i].yOffset, ax: p[i].xAdvance }; x += p[i].xAdvance; return o; }); };
+  return { run, mark: g => { if (!cls.has(g)) cls.set(g, face.getGlyphClass(g)); return cls.get(g) === 3; } };
+}
+function shapeMap(F, S) {                                   // what the font itself draws for each letter: its one glyph, and the marks its rules set on it. Dots split off by the font are marks too
+  const Z = '\u200d', ctx = c => c.f === 'ini' ? c.t + Z : c.f === 'med' ? Z + c.t + Z : c.f === 'fin' ? Z + c.t : c.t, ids = new Map(), marks = {}, fam = {}, famOf = new Map();
+  const one = (t, feats) => { const r = S.run(t, feats); if (r.some(q => q.g === 0)) return null; const l = r.filter(q => F.subs(q.g).length), b = l.filter(q => !S.mark(q.g)); return b.length === 1 ? { g: b[0].g, ms: l.filter(q => S.mark(q.g)).map(q => [q.g, q.x - b[0].x, q.y - b[0].y]) } : null; };
+  for (const d of DOTS) { const o = one(d.ch); if (o?.ms.length === 1) { const g = o.ms[0][0]; ids.set(d.id, g); fam[d.dn] = [[g, 0]]; famOf.set(g, [d.dn, 0]); } }      // the dots cells hold the font's own dot glyphs
+  for (const c of T.cells) {
+    if (c.part || !['letter', 'lig', 'swash'].includes(c.k)) continue; const o = one(ctx(c), c.k === 'swash' ? ['swsh'] : []); if (!o) continue;
+    if (c.k === 'swash' && one(ctx(c))?.g === o.g) continue;      // no swash of its own
+    ids.set(c.id, o.g); if (!o.ms.length) continue; marks[c.id] = o.ms; const P = places(c).slots;
+    if (o.ms.length === 1 && P.length === 1 && !famOf.has(o.ms[0][0]) && fam[P[0].n]) { famOf.set(o.ms[0][0], [P[0].n, P[0].flip ? 1 : 0]); fam[P[0].n].push([o.ms[0][0], P[0].flip ? 1 : 0]); }      // another glyph of the same dots, below the line or turned
+  }
+  return { ids, marks, fam, famOf };
+}
+function gidsOf(F) {                                        // which glyph of the font each cell shows
+  const out = new Map(), u = ch => F.cmap.get(ch.codePointAt(0)), K = { ini: 'init', med: 'medi', fin: 'fina' }, arabic = q => q in T.names && q !== 'ء';
+  const form = (ch, f) => { const g = u(ch); return g == null ? null : f === 'iso' ? F.forms.isol.get(g) ?? g : F.forms[K[f]].get(g) ?? null; };
+  const lig = c => {
+    const ch = [...c.t], joins = i => i >= 0 && i < ch.length - 1 && arabic(ch[i]) && arabic(ch[i + 1]) && !T.rightOnly.includes(ch[i]);
+    const from = ch.map((q, i) => { const pre = i ? joins(i - 1) : c.f === 'fin' || c.f === 'med', post = i < ch.length - 1 ? joins(i) : c.f === 'ini' || c.f === 'med'; return form(q, pre && post ? 'med' : pre ? 'fin' : post ? 'ini' : 'iso') ?? u(q); });
+    for (const seq of [from, ch.map(u)]) { const l = F.ligs.find(o => o.from.length === seq.length && o.from.every((g, i) => g === seq[i])); if (l) return l.to; } return null;
+  };
+  for (const c of T.cells) {
+    if (c.part || c.k === 'own' || c.k === 'feat') continue;
+    const g = c.k === 'swash' ? F.feats.swsh?.map.get(form(c.t, c.f)) : c.k === 'letter' ? form(c.t, c.f) : c.k === 'lig' ? lig(c) : [...c.t].length === 1 ? u(c.t) : null;
+    if (g != null && g < F.n && F.subs(g).length) out.set(c.id, g);
+  }
+  return out;
+}
+const AUTO = new Set(['ccmp', 'locl', 'rlig', 'liga', 'clig', 'aalt']);      // rules the text applies by itself; a swash that found no swash cell is listed with the features
+const FEAT = { swsh: ['سواش', 'Swash'], calt: ['بدائل السياق', 'Contextual alternates'], rclt: ['بدائل السياق', 'Contextual alternates'], dlig: ['تراكيب اختيارية', 'Optional ligatures'], titl: ['عناوين', 'Titling'], salt: ['بدائل', 'Alternates'], jalt: ['بدائل المدّ', 'Justification alternates'], cswh: ['سواش في السياق', 'Contextual swash'], pnum: ['أرقام متناسبة', 'Proportional digits'], tnum: ['أرقام متساوية', 'Tabular digits'], lnum: ['أرقام بارتفاع الحروف', 'Lining digits'], onum: ['أرقام قديمة', 'Oldstyle digits'], frac: ['كسور', 'Fractions'], sups: ['فوق السطر', 'Superscript'], subs: ['تحت السطر', 'Subscript'], ordn: ['ترتيبي', 'Ordinals'], zero: ['صفر مشطوب', 'Slashed zero'], smcp: ['حروف صغيرة', 'Small caps'], c2sc: ['حروف صغيرة', 'Small caps'], case: ['حسب حالة الحرف', 'Case forms'], hist: ['تاريخية', 'Historical'], ornm: ['زخارف', 'Ornaments'], mset: ['علامات', 'Marks'] };
+const featName = t => /^ss\d\d$/.test(t) ? tr(`مجموعة ${+t.slice(2)}`, `Set ${+t.slice(2)}`) : /^cv\d\d$/.test(t) ? tr(`بديل ${+t.slice(2)}`, `Variant ${+t.slice(2)}`) : FEAT[t] ? tr(...FEAT[t]) : t;
+function featsOf(F, taken) {                                // the glyphs the font's own features bring, each once: [id, gid, its name, width of its cell]
+  const ch = new Map(), out = [], k = T.S * 1000 / F.upm; for (const [u, g] of F.cmap) if (!ch.has(g)) ch.set(g, String.fromCodePoint(u)); for (const m of Object.values(F.forms)) for (const [a, b] of m) if (ch.has(a) && !ch.has(b)) ch.set(b, ch.get(a));
+  for (const [tag, f] of Object.entries(F.feats).sort((a, b) => (b[0] === 'swsh') - (a[0] === 'swsh'))) {      // a glyph in several features is listed once, under swash if it is one
+    if (AUTO.has(tag)) continue;
+    for (const [g, from] of f.out) {
+      if (taken.has(g) || g >= F.n || !F.subs(g).length) continue; taken.add(g); const b = boxOfSubs(F.subs(g)), t = from.map(q => ch.get(q) || '').join('');
+      out.push([`feat:${tag}:${g}`, g, `${featName(tag)} (${tag})${t ? ' · ' + t : ''}`, +Math.max(168.97, Math.min(700, (b[2] - b[0]) * k + 100)).toFixed(2)]);
+    }
+  }
+  return out;
+}
+const featCell = (id, m) => { const w = m[3]; return { id, k: 'feat', t: '', f: 'iso', n: m[4], ex: 'feat', p: 0, w, base: T.cells[0].base, path: '', l0: 46.6, r0: w - 46.6, b0: 50, b1: w - 50, red: [], num: [] }; };
+function syncFeat(map) {                                    // the cells of those glyphs follow the font that is open
+  for (const c of T.cells.filter(c => c.k === 'feat')) byId.delete(c.id);
+  T.cells.splice(0, T.cells.length, ...T.cells.filter(c => c.k !== 'feat'), ...Object.entries(map || {}).filter(([id]) => id.startsWith('feat:')).map(([id, m]) => featCell(id, m)));
+  for (const c of T.cells) byId.set(c.id, c); cur = byId.get(cur.id) || byId.get('letter:ب:iso');
+}
+function fontItems(subs, map) {                             // outlines -> shapes of the board: each outline on its own, its holes with it, so overlapping outlines still add up
+  const loops = subs.map(sp => {
+    const P = q => map(q), N = [[...P(sp.s), 1, 1, null, null, null, null]];
+    for (const s of sp.segs) { const a = N.at(-1), p = P(s.p); if (s.c1) { const c = P(s.c1); a[6] = c[0] - a[0]; a[7] = c[1] - a[1]; } const c2 = s.c2 && P(s.c2); N.push([...p, 1, 1, c2 ? c2[0] - p[0] : null, c2 ? c2[1] - p[1] : null, null, null]); }
+    const z = N.at(-1); if (Math.hypot(z[0] - N[0][0], z[1] - N[0][1]) > 1e-3) N.push([N[0][0], N[0][1], 1, 1, null, null, null, null]); else { z[0] = N[0][0]; z[1] = N[0][1]; N[0][4] = z[4]; N[0][5] = z[5]; }
+    for (const q of N) if (q[4] != null && q[6] != null) { const a = Math.hypot(q[4], q[5]), b = Math.hypot(q[6], q[7]); if (a > 1e-3 && b > 1e-3 && Math.abs(q[4] * q[7] - q[5] * q[6]) / (a * b) < .035 && q[4] * q[6] + q[5] * q[7] < 0) q[3] = 0; }
+    const p = curve(N, true); return N.length > 2 ? { closed: 1, p, nodes: N, nl: 0, ex: 1, z: area(p) } : null;
+  }).filter(Boolean).sort((a, b) => Math.abs(b.z) - Math.abs(a.z)), items = [];
+  for (const l of loops) {
+    const host = loops.filter(o => o !== l && Math.abs(o.z) > Math.abs(l.z) && inside(o.p, l.p[0], l.p[1])).at(-1);
+    if (host?.item && Math.sign(host.z) !== Math.sign(l.z)) host.item.loops.push(l); else items.push(l.item = { m: 'shape', loops: [l] });
+  }
+  for (const l of loops) { delete l.z; delete l.item; } return items;
+}
+function nodeSubs(N) {                                      // board nodes -> one outline in points
+  if (!N || N.length < 3) return null; const segs = [];
+  for (let i = 0; i < N.length - 1; i++) { const [a, c1, c2, p] = segment(N, i, true), L = Math.hypot(p[0] - a[0], p[1] - a[1]) || 1, off = q => Math.abs((p[0] - a[0]) * (q[1] - a[1]) - (p[1] - a[1]) * (q[0] - a[0])) / L; segs.push(off(c1) < .01 && off(c2) < .01 ? { c1: null, c2: null, p } : { c1, c2, p }); }
+  return { s: [N[0][0], N[0][1]], segs, closed: 1 };
+}
+function subsOf(c, x0, k) {                                 // a cell's drawing in units of the font, measured from x0 and the baseline
+  const w0 = work.get(c.id), w = { ...w0, strokes: w0.strokes.filter(s => !s.fm) }, fu = p => p && [(p[0] - x0) / k, (c.base - p[1]) / k], to = sp => sp && { s: fu(sp.s), closed: 1, segs: sp.segs.map(q => ({ c1: fu(q.c1), c2: fu(q.c2), p: fu(q.p) })) };
+  if (onlyShapes(w.strokes, w.mask)) return open(w.strokes, null, w.simp || 0).flatMap(s => s.m === 'shape' ? s.loops.map(l => to(nodeSubs(l.nodes?.length > 2 ? l.nodes : fitLoop(l.p, .12)))) : []).filter(Boolean);
+  const g = traceOf(c, w, 0, true); if (!g) return null;       // drawn with the pen or rubbed out: traced like any drawing
+  return g.contours.map(q => quadSubs(q.map(p => { const [x, y] = fu([g.x0 + p.x * T.S, c.base - p.y * T.S]); return { x, y, on: p.on }; }))).filter(Boolean);
+}
+const itemSubs = (items, fu) => (onlyShapes(items) ? open(items, null, 0) : toShapes(items, null, 0)).flatMap(s => s.m === 'shape' ? s.loops.map(l => nodeSubs(l.nodes?.length > 2 ? l.nodes : fitLoop(l.p, .12))) : []).filter(Boolean)
+  .map(sp => ({ s: fu(sp.s), closed: 1, segs: sp.segs.map(q => ({ c1: q.c1 && fu(q.c1), c2: q.c2 && fu(q.c2), p: fu(q.p) })) }));      // drawn items -> outlines in units of the font
+function shapeText(text) {                                  // the text as the open font draws it, in reading order: which cell each glyph belongs to, so a press on it can open that cell
+  const S = opened?.S; if (!S || !text) return []; const F = opened.F, u = 1000 / F.upm, r = S.run(text).filter(q => q.g), plain = S.run(text, ['-calt', '-rclt', '-cswh']).filter(q => !S.mark(q.g)) /* the letters before the font swaps them for their neighbours, for a glyph with no cell of its own */, ends = [...new Set(r.map(q => q.cl))].sort((a, b) => a - b), out = []; let base = null;
+  const rev = opened.rev ||= (() => { const m = new Map(); for (const [id, v] of Object.entries(opened.map)) { if (!m.has(v[0])) m.set(v[0], []); m.get(v[0]).push(id); } for (const [n, l] of Object.entries(opened.fam || {})) for (const [g] of l) if (!m.has(g)) m.set(g, ['dots:' + n]); return m; })();
+  const cellOf = (g, t) => { const l = rev.get(g) || []; return l.find(id => byId.get(id)?.t === t) || l.find(id => byId.get(id)?.t === [...t][0]) || l[0]; };
+  for (const q of [...r].sort((a, b) => a.cl - b.cl || S.mark(a.g) - S.mark(b.g))) {
+    const to = ends.find(e => e > q.cl) ?? text.length;
+    if (!S.mark(q.g)) out.push(base = { t: text.slice(q.cl, to), from: q.cl, to, g: q.g, id: cellOf(q.g, text.slice(q.cl, to)) || cellOf(plain.find(o => o.cl === q.cl)?.g, text.slice(q.cl, to)), mark: false, x: q.x });
+    else if (base?.from === q.cl) out.push({ mark: true, g: q.g, from: q.cl, to, id: cellOf(q.g, ''), dx: (q.x - base.x) * u, dy: q.y * u });
+  }
+  return out;
+}
+const hexOf = s => [...s].map(q => q.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join('_');
+async function buildBase() {
+  const todo = T.cells.filter(c => ready(c) && !c.part), here = new Set(todo), F = opened.F, k = T.S * 1000 / F.upm, edits = new Map(), adds = [], more = new Map(), K = { ini: 'init', med: 'medi', fin: 'fina' }, forms = { init: new Map(), medi: new Map(), fina: new Map() };
+  for (const c of todo) { const m = opened.map[c.id]; if (!m || !edited(c.id)) continue; const subs = subsOf(c, m[1], k); if (subs?.length) edits.set(m[0], { subs, adv: m[2] }); }
+  for (const [n, l] of Object.entries(opened.fam || {})) {  // a dots cell drawn again: every glyph of those dots takes it, turned where the font turns them, on the spot the old one filled
+    const id = 'dots:' + n, a = opened.map[id] && has(id) && edited(id) && art(/^\d+$/.test(n) ? +n : n); if (!a) continue;
+    for (const [g, flip] of l) { const it = flip ? art(/^\d+$/.test(n) ? +n : n, true).items : a.items, b = boxOfSubs(F.subs(g)), cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, subs = itemSubs(it, p => [p[0] / k + cx, -p[1] / k + cy]); if (subs.length) edits.set(g, { subs, adv: F.adv(g) }); }
+  }
+  for (const ch of Object.keys(T.names)) {                  // letters the font lacks: drawn here, or bodies taken from its own letters
+    if (F.cmap.has(ch.codePointAt(0))) continue; const got = {}, all = ['iso', 'ini', 'med', 'fin'].map(f => byId.get(`letter:${ch}:${f}`)).filter(Boolean);
+    if (!all.every(c => here.has(c))) continue;                // only whole letters: a missing form would break the words it is in
+    for (const f of ['iso', 'ini', 'med', 'fin']) {
+      const c = byId.get(`letter:${ch}:${f}`); if (!c || !here.has(c) || opened.map[c.id]) continue; const s = linked(work.get(c.id)), from = s && opened.map[s.src];
+      let x0 = from ? from[1] + s.x : c.jl; if (x0 == null) { const l = subsOf(c, 0, k); if (!l?.length) continue; x0 = (boxOfSubs(l)[0] - 50) * k; }      // drawn here: joined sides end at the joins, free ones get a margin
+      const subs = subsOf(c, x0, k); if (!subs?.length) continue; const adv = from?.[2] ?? (c.jr != null ? (c.jr - x0) / k : boxOfSubs(subs)[2] + 50);
+      got[f] = F.n + adds.push({ subs, adv, name: 'uni' + hexOf(ch) + (f === 'iso' ? '' : '.' + K[f]) }) - 1;
+    }
+    const g0 = got.iso ?? got.ini ?? got.fin ?? got.med; if (g0 == null) continue; more.set(ch.codePointAt(0), g0); for (const f of ['ini', 'med', 'fin']) if (got[f] != null && got[f] !== g0) forms[K[f]].set(g0, got[f]);
+  }
+  let bytes; try { bytes = patchFont(F, { edits, adds, cmap: more, forms, family: familyName() }); } catch (e) { if (e.why !== 'big') throw e; bytes = patchFont(F, { edits, family: familyName() }); say1(FONT_ERR.big); }
+  const name = 'mine' + ++seq, f = new FontFace(name, bytes); await f.load();
+  if (!opened.S) { const hb = await hbLoad(); opened.S = hb && shaperOf(F, hb); }
+  const gb = new Map(), glyphs = new Proxy({}, { get: (_, g) => { g = +g; if (!gb.has(g)) { const s = F.subs(g); gb.set(g, { box: s.length ? boxOfSubs(s).map(v => v * 1000 / F.upm) : [0, 0, 0, 0], contours: s, name: '' }); } return gb.get(g); } });
+  font = { bytes, ext: F.cff ? 'otf' : 'ttf', shape: shapeText, glyphs, marks: new Map(), bases: new Map(), codes: new Set([...F.cmap.keys(), ...more.keys()]), missing: new Set(), count: edits.size + adds.length };
+  document.fonts.add(f); if (face) document.fonts.delete(face); face = f; $('try').style.fontFamily = $('livetry').style.fontFamily = $('ftry').style.fontFamily = `${name}, Alexandria, sans-serif`;
+  const m = el('canvas').getContext('2d'); m.font = `1000px ${name}`; bytes.asc = m.measureText('\u0628').fontBoundingBoxAscent;      // where the page puts the baseline, as it measures this font
+  return todo;
+}
+function saveBase() { store.keep('#base', opened && { b: opened.F.b, map: opened.map, sig: opened.sig, name: opened.name, fam: opened.fam }); }
+function baseOf(o) { try { return o?.b && { F: readFont(o.b), map: o.map || {}, sig: o.sig || {}, name: o.name || '', fam: o.fam || {} }; } catch { return null; } }
+async function loadBase() { opened = baseOf(await store.read('#base')); syncFeat(opened?.map); if (T.cells.some(c => c.k === 'feat')) await store.load(); fontMode(); }      // their drawings were passed over while their cells were not there yet
+function fontMode() {                                       // what changes on the page while a font is open
+  if (opened) { gaps.upm = opened.F.upm; if (mode === 'space') setMode('type'); } for (const b of $('mode').children) b.hidden = !!opened && b.dataset.m === 'space';
+  $('save').textContent = opened?.F.cff ? tr('نزّل الخط OTF', 'Download OTF') : tr('نزّل الخط TTF', 'Download TTF');
+  $('fontbox').hidden = !opened; if (opened) $('fontname').textContent = opened.name || tr('خط بلا اسم', 'An unnamed font'); upmInfo();
+}
+const reserved = F => /reserved font name/i.test((F.names[0] || '') + (F.names[13] || ''));
+function licence(F) {
+  return F.fsType & 2 ? tr('تنبيه: رخصة هذا الخط تمنع تعديله. لا تنشر نسخة معدّلة منه إلا بإذن صاحبه.', 'Careful: this font’s licence forbids changing it. Don’t publish an edited copy without its owner’s permission.')
+    : reserved(F) ? tr('رخصته OFL وتحجز اسمه، فسمّيته اسمًا جديدًا لا يحمله. أبقِ الرخصة مع الخط إن نشرته.', 'Its OFL licence reserves its name, so I gave it a new one without it. Keep the licence with the font if you publish it.')
+    : /open font licen[cs]e|\bOFL\b/i.test((F.names[13] || '') + (F.names[14] || '')) ? tr('رخصته OFL: يجوز تعديله ونشره بشرط أن تبقى الرخصة معه.', 'Its licence is the OFL: you may change and share it as long as the licence goes with it.')
+    : tr('تأكد أن رخصته تسمح بالتعديل قبل أن تنشره.', 'Make sure its licence allows changes before you publish it.');
+}
+async function openFont(file) {
+  endPath(false); await loaded; let F;
+  try { F = readFont(new Uint8Array(await file.arrayBuffer())); } catch (e) { backSay(FONT_ERR[e.why] || FONT_ERR.bad); $('backmsg').scrollIntoView({ block: 'nearest' }); return; }
+  const hb = await hbLoad(), S = hb && shaperOf(F, hb), sm = S && shapeMap(F, S), ids = gidsOf(F);
+  if (sm) { for (const id of [...ids.keys()]) if (/^(letter|lig|swash):/.test(id)) ids.delete(id); for (const [id, g] of sm.ids) ids.set(id, g); }      // shaped like a browser would; without the shaper, the font's tables alone
+  if (!ids.size) { backSay(tr('لم أجد في هذا الخط حروفًا أستطيع وضعها في الخانات.', 'I found no glyphs in this font that fit the cells.')); return; }
+  const was = { base: opened, gaps, join: join.on, name: $('family').value, work: new Map() }, k = T.S * 1000 / F.upm, map = {}, sig = {};
+  for (const [id, g, n, w] of featsOf(F, new Set(ids.values()))) { map[id] = [g, 0, 0, w, n]; ids.set(id, g); } syncFeat(map);
+  for (const [id, g] of ids) {
+    const c = byId.get(id), subs = F.subs(g), b = boxOfSubs(subs), adv = F.adv(g); was.work.set(id, work.get(id));
+    if (c.k === 'dots') { const m = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; work.set(id, { strokes: fontItems(subs, p => [c.w / 2 + (p[0] - m[0]) * k, T.h / 2 - (p[1] - m[1]) * k]), redo: [], mask: null, simp: 0 }); map[id] = [g, 0, adv]; continue; }
+    const x0 = c.jl != null ? c.jl : c.jr != null ? c.jr - adv * k : (c.b0 != null ? (c.b0 + c.b1) / 2 : c.w / 2) - (b[0] + b[2]) / 2 * k, at = (dx, dy) => p => [x0 + (p[0] + dx) * k, c.base - (p[1] + dy) * k];
+    const ms = (sm?.marks[id] || []).map(([mg, dx, dy], i) => {    // the marks the font sets on it, where it sets them: tied to their dots cell when there is one
+      const it = fontItems(F.subs(mg), at(dx, dy)), m = middle(boxAll(it)), f = sm.famOf.get(mg), items = it.map(s => shift(s, -m[0], -m[1]));
+      return { m: 'copy', x: +m[0].toFixed(2), y: +m[1].toFixed(2), items, mask: null, fm: mg, ...(f && i === 0 && places(c).slots.length === 1 && { src: 'dots:' + f[0], dot: 0, px: m[0], py: m[1], print: printOf(items), fixed: 1, font: 1 }) };
+    });
+    work.set(id, { strokes: [...fontItems(subs, at(0, 0)), ...ms], redo: [], mask: null, simp: 0 }); map[id] = [g, +x0.toFixed(3), adv, ...(map[id]?.slice(3) || [])];
+  }
+  const byG = new Map(); for (const [id, g] of ids) if (id.startsWith('letter:')) { if (!byG.has(g)) byG.set(g, []); byG.get(g).push(byId.get(id)); }
+  for (const [s, ...rest] of byG.values()) for (const o of rest) {      // letters drawn by one glyph share one body: a change to one reaches the others
+    const [ax, ay] = align(s, o), dx = map[o.id][1] - map[s.id][1], dy = o.base - s.base; if (!kin(s, o) || Math.hypot(ax - dx, ay - dy) > .5) continue; const sw = work.get(s.id);
+    work.set(o.id, { ...work.get(o.id), strokes: [{ m: 'copy', x: +dx.toFixed(2), y: +dy.toFixed(2), w: widthOf(sw), items: structuredClone(sw.strokes.filter(q => !q.fm)), mask: null, body: 1, src: s.id }, ...work.get(o.id).strokes.filter(q => q.fm)] });
+  }
+  opened = { F, map, sig, name: F.names[16] || F.names[1] || file.name.replace(/\.\w+$/, ''), fam: sm?.fam || {}, S };
+  for (const d of DOTS) { if (map[d.id]) continue;                                   // the dots and the hamza for letters the font lacks, taken from its own letters
+    const src = byId.get(`letter:${d.ch}:iso`); if (!src || !map[src.id]) continue; const l = splitDots(src)[2]; if (!l.length) continue;
+    const b = boxAll(l), dx = d.w / 2 - (b[0] + b[2]) / 2, dy = T.h / 2 - (b[1] + b[3]) / 2; was.work.set(d.id, work.get(d.id)); work.set(d.id, { strokes: l.map(s => shift(structuredClone(s), dx, dy)), redo: [], mask: null, simp: 0 });
+  }
+  for (const id of was.work.keys()) touched(id); for (const id of ids.keys()) if (!sm?.marks[id]) linkDots(byId.get(id)); for (const id of ids.keys()) sig[id] = drawingKey(id);
+  gaps = { ...gaps, upm: F.upm }; saveRoom(); join.on = false; $('family').value = reserved(F) ? tr('خطي المعدّل', 'My Edited Font') : opened.name + ' ' + tr('يدوي', 'Yadawi'); saveName(); saveBase(); fontMode(); joinChanged();
+  $('result').hidden = true; tabs(); tiles(); show(byId.get('letter:ب:iso') && map['letter:ب:iso'] ? byId.get('letter:ب:iso') : byId.get(ids.keys().next().value)); count(); fit(); $('filemenu').hidePopover?.();
+  backSay(tr(`فتحت «${opened.name}»: ${ids.size} شكلًا في خاناتها، وبقيت أشكاله الأخرى (${F.n - ids.size}) وكل تراكيبه وقواعده كما هي. ${licence(F)}`, `Opened “${opened.name}”: ${ids.size} glyphs in their cells; its other ${F.n - ids.size} glyphs and all its ligatures and rules stay as they are. ${licence(F)}`), () => {
+    for (const [id, w] of was.work) { if (w) work.set(id, w); else work.delete(id); touched(id); } opened = was.base; saveBase(); syncFeat(opened?.map); gaps = was.gaps; saveRoom(); join.on = was.join; $('family').value = was.name; saveName(); fontMode(); joinChanged(); tiles(); show(cur); count(); backSay(tr('تراجعت، وعادت رسوماتك كما كانت.', 'Undone. Your drawings are back as they were.'));
+  });
+  $('backmsg').scrollIntoView({ block: 'nearest' });
+}
+function linkDots(c) {                                     // a letter's own dots, when they are the dots of the dots cell, become that cell's: a change there reaches every letter
+  const P = places(c).slots, a = P.length === 1 && art(P[0].n, P[0].flip); if (!a) return; const w = work.get(c.id); if (w.strokes.some(s => s.dot != null)) return;
+  const aw = a.box[2] - a.box[0], ah = a.box[3] - a.box[1], l = open(w.strokes, null, 0), fits = q => { const b = boxOf(q); return b[2] - b[0] <= aw * 1.15 + 1 && b[3] - b[1] <= ah * 1.15 + 1; };      // a dot is no bigger than the dots of its cell
+  const loose = l.filter(fits), body = l.filter(q => !fits(q)); if (!loose.length || !body.length) return;
+  const f = printOf(loose), m = middle(boxAll(loose)), same = Math.abs(f[1] - aw) < .8 && Math.abs(f[2] - ah) < .8; work.set(c.id, { ...w, strokes: body }); const auto = seatOf(c, work.get(c.id))(0) || m;
+  const own = !same && structuredClone(loose).map(s => shift(s, -m[0], -m[1]));      // dots this letter draws otherwise keep their shape, and still move with the others
+  work.set(c.id, { ...w, strokes: [...body, { m: 'copy', x: m[0], y: m[1], items: own || structuredClone(a.items), mask: null, src: 'dots:' + P[0].n, dot: 0, px: auto[0], py: auto[1], print: own ? null : a.print, fixed: 1, font: 1, ...(own && { edited: 1 }) }] }); touched(c.id);
+}
+function dropFont() {                                       // the drawings stay; the font they came from is let go
+  const was = opened; for (const id of Object.keys(was.map)) { const w = work.get(id); if (w && !w.nd) { work.set(id, { ...w, nd: 1 }); store.put(id); } }      // their dots are in them already: none are added once they are ordinary drawings
+  opened = null; saveBase(); syncFeat(null); fontMode(); tiles(); show(cur); count(); $('result').hidden = true; $('filemenu').hidePopover?.();
+  backSay(tr('أغلقت الخط المفتوح. بقيت حروفه على اللوحة كرسومات عادية.', 'Closed the font. Its glyphs stay on the board as ordinary drawings.'), () => { opened = was; saveBase(); syncFeat(opened.map); fontMode(); tiles(); show(cur); count(); backSay(''); });
 }
 function syncOwn() {                                        // the cells of one's own glyphs follow the list
   for (const c of T.cells.filter(c => c.k === 'own')) byId.delete(c.id); T.cells.splice(0, T.cells.length, ...T.cells.filter(c => c.k !== 'own'), ...own.map(cellOf)); for (const c of T.cells) byId.set(c.id, c);
@@ -2555,5 +2773,5 @@ function reseat() {                                         // once: the models 
   try { if (localStorage.getItem('khat-high')) return; localStorage.setItem('khat-high', 1); } catch { return; } const ids = ['ٵ:fin', 'ٶ:fin', 'ٷ:fin', 'ٸ:fin', 'ٸ:med', 'ٸ:ini'].map(k => 'letter:' + k).filter(copied);
   for (const id of ids) { const w = work.get(id), s = linked(w), from = byId.get(s.src); if (!from) continue; const [x, y] = align(from, byId.get(id)); work.set(id, { ...w, nd: 0, strokes: w.strokes.filter(q => q.dot == null && q.m !== 'snap').map(q => q === s ? { ...s, x: +x.toFixed(2), y: +y.toFixed(2) } : q) }); touched(id); } if (ids.length) dressSoon(ids);
 }
-loaded = store.load().then(() => { heal(); reseat(); for (const w of work.values()) for (const s of w.strokes) if (s.comp) feedSoon(s.src); tiles(); fit(); count(); measureSoon(); liveText(); freshSoon(); });
+loaded = store.load().then(loadBase).then(() => { heal(); reseat(); for (const w of work.values()) for (const s of w.strokes) if (s.comp) feedSoon(s.src); tiles(); fit(); count(); measureSoon(); liveText(); freshSoon(); });
 document.fonts?.ready.then(() => fit());
