@@ -217,7 +217,7 @@ function paintGuide(g, k, c, small, o = still) {
   g.fillStyle = K.ext; if (c.circle) g.fill(P(c.circle));
   if (c.jr != null) g.fillRect(c.r0 - 2, c.base - e, jr - c.r0 + 2, e);
   if (c.jl != null) g.fillRect(jl, c.base - e, c.l0 + 2 - jl, e);
-  if (!has(c.id)) { g.fillStyle = K.model; g.fill(P(c.path)); }      // the model only guides an empty letter: once drawn or copied it would hide what was made
+  if (!small || !has(c.id)) { g.fillStyle = K.model; g.globalAlpha = has(c.id) ? .35 : 1; g.fill(P(c.path)); g.globalAlpha = 1; }      // the model only guides an empty letter: once drawn or copied it would hide what was made
   if (c.k === 'own' && (c.blank || !/[\ue000-\uf8ff]/.test(c.t))) { g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.direction = 'rtl'; const z = c.blank ? 20 : 78; g.font = `400 ${z}px "Segoe UI", "Geeza Pro", Tahoma, sans-serif`; const m = g.measureText(c.blank ? tr('فارغ', 'Blank') : c.t).width, k = Math.min(1, c.w * .72 / m); g.font = g.font.replace(/[\d.]+px/, z * k + 'px'); g.fillText(c.blank ? tr('فارغ', 'Blank') : c.t, c.w / 2, c.base); }
   if (small) return; if (pen.mates) paintMates(g, k, c, o);
   if (join.on && !drawn) {                                  // the shared join, where this letter will meet its neighbours
@@ -274,7 +274,7 @@ try { gaps = roomOf(JSON.parse(localStorage.getItem('khat-space'))); } catch { /
 const FAR = 340;
 function room(c, w) {                                       // -> left, top, right, bottom
   const b = [0, 0, c.w, T.h], add = (q, x, y) => { b[0] = Math.min(b[0], q[0] + x - 2); b[1] = Math.min(b[1], q[1] + y - 2); b[2] = Math.max(b[2], q[2] + x + 2); b[3] = Math.max(b[3], q[3] + y + 2); };
-  for (const e of entries(w)) add(boxOf(e.shape || e.s.closed ? { m: 'shape', loops: [e.s] } : e.s), e.x, e.y); for (const f of Object.values(w?.jn || {})) add([Math.min(f.x, f.ax) - 4, f.ay - 4, Math.max(f.x, f.ax) + 4, f.ay + 4], 0, 0);
+  for (const e of entries(w)) add(boxOf(e.shape || e.s.closed ? { m: 'shape', loops: [e.s] } : e.s), e.x, e.y); for (const f of Object.values(w?.jn || {})) add([Math.min(f.x, f.ax) - 4, Math.min(f.ay, f.ay + (f.hy || 0)) - 4, Math.max(f.x, f.ax) + 4, Math.max(f.ay, f.ay + (f.hy || 0)) + 4], 0, 0);
   return [-b[0], -b[1], b[2] - c.w, b[3] - T.h].map(v => Math.min(FAR + 20, Math.ceil(v)));
 }
 /** the cell, the sheet and the ink of a drawing, made as large as the drawing needs */
@@ -353,7 +353,7 @@ function allPairs() {                                       // every empty siste
   }
   return out;
 }
-const shiftJn = (jn, x, y) => jn ? Object.fromEntries(Object.entries(jn).map(([k, f]) => [k, { x: f.x + x, ax: f.ax + x, ay: f.ay + y }])) : null;
+const shiftJn = (jn, x, y) => jn ? Object.fromEntries(Object.entries(jn).map(([k, f]) => [k, { ...f, x: f.x + x, ax: f.ax + x, ay: f.ay + y }])) : null;
 // ---------- sister letters follow each other ----------
 // A body copied into another letter stays tied to the letter it came from: a change in either one reaches the whole family.
 const bodySig = l => JSON.stringify(l.map(s => s.m === 'shape' ? s.loops.map(q => q.p) : [s.w, s.a, s.p, s.br]));
@@ -662,8 +662,17 @@ function paintFinal(g, c) {                                 // g already in poin
   joinOutline(g, c, o, .45);
   return true;
 }
-const joinGrips = () => (paneNow === 'join' || tool === 'move') && joins(cur) && has(cur.id) ? shapeOf(cur).map(s => ({ side: s.side, kind: 'at', x: s.at[0], y: s.at[1], s })) : [];      // only where the join starts: where it ends is the side line
-function paintGrips(g) { const u = 1 / cssPt(); for (const q of joinGrips()) { g.beginPath(); g.arc(q.x, q.y, 7 * u, 0, 7); g.fillStyle = q.kind === 'end' ? K.join : '#fff'; g.fill(); g.lineWidth = 2.5 * u; g.strokeStyle = q.kind === 'end' ? '#fff' : K.join; g.stroke(); } }
+// Each joined side has two points and a handle on each, as the path tool draws them: where the join meets the letter, and where it ends on the join line.
+const joinAt = (c, s) => { const f = live?.jh?.side === s.side && live.t?.jn?.[s.side] || { x: s.end, ax: s.at[0], ay: s.at[1], eh: s.c[0], hx: s.c[1], hy: s.c[2] }, jy = c.base - T.join * T.S, sx = f.x - (s.side === 'r' ? 1 : -1);      // the curve begins a point inside the end, as it is traced
+  return { f, jy, sx, end: [f.x, jy], eh: [sx + f.eh, jy], at: [f.ax, f.ay], h: [f.ax + f.hx, f.ay + f.hy] }; };
+const joinGrips = () => (paneNow === 'join' || tool === 'move') && joins(cur) && has(cur.id) ? shapeOf(cur).flatMap(s => { const q = joinAt(cur, s); return ['at', 'h', 'end', 'eh'].map(kind => ({ side: s.side, kind, x: q[kind][0], y: q[kind][1], s })); }) : [];
+function paintGrips(g) {
+  const u = 1 / cssPt(), l = joinGrips(); if (!l.length) return;
+  for (const s of shapeOf(cur)) { const q = joinAt(cur, s);
+    if (live?.jh) { g.beginPath(); g.moveTo(q.sx, q.jy); g.bezierCurveTo(...q.eh, ...q.h, ...q.at); g.lineCap = 'round'; g.lineWidth = s.w; g.strokeStyle = K.join; g.globalAlpha = .4; g.stroke(); g.globalAlpha = 1; }      // a light stand-in while the hand moves: the letter is traced when it lifts
+    g.beginPath(); g.moveTo(...q.end); g.lineTo(...q.eh); g.moveTo(...q.at); g.lineTo(...q.h); g.lineWidth = 1.2 * u; g.strokeStyle = K.join; g.stroke(); }
+  for (const q of l) { const small = q.kind === 'h' || q.kind === 'eh'; g.beginPath(); g.arc(q.x, q.y, (small ? 4.5 : 7) * u, 0, 7); g.fillStyle = small ? K.join : '#fff'; g.fill(); g.lineWidth = (small ? 1.5 : 2.5) * u; g.strokeStyle = small ? '#fff' : K.join; g.stroke(); }
+}
 const glyphPath = t => { const p = new Path2D(); for (const c of t.contours) { const n = c.length, mid = (a, b) => [(a.x + b.x) / 2, (a.y + b.y) / 2], s = c.findIndex(q => q.on), o = i => c[(s + i) % n]; p.moveTo(o(0).x, o(0).y); for (let i = 1; i <= n; i++) { const q = o(i); if (q.on) p.lineTo(q.x, q.y); else { const z = o(i + 1); p.quadraticCurveTo(q.x, q.y, ...(z.on ? [z.x, z.y] : mid(q, z))); if (z.on) i++; } } p.closePath(); } return p; };
 const grey = new Map();
 function greyGlyph(c) {                                     // a stand-in neighbour made from the model letter, until one is drawn
@@ -729,7 +738,7 @@ function joinInfo() {
   const w = joinWidth(), own = join.on && joins(cur) && ready(cur) && measure(cur); $('joinon').checked = join.on; $('joinset').hidden = !join.on; $('joinw').value = w; $('joinlen').value = $('joinlenv').textContent = join.len; $('joinv').textContent = join.w ? w : tr(`${w}، تلقائي`, `${w}, auto`);
   $('jointake').disabled = !own?.length; $('joinauto').disabled = !join.w; const look = (join.on ? w + '/' + join.len : '0/' + join.len) + '/' + capKey() + '/' + rawOf(cur); if (shownJoin !== look) { shownJoin = look; paintGuide(gG, scale, cur, false, view); redraw(); }
   const l = join.on && joins(cur) && has(cur.id) && !live ? shapeOf(cur) : [], far = l.some(s => s.off > 3.5), set = !!work.get(cur.id)?.jn;
-  $('jointip').textContent = !join.on ? tr('متوقفة: كل وصلة بسُمكها كما رسمته. ما تراه على اللوحة هو ما يخرج في الخط.', 'Off: every join keeps the width you drew. What you see on the board is what goes into the font.') : !joins(cur) ? tr('هذا الشكل لا يتصل بغيره. اختر حرفًا في أول الكلمة أو وسطها أو آخرها لترى الوصلة.', 'This form doesn’t join. Choose a letter at the start, middle or end of a word to see the join.') : !has(cur.id) ? tr('ارسم جسم الحرف فقط، وسأضيف الوصلة الزرقاء بنفسي.', 'Draw only the body of the letter and I’ll add the blue join myself.') : tr('ما تراه على اللوحة هو ما يخرج في الخط تمامًا، والظل الباهت زائد لن يظهر. اسحب الدائرة البيضاء لتحدد من أين تبدأ الوصلة، و«طولها» لطولها. وخطّا الجانبين مستقلان عنها: اسحبهما إلى الداخل كما تشاء ليتداخل الحرف مع جاره.', 'What you see on the board is exactly what goes into the font, and the faint shadow won’t appear. Drag the white circle to set where the join starts, and use Length for how long it is. The side lines are apart from it: drag them in as far as you like to run the letter into its neighbour.');
+  $('jointip').textContent = !join.on ? tr('متوقفة: كل وصلة بسُمكها كما رسمته. ما تراه على اللوحة هو ما يخرج في الخط.', 'Off: every join keeps the width you drew. What you see on the board is what goes into the font.') : !joins(cur) ? tr('هذا الشكل لا يتصل بغيره. اختر حرفًا في أول الكلمة أو وسطها أو آخرها لترى الوصلة.', 'This form doesn’t join. Choose a letter at the start, middle or end of a word to see the join.') : !has(cur.id) ? tr('ارسم جسم الحرف فقط، وسأضيف الوصلة الزرقاء بنفسي.', 'Draw only the body of the letter and I’ll add the blue join myself.') : tr('ما تراه على اللوحة هو ما يخرج في الخط تمامًا، والظل الباهت زائد لن يظهر. اسحب الدائرتين البيضاوين لتحدد أين تبدأ الوصلة وأين تنتهي، والمقبضين الصغيرين لتشكّل انحناءها. مقبض الطرف أفقي دائمًا حتى تلتقي الحروف مستوية. وخطّا الجانبين مستقلان عنها: اسحبهما إلى الداخل كما تشاء ليتداخل الحرف مع جاره.', 'What you see on the board is exactly what goes into the font, and the faint shadow won’t appear. Drag the two white circles to set where the join starts and ends, and the two small handles to shape its curve. The outer handle stays level so letters meet flat. The side lines are apart from it: drag them in as far as you like to run the letter into its neighbour.');
   $('joinwarn').hidden = !far || paneNow !== 'join' || set || rawOf(cur); $('joinreset').hidden = !set || rawOf(cur); modeInfo(); joinSample();
 }
 // Joins kept as drawn, for all letters or some, and the shape of the end of the automatic ones.
@@ -1785,7 +1794,7 @@ on($('ink'), 'pointerdown', e => {
   const start = { id: e.pointerId, touch: e.pointerType === 'touch' }, near = (e.pointerType === 'touch' ? 22 : e.pointerType === 'pen' ? 14 : 8) / cssPt();
   const edge = edgeAt(pos(e), near); if (edge) { if (edge.grip) live = { ...start, from0: pos(e), prev: work.get(cur.id), jh: edge.grip }; else live = { ...start, from0: pos(e), edge, v: edge.get() }; return; }
   if (paneNow === 'join' || tool === 'move') {              // the two handles of a join
-    const a = pos(e), q = joinGrips().map(g => [Math.hypot(g.x - a[0], g.y - a[1]), g]).filter(g => g[0] < near * 1.4).sort((x, y) => x[0] - y[0])[0]?.[1]; if (q) live = { ...start, from0: a, prev: work.get(cur.id), jh: q }; if (q || (paneNow === 'join' && has(cur.id))) return;
+    const a = pos(e), q = joinGrips().map(g => [Math.hypot(g.x - a[0], g.y - a[1]) / (g.kind.endsWith('h') ? 1.3 : 1), g]).filter(g => g[0] < near * 1.4).sort((x, y) => x[0] - y[0])[0]?.[1]; if (q) live = { ...start, from0: a, prev: work.get(cur.id), jh: q }; if (q || (paneNow === 'join' && has(cur.id))) return;
   }
   if (white() && draft?.id === cur.id) { const g = draftGrab(pos(e), near); if (g) { live = { ...start, ...g, from0: pos(e), was: { ...draft, N: draft.N.map(q => [...q]) } }; redraw(); return; } endPath(false); if (!has(cur.id) || !under(pos(e))) { redraw(); return; } }      // on the line being drawn; beside it, the line ends
   if (tool === 'edit' || white()) {
@@ -1850,10 +1859,13 @@ for (const t of ['pointerup', 'pointercancel']) on($('ink'), t, e => { if (!live
   if (pen.few && s.p) { const v = level(), N = thin(v ? simplify(s.p, v).p : s.p); if (N) { s.nodes = N; s.nl = v; s.p = curve(N); } }       // keep only the points the line needs
   if (live.wet) { live.raw = null; layWet(); } live = null; added(); inked(s, e.pointerType === 'mouse' ? 160 : 600); });
 function dragJoin(dx, dy) {
-  const { s, side, kind } = live.jh, out = side === 'r' ? 1 : -1, f = { x: s.end, ax: s.at[0], ay: s.at[1] }, lim = (v, a, b) => Math.max(a, Math.min(b, v));
+  const { s, side, kind } = live.jh, out = side === 'r' ? 1 : -1, f = { x: s.end - .5 / Q, ax: s.at[0], ay: s.at[1], eh: s.c[0], hx: s.c[1], hy: s.c[2] }, lim = (v, a, b) => Math.max(a, Math.min(b, v)), between = (v, a, b) => lim(v, Math.min(a, b), Math.max(a, b));
   const gap = Math.max(6, joinWidth() * 1.5);                // a join shorter than this is no join, only a blob
-  if (kind === 'end') f.x = out > 0 ? lim(f.x + dx, f.ax + gap, cur.w + FAR) : lim(f.x + dx, -FAR, f.ax - gap); else { f.ax = out > 0 ? lim(f.ax + dx, -FAR, f.x - gap) : lim(f.ax + dx, f.x + gap, cur.w + FAR); f.ay = lim(f.ay + dy, -FAR, T.h + FAR); }      // the start stops short of the side line and never pushes it
-  live.t = { ...live.prev, strokes: live.prev.strokes.filter(q => q.m !== 'snap'), jn: { ...live.prev.jn, [side]: f } }; work.set(cur.id, live.t); traced.delete(cur.id); redraw();
+  if (kind === 'end') f.x = out > 0 ? lim(f.x + dx, f.ax + gap, cur.w + FAR) : lim(f.x + dx, -FAR, f.ax - gap);
+  else if (kind === 'eh') f.eh = between(f.x - out + f.eh + dx, f.x - out, f.ax) - (f.x - out);
+  else if (kind === 'h') { f.hx = between(f.ax + f.hx + dx, f.x - out, f.ax) - f.ax; f.hy = lim(f.hy + dy, -FAR, FAR); }
+  else { f.ax = out > 0 ? lim(f.ax + dx, -FAR, f.x - gap) : lim(f.ax + dx, f.x + gap, cur.w + FAR); f.ay = lim(f.ay + dy, -FAR, T.h + FAR); }      // the start stops short of the side line and never pushes it
+  live.t = { ...live.prev, strokes: live.prev.strokes.filter(q => q.m !== 'snap'), jn: { ...live.prev.jn, [side]: f } }; work.set(cur.id, live.t); redraw();
 }
 // Undo and redo. A quiet step is one the person never saw, so it goes together with the next. A body that changes back changes back in its sisters too.
 function travel(back, step) {

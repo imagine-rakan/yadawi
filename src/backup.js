@@ -43,7 +43,7 @@ function items(list, mask, deep = 0) {
     if (s.m === 'copy') return { ...s, ...(s.comp && { kx: num(s.kx) && s.kx ? s.kx : 1, ky: num(s.ky) && s.ky ? s.ky : 1 }), items: items(s.items, mask, deep + 1), mask: mask(s.mask) }; throw 0;
   });
 }
-const grips = jn => { const l = ['r', 'l'].filter(k => [jn?.[k]?.x, jn?.[k]?.ax, jn?.[k]?.ay].every(num)); return l.length ? Object.fromEntries(l.map(k => [k, { x: jn[k].x, ax: jn[k].ax, ay: jn[k].ay }])) : null; };
+const grips = jn => { const l = ['r', 'l'].filter(k => [jn?.[k]?.x, jn?.[k]?.ax, jn?.[k]?.ay].every(num)); return l.length ? Object.fromEntries(l.map(k => [k, { x: jn[k].x, ax: jn[k].ax, ay: jn[k].ay, ...Object.fromEntries(['eh', 'hx', 'hy'].filter(h => num(jn[k][h])).map(h => [h, jn[k][h]])) }])) : null; };
 const overOf = o => { const out = {}; if (o && typeof o === 'object' && !Array.isArray(o)) for (const [k, v] of Object.entries(o)) if (k.length < 80 && Array.isArray(v) && v.length === 2 && v.every(n => typeof n === 'number' && isFinite(n))) { const s = v.map(n => fine(Math.max(-3000, Math.min(300, n)))); if (s[0] || s[1]) out[k] = s; } return out; };
 function fontOf(f) {                                        // checked here; whether it is a font at all, the app finds out by reading it
   if (typeof f?.b !== 'string' || !f.map || typeof f.map !== 'object') return null; let b; try { b = Uint8Array.from(atob(f.b), c => c.charCodeAt(0)); } catch { return null; }

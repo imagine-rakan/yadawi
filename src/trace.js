@@ -101,7 +101,8 @@ function across(a, W, H, x, y) {
   if (!best) return null; const r = Math.round(best.c); let l = x, R = x; while (l > 0 && a[r * W + l - 1] >= 128) l--; while (R < W - 1 && a[r * W + R + 1] >= 128) R++;
   const v = best.u - best.t + 1, h = R - l + 1; return { c: best.c + .5, w: v * h / Math.hypot(v, h) };
 }
-/** Makes one joined side of the drawing in a, and tells what was done. len: how far it reaches out of the letter. fix: {x, ax, ay} set by hand, in points.
+/** Makes one joined side of the drawing in a, and tells what was done. len: how far it reaches out of the letter. fix: {x, ax, ay} set by hand, in points,
+ *  with eh the x of the outer handle and hx, hy the handle at the letter, both from their own end; left out, the curve is the usual one.
  *  The drawing itself is never wiped or reshaped: the join only adds, from the tip of the ink (or the point set by hand) out to its end. */
 function makeJoin(a, W, H, jy, side, edge, width, spare, len, fix) {
   const out = side === 'r' ? 1 : -1, { runs } = followJoin(a, W, H, jy, side, START(W, side), LIMIT(side, edge)), mid = runs.length >= 4 && runs.map(r => r.th).sort((p, q) => p - q)[runs.length >> 1]; let th = width || mid || spare;
@@ -123,9 +124,11 @@ function makeJoin(a, W, H, jy, side, edge, width, spare, len, fix) {
   }
   th = Math.min(th, A[2]);                                  // never thicker than the ink it carries on from
   const reach = Math.max(len, lean + 2 * Q, Math.min(16 * Q, Math.abs(off) * 1.5)); bx ??= Math.round(A[0] + out * reach); bx = Math.max(Q + 1, Math.min(W - Q - 2, bx)); if ((bx - A[0]) * out < 2 * Q) bx = Math.round(A[0] + out * 2 * Q);
-  const L = [[bx + out * (th / 2 + 2 * Q), jy, th]], n = 28, flat = out * Q, sx = bx - flat, d = A[0] - sx; for (let i = 0; i <= n; i++) { const t = i / n, m = 1 - t, x = m * m * m * sx + 3 * m * m * t * (sx + d * .5) + 3 * m * t * t * (A[0] - d * .42) + t * t * t * A[0]; L.push([x, jy + (A[1] - jy) * ease(t), th + (A[2] - th) * ease(t)]); }
+  const L = [[bx + out * (th / 2 + 2 * Q), jy, th]], n = 28, flat = out * Q, sx = bx - flat, d = A[0] - sx, within = v => Math.max(Math.min(sx, A[0]), Math.min(Math.max(sx, A[0]), v));
+  const p1 = fix?.eh != null ? within(sx + fix.eh * Q) : sx + d * .5, p2 = fix?.hx != null ? within(A[0] + fix.hx * Q) : A[0] - d * .42, q2 = A[1] + (fix?.hy || 0) * Q;      // the outer handle stays level, so letters meet flat; neither goes past the ends, so the curve never loops
+  for (let i = 0; i <= n; i++) { const t = i / n, m = 1 - t, a1 = 3 * m * m * t, a2 = 3 * m * t * t, a3 = t * t * t; L.push([m * m * m * sx + a1 * p1 + a2 * p2 + a3 * A[0], (m * m * m + a1) * jy + a2 * q2 + a3 * A[1], th + (A[2] - th) * ease(t)]); }
   L.push([A[0] - out * A[2] * .22, A[1], A[2]]); paintPath(a, W, H, L, bx + out * Q, out); mend(a, W, H, jy, bx, Math.min(th, A[2]) * .95); leftovers(a, W, H, jy, bx, out, th);
-  return { side, out, end: bx, at: [A[0], A[1]], off: Math.abs(off) / Q, dy: -off / Q, th };
+  return { side, out, end: bx, at: [A[0], A[1]], off: Math.abs(off) / Q, dy: -off / Q, th, c: [(p1 - sx) / Q, (p2 - A[0]) / Q, (q2 - A[1]) / Q] };
 }
 /** Ink of the old tail that still lies beyond the end goes: nothing is left floating there. Dots above and below stay. */
 function leftovers(a, W, H, jy, bx, out, th) {
@@ -277,6 +280,6 @@ export function traceCell(T, cell, alpha, tol = 2.6, join = 0, { spare = 7.5, le
   const added = more.map(c => fit(c.map(p => [(p[0] - xl) / u, (base - p[1]) / u]), tol)).filter(c => c.length > 2).map(c => c.map(p => ({ x: Math.round(p.x), y: Math.round(p.y), on: p.on })));
   const P = cs.flat(); if (!P.length) return null;
   const box = P.reduce((m, p) => [Math.min(m[0], p.x), Math.min(m[1], p.y), Math.max(m[2], p.x), Math.max(m[3], p.y)], [1e9, 1e9, -1e9, -1e9]);
-  const joins = Object.values(made).filter(Boolean).map(j => ({ ...j, end: (j.end + .5) / Q, at: j.at.map(v => v / Q) }));      // in points, for the sheet
+  const joins = Object.values(made).filter(Boolean).map(j => ({ ...j, w: j.th / Q, end: (j.end + .5) / Q, at: j.at.map(v => v / Q) }));      // in points, for the sheet
   return { x0: xl / Q, joins, contours: cs, added, adv: Math.max(40, Math.round((xr - xl) / u)), box, joinR, joinL, loose };
 }

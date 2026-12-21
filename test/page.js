@@ -48,6 +48,13 @@
     const p = part(); show(L('س')); placeComp(byId.get(p.id)); await wait(1200); const a = all(), s = look(L('س')); dropCells([byId.get(p.id), L('ا'), dot]); await wait(600); eq(own.length, 0, 'own'); eq(has(L('ا').id), false, 'letter'); eq(look(L('س')), s, 'what was built on it'); eq(comps(L('س')).length, 0, 'loose');
     $('unfill').click(); await wait(600); eq(all(), a, 'undone'); eq(own.length, 1, 'own back');
   });
+  await test('a join keeps its handles: they shape it, go to the sister letter and come back from a backup', async () => {
+    const b = L('ب', 'ini'), shape = () => JSON.stringify(glyph(b).contours); draw(b, line([95, 60], [100, 85], [55, 97])); show(b); const s = glyph(b).joins[0];
+    const set = f => { work.get(b.id).jn = { [s.side]: f }; touched(b.id); return shape(); }, f = { x: s.end - .125, ax: s.at[0], ay: s.at[1] }, held = set(f);
+    eq(set({ ...f, eh: s.c[0], hx: s.c[1], hy: s.c[2] }), held, 'the handles as they are change nothing'); eq(set({ ...f, hy: -20 }) === held, false, 'a pulled handle reshapes it');
+    eq(shiftJn(work.get(b.id).jn, 3, 4)[s.side].hy, -20, 'moved to a sister letter');
+    const r = await unpack(new File([await pack({ cells: [[b.id, work.get(b.id)]], own: [], join, room: gaps, name: 'x' })], 'a.json')); eq(r.cells[0][1].jn[s.side].hy, -20, 'from a backup');
+  });
   await test('a backup comes back whole, and never over the part of another device', async () => {
     const p = part(), a = all(), file = async () => new File([await pack({ cells: [...work].filter(([id]) => has(id)), own, join, name: 'x', room: gaps })], 'a.yadawi'), f = await file(); draw(byId.get(p.id), line([60, 60], [90, 60])); await wait(1200); await restore(f); await wait(1200); eq(all(), a, 'same device'); eq(own.length, 1, 'one part');
     own.splice(0); syncOwn(); work.clear(); spent.clear(); draw(L('د'), line([50, 50], [90, 80])); show(L('د')); const q = part(), d = look(L('د')); eq(q.id, p.id, 'same code as on the other device'); eq(q.n, p.n, 'same name'); await restore(f); await wait(1200); eq(look(L('د')), d, 'changed by the other device'); eq(own.length, 2, 'both parts'); eq(comps(L('ا'))[0].src === q.id, false, 'tied to the wrong part');
