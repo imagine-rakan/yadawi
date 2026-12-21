@@ -108,7 +108,7 @@ kbd{font:600 12px/1.6 Alexandria,sans-serif;border:1px solid currentColor;border
 .size{white-space:nowrap}
 #wipe{color:var(--danger)}
 #wipe:hover{background:var(--dangerbg)}
-#wipe.sure{background:#b3261e;color:#fff}
+#wipe.sure{background:#b3261e;color:#fff;justify-content:center;text-align:center;white-space:nowrap}
 #thicktext{margin:4px 0;font-size:13px;color:var(--mute)}#thicktext.hot{color:#f79009}
 #strokebox{display:grid;gap:6px;background:var(--soft);border-radius:12px;padding:8px 12px 10px;margin-top:10px}#strokebox p{margin:0;font-size:13px;color:var(--mute)}#strokebox label{display:flex;align-items:center;gap:8px;min-height:44px}#strokebox input{flex:1;min-width:0}#strokebox output{min-width:2.8em;font-weight:600}#strokebox .seg{grid-template-columns:repeat(3,minmax(0,1fr));background:var(--softer)}#strokebox .seg button{min-height:40px;font-size:14px}
 #reedbox{display:grid;gap:6px;background:var(--soft);border-radius:12px;padding:6px 12px 10px}
@@ -299,6 +299,7 @@ body.full #livebox{flex:none}
 .fold>summary{display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px;font-weight:600;cursor:pointer;list-style:none;border-radius:8px}.fold>summary::-webkit-details-marker{display:none}.fold>summary:hover{color:var(--accent)}
 .fold>summary::after{content:"";width:7px;height:7px;margin-inline:auto 6px;border:solid var(--mute);border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px);transition:transform .18s}.fold[open]>summary::after{transform:rotate(225deg) translate(-2px,-2px)}
 .pane>.fold{border-top:1px solid var(--line);padding-top:4px}.pane>.fold:has(>summary[hidden]){border:0;padding:0}.pane>.fold+.fold{margin-top:-8px}
+.fold:has(>#fewbox[hidden]){display:none}#fewfold>.card{margin-top:0}
 .fold ul{margin:0;padding-inline-start:18px;font-size:14px;line-height:1.7;color:var(--mute)}#allbox output{font-size:13px;color:var(--mute)}#allbox .link{display:flex}#allbox>div{font-size:14px}
 .pane .grid button{min-height:54px}.pane .grid span{white-space:nowrap;font-size:12.5px}.pathacts button{font-size:14px}#pathbox .looks+p{margin-top:0}
 /* what just happened, over the live preview */

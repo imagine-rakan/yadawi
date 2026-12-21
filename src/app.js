@@ -151,6 +151,8 @@ let thickK = 1;                                             // the width of ever
 function stroke(g, s, col = K.ink) {
   if (thickK !== 1 && s.m !== 'erase' && s.w) s = { ...s, w: s.w * thickK }; if (BRUSHES.includes(s.br)) { brushStroke(g, s, col, strokePlain); return; } strokePlain(g, s, col);
 }
+// The reed's nib: how far it reaches each way along its angle, and how thick it is. s.rn: its roundness, thickness over length; left out, a flat nib.
+const nibOf = (s, f) => { if (s.rn == null) return [f / 2, Math.max(1, s.w * .16)]; const t = Math.max(1, Math.min(f, s.w * s.rn)); return [Math.max(.01, (f - t) / 2), t]; };      // never nothing: a path with no length paints no dot
 function strokePlain(g, s, col) {
   const p = s.p, n = p.length / 3, X = i => p[i * 3], Y = i => p[i * 3 + 1], F = i => p[i * 3 + 2] * s.w;
   const mid = (i, j) => [(X(i) + X(j)) / 2, (Y(i) + Y(j)) / 2];
@@ -160,9 +162,9 @@ function strokePlain(g, s, col) {
     const q = [], dir = nibAngles(s);
     for (let i = 0; i < n; i++) {
       const a = i ? mid(i - 1, i) : [X(0), Y(0)], b = i < n - 1 ? mid(i, i + 1) : [X(i), Y(i)];
-      for (let k = 0; k <= 6; k++) { const t = k / 6, m = 1 - t; q.push([m * m * a[0] + 2 * m * t * X(i) + t * t * b[0], m * m * a[1] + 2 * m * t * Y(i) + t * t * b[1], F(i) / 2, ...dir(i)]); }
+      for (let k = 0; k <= 6; k++) { const t = k / 6, m = 1 - t; q.push([m * m * a[0] + 2 * m * t * X(i) + t * t * b[0], m * m * a[1] + 2 * m * t * Y(i) + t * t * b[1], nibOf(s, F(i))[0], ...dir(i)]); }
     }
-    g.lineWidth = Math.max(1, s.w * .16);
+    g.lineWidth = nibOf(s, s.w)[1];
     for (let i = 0; i < q.length; i++) {
       const a = q[Math.max(0, i - 1)], b = q[i]; g.beginPath();
       g.moveTo(a[0] + a[3] * a[2], a[1] + a[4] * a[2]); g.lineTo(b[0] + b[3] * b[2], b[1] + b[4] * b[2]); g.lineTo(b[0] - b[3] * b[2], b[1] - b[4] * b[2]); g.lineTo(a[0] - a[3] * a[2], a[1] - a[4] * a[2]);
@@ -356,7 +358,7 @@ function allPairs() {                                       // every empty siste
 const shiftJn = (jn, x, y) => jn ? Object.fromEntries(Object.entries(jn).map(([k, f]) => [k, { ...f, x: f.x + x, ax: f.ax + x, ay: f.ay + y }])) : null;
 // ---------- sister letters follow each other ----------
 // A body copied into another letter stays tied to the letter it came from: a change in either one reaches the whole family.
-const bodySig = l => JSON.stringify(l.map(s => s.m === 'shape' ? s.loops.map(q => q.p) : [s.w, s.a, s.p, s.br]));
+const bodySig = l => JSON.stringify(l.map(s => s.m === 'shape' ? s.loops.map(q => q.p) : [s.w, s.a, s.rn, s.p, s.br]));
 function setStrokes(id, strokes, more) {                    // a change made from outside the letter; it can be undone there too
   const w = work.get(id), t = { ...w, ...more, strokes: stamped(w, strokes), mask: more?.mask || null, redo: [] }; work.set(id, t); touched(id);
 }
@@ -917,7 +919,7 @@ const onNodes = () => tool === 'edit' || white() || (tool === 'erase' && pen.rub
 const TINTS = [[88, 46], [186, 48], [28, 78], [268, 52], [342, 62], [48, 80], [150, 45], [12, 60]], edges = new WeakMap(), gT = el('canvas').getContext('2d');
 const moved = new WeakMap();                               // the points of a carried piece -> the points it was carried from, and how far
 function edgeOf(s, level) {                                 // the outline of a piece, kept until its points, width or nib change
-  const key = s.loops ? s.loops[0].p : s.p, sig = [level, s.w, s.loops ? 1 : thickK, s.a, s.br, s.sd, s.turn?.length, s.lean?.length, s.loops?.length].join(), o = edges.get(key); if (o?.sig === sig && (!s.loops || s.loops.every((l, i) => l.p === o.ps[i]))) return o.path;
+  const key = s.loops ? s.loops[0].p : s.p, sig = [level, s.w, s.loops ? 1 : thickK, s.a, s.rn, s.br, s.sd, s.turn?.length, s.lean?.length, s.loops?.length].join(), o = edges.get(key); if (o?.sig === sig && (!s.loops || s.loops.every((l, i) => l.p === o.ps[i]))) return o.path;
   const was = moved.get(key), b = was && edges.get(was.p), ls = s.loops || [s]; if (b?.sig === sig && ls.every((l, i) => { const m = moved.get(l.p); return m && m.x === was.x && m.y === was.y && m.p === (b.ps ? b.ps[i] : was.p); })) {
     const path = new Path2D(); path.addPath(b.path, { a: 1, b: 0, c: 0, d: 1, e: was.x, f: was.y }); edges.set(key, { sig, path, ps: s.loops?.map(l => l.p) }); return path; }      // only carried elsewhere
   const path = new Path2D(); for (const q of s.loops ? [s] : toShapes([s], null, level)) for (const l of q.loops) { const p = simpler(l, level).p; path.moveTo(p[0], p[1]); for (let i = 3; i < p.length; i += 3) path.lineTo(p[i], p[i + 1]); path.closePath(); }
@@ -978,7 +980,7 @@ function layWet() {
   }
   const g = rub ? gI : gW, X = i => p[i * 3], Y = i => p[i * 3 + 1], F = i => p[i * 3 + 2] * s.w; if (rub) { g.setTransform(scale, 0, 0, scale, view.x, view.y); g.globalCompositeOperation = 'destination-out'; g.lineCap = g.lineJoin = 'round'; }
   const along = () => { if (s.m === 'reed') { const d = (s.turn ? s.turn.at(-1) : s.a ?? 60) * Math.PI / 180; return [Math.cos(d), -Math.sin(d), 0]; } if (!s.lean?.length) return null; const d = s.lean.at(-2) * Math.PI / 180; return [Math.cos(d), Math.sin(d), s.lean.at(-1)]; }, dir = along();
-  const half = i => s.m === 'reed' ? F(i) / 2 : dir[2] * s.w / 2, line = i => s.m === 'reed' ? Math.max(1, s.w * .16) : F(i);
+  const half = i => s.m === 'reed' ? nibOf(s, F(i))[0] : dir[2] * s.w / 2, line = i => s.m === 'reed' ? nibOf(s, s.w)[1] : F(i);
   const piece = (g, i, x0, y0, x1, y1, keep) => {           // from one middle to the next, bending at point i
     if (!dir) { g.lineWidth = F(i); g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(X(i), Y(i), x1, y1); g.stroke(); return; }
     let q = W.q || [x0, y0, dir[0] * half(i), dir[1] * half(i)]; g.beginPath(); g.lineWidth = line(i);
@@ -1153,7 +1155,7 @@ const seed = () => 1 + Math.floor(Math.random() * 99), texOf = s => ({ sd: s.sd 
 function pathItem(N, ring, kind = pathKind(), tex) {              // nodes -> a stroke of the drawing, or a filled shape
   N = N.map(q => [...q]); if (ring) N.push([...N[0]]); const nl = level();
   if (kind === 'fill') { if (!ring) N.push([...N[0]]); return { m: 'shape', loops: [{ closed: 1, p: curve(N, true), nodes: N, nl, ex: 1 }] }; }
-  return { ...kindOf(kind), w: inkSize, p: curve(N), nodes: N, nl, ex: 1, ...(kind === 'reed' && { a: pen.angle }), ...(kind === 'pen' && lookOf(pen)), ...(BRUSHES.includes(kind) && tex) };
+  return { ...kindOf(kind), w: inkSize, p: curve(N), nodes: N, nl, ex: 1, ...(kind === 'reed' && { a: pen.angle, ...reedRound() }), ...(kind === 'pen' && lookOf(pen)), ...(BRUSHES.includes(kind) && tex) };
 }
 function endPath(ring) {
   const d = draft; draft = null; if (!d || d.id !== cur.id) { if (d) { redraw(); buttons(); } return; }
@@ -1200,7 +1202,7 @@ function turnPoint(N, i) {                                  // corner <-> curve 
   const q = N[i], a = N[i - 1] || q, b = N[i + 1] || q; if (q[4] != null || q[6] != null) { q[3] = 1; q[4] = q[5] = q[6] = q[7] = null; return; }
   const x = b[0] - a[0], y = b[1] - a[1], l = Math.hypot(x, y) || 1, p = Math.hypot(q[0] - a[0], q[1] - a[1]) / 3 || l / 3, r = Math.hypot(q[0] - b[0], q[1] - b[1]) / 3 || l / 3; q[3] = 0; q[4] = -x / l * p; q[5] = -y / l * p; q[6] = x / l * r; q[7] = y / l * r;
 }
-function takeLook(s) { pen.path = nameOf(s); if (s.m === 'pen' && !s.br) for (const k in LOOK) pen[k] = s[k] || LOOK[k]; if (s.w) setSize(s.w); if (s.m === 'reed' && s.a != null) { pen.angle = s.a; $('angle').value = s.a; } savePen(); nibInfo(); }      // the tool goes on with the settings of this line
+function takeLook(s) { pen.path = nameOf(s); if (s.m === 'pen' && !s.br) for (const k in LOOK) pen[k] = s[k] || LOOK[k]; if (s.w) setSize(s.w); if (s.m === 'reed' && s.a != null) { pen.angle = s.a; $('angle').value = s.a; pen.round = s.rn ? Math.round(s.rn * 100) : 16; } savePen(); nibInfo(); }      // the tool goes on with the settings of this line
 let lentW = null;                                            // the width the pens had before a line's own was taken up; it comes back with the next tool
 function layHold(k) {                                       // a line touched while the pen is out: its width, ends and corners can now be set from the pen's own settings
   const w = work.get(cur.id), e = w && entries(w)[k], s = e?.s; if (tool !== 'path' || !s?.nodes || s.closed || e.up.length || e.list !== w.strokes || s.lean || s.turn || !['pen', 'reed'].includes(s.m)) return;
@@ -1498,7 +1500,7 @@ function toFill(o) {                                        // a stroke becomes 
 }
 on($('strokekind'), 'click', e => {
   const k = e.target.closest('[data-k]')?.dataset.k; if (!k) return;
-  strokeEdit(o => { if (k === 'fill') return toFill(o); if (nameOf(o) !== k) { delete o.lean; delete o.turn; delete o.br; } Object.assign(o, kindOf(k)); if (o.br) o.sd ??= seed(); if (k === 'reed') o.a ??= pen.angle; }); strokeDone();
+  strokeEdit(o => { if (k === 'fill') return toFill(o); if (nameOf(o) !== k) { delete o.lean; delete o.turn; delete o.br; } Object.assign(o, kindOf(k)); if (o.br) o.sd ??= seed(); if (k === 'reed') { o.a ??= pen.angle; Object.assign(o, reedRound()); } else delete o.rn; }); strokeDone();
   if (k === 'fill') say1(tr('صار شكلًا مملوءًا. عدّل نقاطه بأداة النقاط.', 'Now a filled shape. Edit its points with the Points tool.'));
 });
 on($('strokew'), 'input', () => { const v = +$('strokew').value; $('strokewv').textContent = v; strokeEdit(o => { o.w = v; }); });
@@ -1642,7 +1644,7 @@ const pos = e => {
   return [lim(((e.clientX - r.left) * $('ink').width / r.width - view.x) / scale, cur.w), lim(((e.clientY - r.top) * $('ink').height / r.height - view.y) / scale, T.h), +f.toFixed(2)];
 };
 // Pen options. Pressure only comes from real pens (Apple Pencil, Wacom, S Pen); mouse and finger report none.
-const pen = { v: 2, few: true, pressure: true, tilt: true, angle: 60, steady: 2, rub: 10, rubs: 'ink', slack: .5, path: 'pen', brush: 'pen', base: true, sync: true, preview: true, langs: [], only: null, exact: true, tint: true, nums: true, dots: true, edges: true, anchors: false, ratio: true, coords: true, tkeys: true, step: 5, ref: 4, lock: true, flypin: false, liveh: 64, livebig: 220, jpop: true, jmin: false, jbox: null, folds: {} };      // only: draw with the pen alone; null until a pen is seen
+const pen = { v: 2, few: true, pressure: true, tilt: true, angle: 60, round: 16, steady: 2, rub: 10, rubs: 'ink', slack: .5, path: 'pen', brush: 'pen', base: true, sync: true, preview: true, langs: [], only: null, exact: true, tint: true, nums: true, dots: true, edges: true, anchors: false, ratio: true, coords: true, tkeys: true, step: 5, ref: 4, lock: true, flypin: false, liveh: 64, livebig: 220, jpop: true, jmin: false, jbox: null, folds: {} };      // only: draw with the pen alone; null until a pen is seen
 try { const old = JSON.parse(localStorage.getItem('khat-pen') || '{}'); if (old.v !== 2) { delete old.tilt; old.v = 2; } if (old.whole) old.rubs = 'piece'; delete old.whole; Object.assign(pen, old); } catch { /* storage is off */ }      // tilt used to be off unless asked for
 const savePen = () => { try { localStorage.setItem('khat-pen', JSON.stringify(pen)); } catch { /* storage is off */ } };
 // Stabiliser: the ink is pulled by a short string, so tremor inside its length never shows, then eased a little.
@@ -1678,7 +1680,7 @@ function showTip(e) {                                       // the pen's own tip
   if (live?.s && live.s.m !== 'erase') return;              // the ink itself shows where the pen is
   const t = $('tip'), rub = tool === 'erase', draws = rub || tool === 'pen' || tool === 'reed', l = !rub && pen.tilt && e.pointerType === 'pen' && (tool === 'reed' || !BRUSHES.includes(pen.brush)) ? lean(e) : null, tilted = l && l.up < 1.5; t.classList.toggle('rub', rub); if (!draws || (e.pointerType === 'touch' && !(rub && live))) { t.hidden = true; return; }
   const b = $('paper').getBoundingClientRect(), k = cssPt(), w = +$('size').value * k, reed = tool === 'reed', a = reed ? (tilted ? nibFor(l) : pen.angle) : tilted ? -l.to * 180 / Math.PI : 0, long = reed ? w : w * (1 + (tilted ? spread1(l) : 0));
-  t.hidden = false; t.style.width = long + 'px'; t.style.height = (reed ? Math.max(3, w * .16) : w) + 'px'; t.style.transform = `translate(${e.clientX - b.left - long / 2}px,${e.clientY - b.top - (reed ? Math.max(3, w * .16) : w) / 2}px) rotate(${-a}deg)`;
+  t.hidden = false; t.style.width = long + 'px'; t.style.height = (reed ? Math.max(3, w * pen.round / 100) : w) + 'px'; t.style.transform = `translate(${e.clientX - b.left - long / 2}px,${e.clientY - b.top - (reed ? Math.max(3, w * pen.round / 100) : w) / 2}px) rotate(${-a}deg)`;
   if (reed && tilted) nibInfo(Math.round((a % 180 + 180) % 180)); if (tilted) { $('dial').hidden = false; $('needle').style.transform = `rotate(${l.to * 180 / Math.PI}deg) scaleX(${Math.max(.15, 1 - l.up / (Math.PI / 2))})`; }
 }
 for (const t of ['pointermove', 'pointerdown', 'pointerover']) on($('ink'), t, showTip, { passive: true });
@@ -1723,11 +1725,13 @@ let paneNow = 'tool';
 function pane(k) { if (k !== 'tool') endPath(false); paneNow = k; document.body.dataset.pane = k; for (const q of ['tool', 'copy', 'join']) $('p-' + q).hidden = q !== k; for (const b of $('tool').querySelectorAll('[data-p]')) b.setAttribute('aria-pressed', b.dataset.p === k); dotBar(); joinInfo(); redraw(); if (fly) flyPlace(); }
 function nibInfo(now = pen.angle) {
   const draws = ['pen', 'reed', 'erase'].includes(tool); $('size').parentElement.hidden = !draws; $('brushes').hidden = tool !== 'pen' && tool !== 'reed'; for (const b of $('brushes').children) b.setAttribute('aria-pressed', b.dataset.k === pen.brush); $('exactbox').hidden = tool !== 'pen' && tool !== 'reed'; $('options').hidden = !draws; $('rubbox').hidden = tool !== 'erase'; $('movehint').hidden = tool !== 'move'; $('fewbox').hidden = tool === 'move' || tool === 'erase'; if (tool === 'erase') $('options').hidden = true;
-  if (tool === 'path') { $('size').parentElement.hidden = pen.path === 'fill'; $('fewbox').hidden = true; } $('simpall').hidden = $('fewbox').hidden; const reed = tool === 'reed' || (tool === 'path' && pen.path === 'reed'); $('reedbox').hidden = !reed; $('angle').value = pen.angle; $('anglev').textContent = now + '°'; if (!reed) return;
-  const v = $('nib'), g = v.getContext('2d'), w = +$('size').value, s = { m: 'reed', w, a: now }; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, v.width, v.height); g.setTransform(v.width / 100, 0, 0, v.width / 100, 0, 0);
+  if (tool === 'path') { $('size').parentElement.hidden = pen.path === 'fill'; $('fewbox').hidden = true; } $('simpall').hidden = $('fewbox').hidden; const reed = tool === 'reed' || (tool === 'path' && pen.path === 'reed'); $('reedbox').hidden = !reed; $('angle').value = pen.angle; $('anglev').textContent = now + '°'; $('round').value = pen.round; $('roundv').textContent = pen.round + '%'; if (!reed) return;
+  const v = $('nib'), g = v.getContext('2d'), w = +$('size').value, s = { m: 'reed', w, a: now, ...reedRound() }; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, v.width, v.height); g.setTransform(v.width / 100, 0, 0, v.width / 100, 0, 0);
   const arc = []; for (let k = 0; k <= 24; k++) { const t = k / 24; arc.push(82 - 50 * t, 12 + 22 * Math.sin(t * Math.PI), 1); } stroke(g, { ...s, p: arc }); stroke(g, { ...s, p: [13, 20, 1] });      // a bowl and the nib itself
 }
 on($('angle'), 'input', () => { pen.angle = +$('angle').value; nibInfo(); savePen(); if (draft) redraw(); }); on($('angle'), 'change', () => relay());
+const reedRound = () => pen.round === 16 ? {} : { rn: pen.round / 100 };      // the flat nib is left unsaid, so older drawings and new ones are alike
+on($('round'), 'input', () => { pen.round = +$('round').value; nibInfo(); savePen(); if (draft) redraw(); }); on($('round'), 'change', () => relay());
 // As in Procreate: keep holding at the end of a stroke and it becomes the exact shape. Moving on turns and sizes it; Shift, or a tap with another finger, makes it regular.
 const SHAPES = { line: tr('خط مستقيم', 'Straight line'), ellipse: tr('بيضاوي مضبوط', 'Exact ellipse'), rect: tr('مستطيل مضبوط', 'Exact rectangle'), triangle: tr('مثلث مضبوط', 'Exact triangle'), poly: tr('مضلّع مضبوط', 'Exact polygon'), corners: tr('خطوط مستقيمة', 'Straight lines'), arc: tr('انحناء مضبوط', 'Exact curve'), curve: tr('منحنى ناعم', 'Smooth curve') };
 function rested(e) {                                        // called at every move: the clock starts again when the hand does
@@ -1810,7 +1814,7 @@ on($('ink'), 'pointerdown', e => {
   if (tool === 'path') return pathDown(e, start, near);
   if (tool === 'erase' && pen.rubs === 'node') return rubDown(e, start);
   if (tool === 'erase' && pen.rubs === 'piece') { if (!has(cur.id)) return; live = { ...start, from0: pos(e), prev: tidy(), wipe: true }; wipePiece(pos(e)); return; }
-  parent = null; const size = +$('size').value; const a = pos(e); live = { id: e.pointerId, touch: e.pointerType === 'touch', born: performance.now(), soft: { at: a, raw: a }, s: { m: tool, w: size, p: [...a], ...(tool === 'reed' && { a: pen.angle }), ...(tool === 'pen' && BRUSHES.includes(pen.brush) && { br: pen.brush, sd: seed() }) } }; turnNib(e); leanPen(e);
+  parent = null; const size = +$('size').value; const a = pos(e); live = { id: e.pointerId, touch: e.pointerType === 'touch', born: performance.now(), soft: { at: a, raw: a }, s: { m: tool, w: size, p: [...a], ...(tool === 'reed' && { a: pen.angle, ...reedRound() }), ...(tool === 'pen' && BRUSHES.includes(pen.brush) && { br: pen.brush, sd: seed() }) } }; turnNib(e); leanPen(e);
   $('tip').hidden = true; get(cur.id).strokes.push(live.s); rested(e); startWet();
 });
 function wipePiece(a) {                                     // the eraser that takes the whole stroke or dot it touches
@@ -2138,7 +2142,7 @@ function cheer(n, all = cellsAll) {
 let armed = 0, making = false;
 on($('wipe'), 'click', () => {
   const reset = () => { clearTimeout(armed); armed = 0; $('wipe').textContent = tr('حذف كل الرسومات', 'Delete all drawings'); $('wipe').classList.remove('sure'); };
-  if (!armed) { $('wipe').textContent = tr('اضغط مرة أخرى لتأكيد الحذف', 'Press again to delete'); $('wipe').classList.add('sure'); armed = setTimeout(reset, 4000); return; }
+  if (!armed) { $('wipe').textContent = tr('اضغط للتأكيد', 'Press to confirm'); $('wipe').classList.add('sure'); armed = setTimeout(reset, 4000); return; }
   reset(); (before = new Map(work)).n = ++editSeq; gapsWas = gaps; gaps = { ...roomOf(), upm: gaps.upm }; saveRoom(); const n = T.cells.filter(c => has(c.id)).length; work.clear(); traced.clear(); widths.clear(); store.clear(); saveBase(); $('result').hidden = true; tiles(); fit(); count();
   if (n) { $('notetext').textContent = tr(`حُذفت كل الرسومات (${n}).`, `All drawings deleted (${n}).`); $('note').hidden = false; clearTimeout(noteTimer); noteTimer = setTimeout(() => { $('note').hidden = true; }, 30000); $('filemenu').hidePopover?.(); $('note').scrollIntoView({ block: 'nearest' }); }
 });

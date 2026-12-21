@@ -59,6 +59,16 @@
     const b = L('ب', 'ini'), bend = (...p) => { draw(b, line(...p)); show(b); return glyph(b).joins[0].c[2]; };
     eq(bend([95, 45], [101, 62], [94, 83], [85, 85.5], [68, 85.5]), 0, 'a level tail'); eq(bend([96, 45], [102, 60], [101, 73], [95, 83], [88, 93]) > 0, true, 'a falling tail');
   });
+  await test('a level tail cut on the slant is carried on at its full width, not bent from its corner', async () => {
+    const b = L('ب', 'ini'), was = join.w; join.w = 9;
+    work.set(b.id, { strokes: [{ m: 'reed', w: 16, a: 50, p: [108, 35, 1, 112, 55, 1, 111, 72, 1, 104, 82, 1, 94, 85.5, 1, 78, 85.5, 1] }], redo: [], mask: null, simp: 0 }); touched(b.id); show(b);
+    const j = glyph(b).joins[0]; join.w = was; eq(Math.abs(j.c[2]), 0, 'no swing'); eq(Math.abs(j.at[1] - (b.base - T.join * T.S)) < 3, true, 'starts level with the join line');
+  });
+  await test('a rounder reed makes a rounder nib, and comes back from a backup', async () => {
+    const c = L('د'), dot = rn => { work.set(c.id, { strokes: [{ m: 'reed', w: 16, a: 0, p: [70, 60, 1], ...(rn && { rn }) }], redo: [], mask: null, simp: 0 }); touched(c.id); const b = glyph(c).box; return (b[3] - b[1]) / (b[2] - b[0]); };
+    eq(dot() < .3, true, 'flat as before'); eq(Math.abs(dot(1) - 1) < .1, true, 'round at 100%');
+    const r = await unpack(new File([await pack({ cells: [[c.id, work.get(c.id)]], own: [], join, room: gaps, name: 'x' })], 'a.json')); eq(r.cells[0][1].strokes[0].rn, 1, 'from a backup');
+  });
   await test('a backup comes back whole, and never over the part of another device', async () => {
     const p = part(), a = all(), file = async () => new File([await pack({ cells: [...work].filter(([id]) => has(id)), own, join, name: 'x', room: gaps })], 'a.yadawi'), f = await file(); draw(byId.get(p.id), line([60, 60], [90, 60])); await wait(1200); await restore(f); await wait(1200); eq(all(), a, 'same device'); eq(own.length, 1, 'one part');
     own.splice(0); syncOwn(); work.clear(); spent.clear(); draw(L('د'), line([50, 50], [90, 80])); show(L('د')); const q = part(), d = look(L('د')); eq(q.id, p.id, 'same code as on the other device'); eq(q.n, p.n, 'same name'); await restore(f); await wait(1200); eq(look(L('د')), d, 'changed by the other device'); eq(own.length, 2, 'both parts'); eq(comps(L('ا'))[0].src === q.id, false, 'tied to the wrong part');

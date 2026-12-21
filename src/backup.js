@@ -32,7 +32,7 @@ export async function isBackup(file) {
 function nodesOk(l) { return Array.isArray(l) && l.length > 0 && l.every(q => Array.isArray(q) && q.length >= 3 && q.slice(0, 3).every(num) && q.slice(3).every(v => v == null || num(v) || typeof v === 'boolean')); }
 function line(s, closed) {
   if (!s || !nums(s.p, 3)) throw 0; const o = { ...s }; if (closed) o.closed = 1; else delete o.closed;
-  if (!nodesOk(o.nodes) || !num(o.nl)) { delete o.nodes; delete o.nl; } if (!nums(o.turn, 2)) delete o.turn; if (!nums(o.lean, 3)) delete o.lean; if (!num(o.a)) delete o.a; if (!BRUSHES.includes(o.br)) delete o.br; if (o.fl !== 1) delete o.fl; if (!num(o.sd)) delete o.sd; return o;
+  if (!nodesOk(o.nodes) || !num(o.nl)) { delete o.nodes; delete o.nl; } if (!nums(o.turn, 2)) delete o.turn; if (!nums(o.lean, 3)) delete o.lean; if (!num(o.a)) delete o.a; if (!num(o.rn) || o.rn <= 0 || o.rn > 1) delete o.rn; if (!BRUSHES.includes(o.br)) delete o.br; if (o.fl !== 1) delete o.fl; if (!num(o.sd)) delete o.sd; return o;
 }
 function items(list, mask, deep = 0) {
   if (!Array.isArray(list) || deep > 60) throw 0;

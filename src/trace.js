@@ -99,7 +99,7 @@ function across(a, W, H, x, y) {
   x = Math.max(0, Math.min(W - 1, Math.round(x))); let best = null;
   for (let s = Math.max(0, Math.round(y - 14 * Q)); s <= Math.min(H - 1, y + 14 * Q); s++) { if (a[s * W + x] < 128) continue; let t = s, u = s; while (u < H - 1 && a[(u + 1) * W + x] >= 128) u++; const c = (t + u) / 2; if (!best || Math.abs(c - y) < Math.abs(best.c - y)) best = { t, u, c }; s = u; }
   if (!best) return null; const r = Math.round(best.c); let l = x, R = x; while (l > 0 && a[r * W + l - 1] >= 128) l--; while (R < W - 1 && a[r * W + R + 1] >= 128) R++;
-  const v = best.u - best.t + 1, h = R - l + 1; return { c: best.c + .5, w: v * h / Math.hypot(v, h) };
+  const v = best.u - best.t + 1, h = R - l + 1; return { c: best.c + .5, w: v * h / Math.hypot(v, h), v };
 }
 /** Which way the stroke is heading where it stops at A: away from the ink around that point. Only for one falling or rising steeply out toward the join. */
 function heading(a, W, H, A, out) {
@@ -118,34 +118,44 @@ function tailEnd(a, W, H, jy, A, out) {
   for (let j = Math.max(0, Math.round(E[1]) - R); j <= Math.min(H - 1, E[1] + R); j++) for (let i = Math.max(0, Math.round(E[0]) - R); i <= Math.min(W - 1, E[0] + R); i++) if (lab[j * W + i] === own) { n++; x += i + .5; y += j + .5; }
   return n ? [x / n, y / n, A[2]] : null;
 }
+/** A tail that already runs level along the join line, however its end is cut: where it has its full width, a little way in from the tip. Returns [x, y, width] or null. */
+function levelTail(a, W, H, jy, tip, out, th) {
+  const col = []; for (let x = tip, n = 0; n < th * 2.5 && x >= 0 && x < W; x -= out, n++) col.push([x, across(a, W, H, x, jy)]);
+  const wide = Math.max(0, ...col.map(([, m]) => m?.v || 0)), i = col.findIndex(([, m]) => m && m.v >= wide * .96); if (i < 0) return null;
+  const [x, m] = col[i], n = across(a, W, H, x - out * th, jy);
+  return n && Math.abs(m.c - jy) < m.v * .3 && Math.abs(n.c - m.c) < m.v * .2 ? [x + .5, m.c, m.v] : null;
+}
 /** Makes one joined side of the drawing in a, and tells what was done. len: how far it reaches out of the letter. fix: {x, ax, ay} set by hand, in points,
  *  with eh the x of the outer handle and hx, hy the handle at the letter, both from their own end; left out, the curve is the usual one.
  *  The drawing itself is never wiped or reshaped: the join only adds, from the tip of the ink (or the point set by hand) out to its end. */
 function makeJoin(a, W, H, jy, side, edge, width, spare, len, fix) {
   const out = side === 'r' ? 1 : -1, { runs } = followJoin(a, W, H, jy, side, START(W, side), LIMIT(side, edge)), mid = runs.length >= 4 && runs.map(r => r.th).sort((p, q) => p - q)[runs.length >> 1]; let th = width || mid || spare;
   const thick = (x, y) => { let best = null; for (let k = 1; k <= 3; k++) { const m = across(a, W, H, x - out * k * Q, y); if (m && (!best || m.w > best.w)) best = m; } return best; };      // a pen that lifts thins out at the very end: look a little way in
-  let A = null, bx, off = 0, lean = 0;                                // A: where the join meets the letter [x, y, width there]
+  let A = null, bx, tip = null, off = 0, lean = 0;                                // A: where the join meets the letter [x, y, width there]
   if (fix) {
-    const k = thick(fix.ax * Q + out * Q, fix.ay * Q); A = [fix.ax * Q, fix.ay * Q, k ? Math.min(th, k.w) : th]; bx = Math.round(fix.x * Q); off = A[1] - jy;
+    const k = thick(fix.ax * Q + out * Q, fix.ay * Q); A = [fix.ax * Q, fix.ay * Q, k ? Math.min(th * 1.6, k.w) : th]; bx = Math.round(fix.x * Q); off = A[1] - jy;
   } else {                                      // the tip of the ink on this side, leaving dots aside
     const { lab, size, top } = pieces(a, W, H), real = k => lab[k] && size[lab[k]] >= top * .12; if (!top) return null;
     let x0 = -1; for (let x = out > 0 ? W - 1 : 0; x >= 0 && x < W && x0 < 0; x -= out) for (let y = Math.max(0, Math.round(jy - th * .6)); y <= Math.min(H - 1, jy + th * .6); y++) if (real(y * W + x)) { x0 = x; break; }
     let xo = -1; for (let x = out > 0 ? W - 1 : 0; x >= 0 && x < W && xo < 0; x -= out) for (let y = Math.max(0, Math.round(jy - 34 * Q)); y <= Math.min(H - 1, jy + 14 * Q); y++) if (real(y * W + x)) { xo = x; break; }
     let xn = x0; for (let y = Math.max(0, Math.round(jy - 22 * Q)); y <= Math.min(H - 1, jy + 6 * Q); y++) for (let x = x0 + out; x >= 0 && x < W && (x - x0) * out < 18 * Q; x += out) if (real(y * W + x) && (x - xn) * out > 0) xn = x;      // the part of the letter that leans out over the line
-    if (x0 >= 0 && (xo - x0) * out < 26 * Q) { lean = (xn - x0) * out;              // the ink reaches the line: carry on straight from its tip
+    if (x0 >= 0 && (xo - x0) * out < 26 * Q) { lean = (xn - x0) * out; tip = x0;              // the ink reaches the line: carry on straight from its tip
       const k = thick(x0, jy), w = Math.max(Q, Math.min(th, k ? k.w : th)), y = k ? k.c : jy; A = [x0 + .5 - out * Math.min(w * .5, Q), y, w]; off = y - jy;
     } else {                                                // the letter is above or below the line: bend over to its nearest edge
       let best = 1e9; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (real(y * W + x)) { const d = Math.hypot((x - xo - out * 2 * Q) * 1.1, y - jy); if (d < best) { best = d; A = [x + .5, y + .5, th]; } }
       const k = thick(A[0], A[1]); if (k) A = [A[0] - out * Math.min(k.w * .5, Q), k.c, Math.max(Q, Math.min(th, k.w))]; off = A[1] - jy;
     }
   }
-  let h = null; if (!fix) { const E = tailEnd(a, W, H, jy, A, out), at = E || A; h = heading(a, W, H, at, out); if (h && E) { A = E; off = E[1] - jy; } }
+  const level = !fix && tip != null && levelTail(a, W, H, jy, tip, out, th);
+  if (level && (level[2] > th * 1.05 || Math.abs(level[1] - A[1]) > Q)) { A = [level[0], level[1], Math.min(level[2], th * 1.6)]; off = A[1] - jy; lean = 0; }      // carry on from the full width of the tail, thinning to the join's own
+  let h = null; if (!fix && !level) { const E = tailEnd(a, W, H, jy, A, out), at = E || A; h = heading(a, W, H, at, out); if (h && E) { A = E; off = E[1] - jy; } }
   th = Math.min(th, A[2]);                                  // never thicker than the ink it carries on from
-  const reach = Math.max(len, lean + 2 * Q, Math.min(16 * Q, Math.abs(off) * 1.5)); bx ??= Math.round(A[0] + out * reach); bx = Math.max(Q + 1, Math.min(W - Q - 2, bx)); if ((bx - A[0]) * out < 2 * Q) bx = Math.round(A[0] + out * 2 * Q);
+  const reach = Math.max(len, lean + 2 * Q, Math.min(16 * Q, Math.abs(off) * 1.5)); bx ??= Math.round((level ? tip + .5 : A[0]) + out * reach); bx = Math.max(Q + 1, Math.min(W - Q - 2, bx)); if ((bx - A[0]) * out < 2 * Q) bx = Math.round(A[0] + out * 2 * Q);
   const L = [[bx + out * (th / 2 + 2 * Q), jy, th]], n = 28, flat = out * Q, sx = bx - flat, d = A[0] - sx, within = v => Math.max(Math.min(sx, A[0]), Math.min(Math.max(sx, A[0]), v));
   const pull = h ? A[2] * .8 : 0;                     // a slanted tail: the join leaves it the way it was going, then turns up to the line
   const p1 = fix?.eh != null ? within(sx + fix.eh * Q) : sx + d * .5, p2 = fix?.hx != null ? within(A[0] + fix.hx * Q) : h ? within(A[0] + h[0] * pull) : A[0] - d * .42, q2 = A[1] + (h ? h[1] * pull : (fix?.hy || 0) * Q);      // the outer handle stays level, so letters meet flat; neither goes past the ends, so the curve never loops
-  for (let i = 0; i <= n; i++) { const t = i / n, m = 1 - t, a1 = 3 * m * m * t, a2 = 3 * m * t * t, a3 = t * t * t; L.push([m * m * m * sx + a1 * p1 + a2 * p2 + a3 * A[0], (m * m * m + a1) * jy + a2 * q2 + a3 * A[1], th + (A[2] - th) * ease(t)]); }
+  for (let i = 0; i <= n; i++) { const t = i / n, m = 1 - t, a1 = 3 * m * m * t, a2 = 3 * m * t * t, a3 = t * t * t; const x = m * m * m * sx + a1 * p1 + a2 * p2 + a3 * A[0], e = ease(level ? Math.max(0, Math.min(1, (x - sx) / (tip + .5 - sx))) : t);      // a level tail keeps its full width until its tip is passed
+    L.push([x, level ? jy + (A[1] - jy) * e : (m * m * m + a1) * jy + a2 * q2 + a3 * A[1], th + (A[2] - th) * e]); }
   const bend = q2 - A[1], arm = Math.hypot(p2 - A[0], bend), back = bend ? [(p2 - A[0]) / arm, bend / arm] : [out, 0];      // the last bit runs back into the ink the way the curve leaves it
   L.push([A[0] - back[0] * A[2] * .22, A[1] - back[1] * A[2] * .22, A[2]]); paintPath(a, W, H, L, bx + out * Q, out); mend(a, W, H, jy, bx, Math.min(th, A[2]) * .95); leftovers(a, W, H, jy, bx, out, th);
   return { side, out, end: bx, at: [A[0], A[1]], off: Math.abs(off) / Q, dy: -off / Q, th, c: [(p1 - sx) / Q, (p2 - A[0]) / Q, (q2 - A[1]) / Q] };
