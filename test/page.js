@@ -79,6 +79,12 @@
     draw(c, line([40, 90], [90, 90]), { m: 'copy', x: 0, y: 0, items: [line([50, 20], [54, 20]), line([70, 30], [74, 30])] }); show(c); setTool('move'); picked.clear(); picked.add(1); picked.add(2); alignDo('a', 1, 0); eq(ink()[1][1], ink()[2][1], 'dots chosen alone are levelled');
     draw(c, line([40, 90], [90, 90]), { m: 'copy', x: 0, y: 0, items: [line([50, 20], [54, 20]), line([70, 30], [74, 30])] }); show(c); setTool('move'); picked.clear(); [0, 1, 2].forEach(i => picked.add(i)); alignDo('a', 0, 0); const q = ink(); eq(q[1][0], q[0][0], 'the pair goes to the edge'); eq(+(q[2][0] - q[1][0]).toFixed(1), 20, 'and stays a pair'); setTool('pen');
   });
+  await test('space or three fingers held show the letter alone, and let go of it', async () => {
+    const seen = () => { const c = document.getElementById('peek'); return !!c && c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((v, i) => i % 4 === 3 && v > 0); };
+    const key = t => document.body.dispatchEvent(new KeyboardEvent(t, { code: 'Space', bubbles: true, cancelable: true })); key('keydown'); eq(seen(), true, 'held'); key('keyup'); eq(!!document.getElementById('peek'), false, 'let go');
+    const at = document.getElementById('paper'), touch = (t, id) => at.dispatchEvent(new PointerEvent(t, { pointerId: id, pointerType: 'touch', clientX: 100 + id, clientY: 100, bubbles: true }));
+    for (const id of [1, 2, 3]) touch('pointerdown', id); await wait(400); eq(seen(), true, 'three fingers'); touch('pointerup', 1); eq(!!document.getElementById('peek'), false, 'one lifted'); touch('pointerup', 2); touch('pointerup', 3);
+  });
   await test('a backup comes back whole, and never over the part of another device', async () => {
     const p = part(), a = all(), file = async () => new File([await pack({ cells: [...work].filter(([id]) => has(id)), own, join, name: 'x', room: gaps })], 'a.yadawi'), f = await file(); draw(byId.get(p.id), line([60, 60], [90, 60])); await wait(1200); await restore(f); await wait(1200); eq(all(), a, 'same device'); eq(own.length, 1, 'one part');
     own.splice(0); syncOwn(); work.clear(); spent.clear(); draw(L('د'), line([50, 50], [90, 80])); show(L('د')); const q = part(), d = look(L('د')); eq(q.id, p.id, 'same code as on the other device'); eq(q.n, p.n, 'same name'); await restore(f); await wait(1200); eq(look(L('د')), d, 'changed by the other device'); eq(own.length, 2, 'both parts'); eq(comps(L('ا'))[0].src === q.id, false, 'tied to the wrong part');

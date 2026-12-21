@@ -1005,7 +1005,19 @@ function settle() {                                         // what was put off 
 function inked(s, wait) {                                   // changed(), for a line just drawn
   bakeWet(); lifted = performance.now(); const id = cur.id; syncSoon(id); feedSoon(id); store.put(id); measureSoon(); versions.set(id, (versions.get(id) || 0) + 1); freshSoon(); $('undo').disabled = $('clear').disabled = false; $('redo').disabled = true; settleSoon(s, wait);
 }
+// Space held, or three fingers: the letter alone, filled as it will be in the font, with no points and no guides, as in FontLab
+let peek = null, peekWait = 0;
+function peeking(on) {
+  if (!on) { peek?.remove(); peek = null; return; }
+  if (peek || live) return; settle(); peek = el('canvas', { id: 'peek' }); $('paper').append(peek); paintPeek();
+}
+function paintPeek() {
+  const g = peek.getContext('2d'), { width: w, height: h } = $('ink'); if (peek.width !== w || peek.height !== h) { peek.width = w; peek.height = h; } else { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h); }      // not made anew at every step of a pan
+  const o = has(cur.id) && glyph(cur); if (!o) return;
+  g.setTransform(scale, 0, 0, scale, view.x, view.y); g.fillStyle = K.ink; g.fill(inkPath(cur, o));
+}
 function redraw() {
+  if (peek) paintPeek();
   if (live?.wet && !live.snap) { const l = live; live = null; const w = work.get(cur.id); if (w) { w.strokes.pop(); redraw(); w.strokes.push(l.s); } live = l; startWet(); return; }      // the view changed under the pen
   wipeWet(); actsSoon();
   const w = work.get(cur.id); if (pen.tint) { gI.setTransform(scale, 0, 0, scale, view.x, view.y); paintTinted(gI, w); } else paintInk(gI, scale, w, view); gI.setTransform(scale, 0, 0, scale, view.x, view.y); if ((!onNodes() || paneNow === 'join') && (!live || live.jh || live.path || live.edge) && has(cur.id) && joins(cur)) { if (glyphFresh(cur)) { (pen.tint ? tintFinal : paintFinal)(gI, cur); paintGrips(gI); } else traceLater(cur.id); } paintEdges(gI); if (live?.low) paintBase(gI); if (tool === 'move' && w && !white()) paintPicked(gI, w); if (tool === 'path') paintDraft(gI); if (!onNodes() || !w || paneNow === 'join') return;
@@ -1647,8 +1659,9 @@ on($('paper'), 'pointerdown', e => {
 on($('paper'), 'pointermove', e => { if (!pan || e.pointerId !== pan.id) return; e.stopPropagation(); const [x, y] = onCanvas(e.clientX, e.clientY); place(pan.x + x - pan.at[0], pan.y + y - pan.at[1]); }, true);
 for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) on($('paper'), t, e => { if (!pan || e.pointerId !== pan.id) return; e.stopPropagation(); pan = null; hold(); }, true);
 on($('paper'), 'mousedown', e => { if (e.button === 1) e.preventDefault(); }); on($('paper'), 'auxclick', e => { if (e.button === 1) e.preventDefault(); });      // no scroll wheel mark from the browser
-on(document, 'keydown', e => { if (e.code !== 'Space' || !(e.target === document.body || e.target === $('ink'))) return; e.preventDefault(); if (live?.path) live.hold = true; if (!space && !live) { space = true; hold(); } });
-on(document, 'keyup', e => { if (e.code === 'Space' && live) live.hold = false; if (e.code === 'Space' && space) { space = false; hold(); } }); on(window, 'blur', () => { if (space || pan) { space = false; pan = null; hold(); } });
+let clicked = false; on(document, 'pointerdown', () => { clicked = true; }, true); on(document, 'keydown', e => { if (e.key === 'Tab') clicked = false; }, true);      // reached with Tab, a button keeps the space bar
+on(document, 'keydown', e => { if (e.code !== 'Space' || !(e.target === document.body || e.target === $('ink') || clicked && e.target.tagName === 'BUTTON')) return; e.preventDefault(); if (live?.path) live.hold = true; if (!space && !live) { space = true; hold(); peeking(true); } });      // a button clicked by mouse keeps the focus, not the space bar
+on(document, 'keyup', e => { if (e.code === 'Space' && live) live.hold = false; if (e.code === 'Space' && space) { e.preventDefault(); space = false; hold(); peeking(false); } }); on(window, 'blur', () => { peeking(false); if (space || pan) { space = false; pan = null; hold(); } });
 on($('paper'), 'wheel', e => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); const [x, y] = onCanvas(e.clientX, e.clientY); zoomTo(view.z * Math.exp(-e.deltaY * (e.deltaMode ? .05 : .01)), x, y); }, { passive: false });      // trackpad pinch, or Ctrl and the wheel
 function fit() {
   const b = $('paper'); b.style.aspectRatio = `${cur.w}/${T.h}`;
@@ -1809,6 +1822,7 @@ const spot = $('paper').parentElement;
 on(spot, 'pointerdown', e => {
   if (e.pointerType !== 'touch' || e.target.closest('button')) return; if (!fingers.size) gesture = { t: performance.now(), most: 0, moved: false };
   holdStop(); if (!fingers.size && e.target === $('ink')) holdStart(e); fingers.set(e.pointerId, [e.clientX, e.clientY, e.clientX, e.clientY]); gesture.pinch = null; gesture.most = Math.max(gesture.most, fingers.size); if (live?.snap) { gesture.moved = gesture.still = true; live.snap.even = !live.snap.even; resnap(false); return; } if (fingers.size > 1 && live?.touch) dropStroke();       // the first finger had begun a line
+  if (fingers.size === 3) peekWait = setTimeout(() => { gesture.moved = true; peeking(true); }, 250);      // held, not tapped: a tap still redoes
 }, true);
 on(document, 'pointermove', e => { const a = fingers.get(e.pointerId); if (!a) return; a[2] = e.clientX; a[3] = e.clientY; if (Math.hypot(e.clientX - a[0], e.clientY - a[1]) > 10) holdStop();
   if (gesture.still) return;                                // a finger that made the shape regular
@@ -1821,7 +1835,7 @@ on(document, 'pointermove', e => { const a = fingers.get(e.pointerId); if (!a) r
   if (Math.hypot(e.clientX - a[0], e.clientY - a[1]) > 18) gesture.moved = true;
 }, { passive: true });
 for (const t of ['pointerup', 'pointercancel']) on(document, t, e => {
-  if (!fingers.delete(e.pointerId) || fingers.size) return; holdStop(); const g = gesture, now = performance.now(), quick = t === 'pointerup' && !g.moved && now - g.t < 450; gesture = null;
+  if (!fingers.delete(e.pointerId)) return; if (fingers.size < 3) { clearTimeout(peekWait); peeking(space); } if (fingers.size) return; holdStop(); const g = gesture, now = performance.now(), quick = t === 'pointerup' && !g.moved && now - g.t < 450; gesture = null;
   if (!quick) { if (pen.only && g.most === 1 && g.moved && !g.held && !view.free) say1(tr('الإصبع لا يرسم الآن. تغيّره من «خيارات القلم».', 'Fingers don’t draw now. Change it in “Pen options”.')); lastTap = 0; return; }
   if (g.most === 2) act(undo, 'undo'); else if (g.most === 3) act(redo, 'redo'); else if (pen.only && now - lastTap < 350) { lastTap = 0; act(undo, 'undo'); } else lastTap = now;
 }, true);
