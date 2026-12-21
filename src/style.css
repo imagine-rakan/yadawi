@@ -147,6 +147,10 @@ kbd{font:600 12px/1.6 Alexandria,sans-serif;border:1px solid currentColor;border
 #tiles.wide{grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}
 .tile{display:block;padding:0 0 6px;background:var(--paper);border:1px solid var(--line);border-radius:8px;font-weight:400;font-size:13px;line-height:1.5;text-align:center;min-height:0}
 .tile:hover{border-color:var(--accent)}
+.tile.dropto{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+/* the + for importing an SVG into this letter; app.js reads a click in this corner */
+#tiles:not(.picking) .tile[data-id]{position:relative}#tiles:not(.picking) .tile[data-id]::before{content:"+";position:absolute;inset-block-start:3px;inset-inline-end:3px;width:22px;height:22px;border:1px solid var(--line);border-radius:50%;background:var(--paper);color:var(--mute);font:600 16px/19px sans-serif;text-align:center;opacity:0;pointer-events:none}
+#tiles:not(.picking) .tile[data-id]:hover::before,#tiles:not(.picking) .tile[aria-current=true]::before{opacity:1}
 .tile canvas{display:block;width:100%;pointer-events:none}
 .tile.has{background:var(--has);border-color:var(--hasb)}
 .tile[aria-current=true]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}

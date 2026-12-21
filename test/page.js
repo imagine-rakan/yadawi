@@ -160,5 +160,11 @@
     const a = look(cur), w = await wide(), x = toX(cur.w / 2 + 10); eq(em(), 1000, 'at first'); setUpm(2048); eq(look(cur), a, 'drawing'); eq(Math.abs(await wide() - w) <= .5, true, 'size in a text'); eq(em(), 2048, 'in the font'); eq(Math.round(toX(cur.w / 2 + 10) / x * 1000), 2048, 'coordinates'); eq(shown(300), 614, 'guide');
     picks.clear(); picks.add(cur); setSides((_, k) => k ? null : 101 / upk()); eq(shown(sideVal(cur, 0)), 101, 'a side as typed'); eq(shown(roomOf(JSON.parse(JSON.stringify(gaps))).side[cur.id][0]), 101, 'a side as kept'); eq(roomOf(JSON.parse(JSON.stringify(gaps))).upm, 2048, 'kept'); setUpm(9e9); eq(gaps.upm, 4096, 'the most'); setUpm(null); eq(gaps.upm, 4096, 'no number'); setUpm(1000); eq(roomOf({}).upm, 1000, 'an old copy'); gaps.side = {}; picks.clear();
   });
+  await test('an SVG file goes to the letter it was meant for, and a plain click on a tile still opens it', async () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="M10 10H90V90H10Z"/></svg>', b = L('ب'), a = L('ا');
+    show(a); await importSvgFiles([new File([svg], 'b.svg', { type: 'image/svg+xml' })], b); eq(cur.id, b.id, 'opened the letter'); eq(has(b.id), true, 'drawn there'); eq(work.get(a.id).strokes.length, 1, 'the other letter is as it was');
+    eq(work.get(b.id).strokes.some(s => s.m === 'shape'), true, 'a filled outline becomes a shape'); eq(isSvgFile(new File([''], 'x.SVG')) && !isSvgFile(new File([''], 'x.pdf')), true, 'only svg files');
+    const t = document.querySelector(`.tile[data-id="${CSS.escape(a.id)}"]`), r = t.getBoundingClientRect(); eq(plusHit({ clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }, t), false, 'the middle of a tile is not the +'); eq(plusHit({ clientX: r.right - 5, clientY: r.top + 5 }, t) || plusHit({ clientX: r.left + 5, clientY: r.top + 5 }, t), true, 'the corner is');
+  });
   await fetch('/', { method: 'POST', body: JSON.stringify(out) });
 })();

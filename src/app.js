@@ -1501,7 +1501,8 @@ function scalePieces(f) {                                   // the chosen pieces
 }
 // ---------- shapes from vector programs: Illustrator, Inkscape, Figma, Affinity… ----------
 // They copy SVG. Each path becomes a piece of this letter, scaled to sit where the model letter sits, ready to move or to edit point by point.
-function importSvg(text) {
+function importSvg(text, c) {                                // c: the letter it is meant for, when it is not the one on the board
+  if (c && c !== cur) show(c, true);
   let r; try { r = readSvg(text); } catch { r = { els: [], text: 0 }; }
   if (!r.els.length) { say1(r.text ? tr('هذا نص لم يُحوَّل. حوّله إلى مسارات (Create Outlines) في برنامجك ثم انسخه.', 'That’s live text. Turn it into outlines in your program, then copy it again.') : tr('لم أجد شكلًا أستطيع لصقه.', 'I found no shape to paste.')); return; }
   const b = boxOfSubs(r.els.flatMap(e => e.subs)), bw = Math.max(b[2] - b[0], 1e-6), bh = Math.max(b[3] - b[1], 1e-6);
@@ -1510,6 +1511,12 @@ function importSvg(text) {
   if (!items.length) { say1(tr('لم أجد شكلًا أستطيع لصقه.', 'I found no shape to paste.')); return; }
   endPath(false); drop(items, 0, 0); say1(tr('لصقت الشكل بحجم الحرف. حرّكه أو كبّره وصغّره، أو عدّل نقاطه بأداة النقاط.', 'Pasted at the letter’s size. Move or resize it, or edit its points with the Points tool.'));
 }
+// An SVG file for one letter: the + on its tile, the File menu for the one on the board, or a drop on its tile. Each file lands where the model letter sits.
+let svgTarget = null, dropTile = null; const isSvgFile = f => f.type === 'image/svg+xml' || /\.svg$/i.test(f.name);
+async function importSvgFiles(files, c) { for (const f of files) importSvg(await f.text(), c); }
+const plusHit = (e, t) => { const r = t.getBoundingClientRect(), x = getComputedStyle(t).direction === 'rtl' ? e.clientX - r.left : r.right - e.clientX; return x < 30 && e.clientY - r.top < 30; };      // the + is drawn in the tile's corner
+on($('svgpick'), 'click', () => { svgTarget = null; });
+on($('svgin'), 'change', e => { const f = [...e.target.files].filter(isSvgFile), c = svgTarget; svgTarget = null; e.target.value = ''; $('filemenu').hidePopover?.(); if (f.length) importSvgFiles(f, c); else say1(tr('اختر ملف SVG.', 'Choose an SVG file.')); });
 const MARK = 'yadawi:pieces'; let pasteWait = 0;
 async function pasteAny() {                                 // the system clipboard first, for shapes copied in other programs; then pieces copied here
   let s = '', mine = false;
@@ -2112,7 +2119,7 @@ function tiles() {
   }
   $('tiles').replaceChildren(...(group === 'dots' ? dotCells() : T.cells.filter(c => sect(c) === group && wanted(c))).sort((a, b) => group === 'ext' ? KINDS.indexOf(a.k) - KINDS.indexOf(b.k) : 0).map(c => {
     const w = c.w > 200 ? 440 : 240, t = el('button', { className: 'tile' }, el('canvas', { width: w, height: Math.round(w * T.h / c.w) }), [title(c), sub(c)].filter(Boolean).join(comma));
-    t.dataset.id = c.id; t.setAttribute('aria-current', c === cur); on(t, 'click', e => { if (!picking && (e.ctrlKey || e.metaKey || e.shiftKey)) { picking = new Set(); tabs(); } if (!picking) show(c, true); else if (canDrop(c)) pickTile(c, e.shiftKey); }); thumb(t); inSight.observe(t); return t;
+    t.dataset.id = c.id; t.setAttribute('aria-current', c === cur); on(t, 'click', e => { if (!picking && plusHit(e, t)) { $('svgin').click(); svgTarget = c; return; } if (!picking && (e.ctrlKey || e.metaKey || e.shiftKey)) { picking = new Set(); tabs(); } if (!picking) show(c, true); else if (canDrop(c)) pickTile(c, e.shiftKey); }); thumb(t); inSight.observe(t); return t;
   }));
   if (group === 'own' && !picking) { const b = el('button', { id: 'addown', className: 'tile', innerHTML: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>' }, tr('أضف محرفًا', 'Add a glyph')); on(b, 'click', openOwn); $('tiles').append(b); }
   pickBar();
@@ -2232,9 +2239,13 @@ async function take(files) {
   busy = false;
 }
 on($('file'), 'change', e => { take(e.target.files); e.target.value = ''; });
-on(document, 'dragover', e => { e.preventDefault(); document.body.classList.add('drop'); });
-on(document, 'dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('drop'); });
-on(document, 'drop', e => { e.preventDefault(); document.body.classList.remove('drop'); const f = [...e.dataTransfer.files]; if (f.length && f.every(q => /\.svg$/i.test(q.name) || q.type === 'image/svg+xml')) { Promise.all(f.map(q => q.text())).then(l => l.forEach(importSvg)); return; } take(f); });
+const overTile = t => { if (t === dropTile) return; dropTile?.classList.remove('dropto'); dropTile = t; t?.classList.add('dropto'); };
+on(document, 'dragover', e => { e.preventDefault(); document.body.classList.add('drop'); overTile(e.dataTransfer?.types.includes('Files') ? e.target.closest?.('.tile[data-id]') : null); });
+on(document, 'dragleave', e => { if (!e.relatedTarget) { document.body.classList.remove('drop'); overTile(null); } });
+on(document, 'drop', e => {
+  e.preventDefault(); document.body.classList.remove('drop'); const c = dropTile && byId.get(dropTile.dataset.id); overTile(null); const f = [...e.dataTransfer.files];
+  if (f.length && f.every(isSvgFile)) { importSvgFiles(f, c); return; } take(f);
+});
 
 // ---------- components ----------
 // A component is a live copy of another glyph: {m: 'copy', comp, src, x, y, kx, ky, items}. It is moved, stretched and mirrored as one piece, its points are those of its source,
