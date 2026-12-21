@@ -98,7 +98,15 @@
           const m = opened.map['letter:ب:fin'][0], gb = opened.map['letter:ب:iso'][0], S = { run: t => t === 'ب' ? [{ g: m, cl: 0, x: 40, y: -100, ax: 0 }, { g: gb, cl: 0, x: 0, y: 0, ax: 500 }] : [{ g: gb, cl: 0, x: 0, y: 0, ax: 500 }], mark: g => g === m }, sm = shapeMap(F, S);
           eq(sm.ids.get('letter:ب:iso'), gb, 'split: the letter keeps its body'); eq(JSON.stringify(sm.marks['letter:ب:iso']), JSON.stringify([[m, 40, -100]]), 'split: its dot is a mark where the font sets it');
           const c = L('ب'), w = work.get(c.id), key = drawingKey(c.id), x0 = opened.map[c.id][1], subs = JSON.stringify(subsOf(c, x0, k)); work.set(c.id, { ...w, strokes: [...w.strokes, { m: 'copy', x: 50, y: 50, items: fontItems(F.subs(m), p => [p[0] * k, -p[1] * k]), mask: null, fm: m }] });
-          eq(drawingKey(c.id), key, 'split: the mark does not count as an edit'); eq(JSON.stringify(subsOf(c, x0, k)), subs, 'split: nor goes into the letter'); work.set(c.id, w); }
+          eq(drawingKey(c.id), key, 'split: the mark does not count as an edit'); eq(JSON.stringify(subsOf(c, x0, k)), subs, 'split: nor goes into the letter'); work.set(c.id, w);
+          const P = Uint8Array.from([0, 1, 0, 0, 0, 10, 0, 30, 0, 42, 0, 1, ...[...'arab'].map(q => q.charCodeAt(0)), 0, 8, 0, 4, 0, 0, 0, 0, 255, 255, 0, 1, 0, 0, 0, 1, ...[...'mark'].map(q => q.charCodeAt(0)), 0, 8, 0, 0, 0, 0, 0, 0]);      // a GPOS with an empty mark feature: a moved mark is set after the base it was moved on, and nowhere else
+          const Fp = { ...F, t: { ...F.t, GPOS: P } }, be = F.cmap.get(0x628), te = F.forms.fina.get(F.cmap.get(0x627)) ?? F.cmap.get(0x627),      /* a final alef stands in for a mark */ bases = [F.forms.init.get(be)], hbm = await window.yadawiHB, y = (b, s) => shaperOf({ b }, hbm).run(s).find(q => q.cl === 1).y;
+          const moved = patchFont(Fp, { marks: [{ bases, mark: te, dx: 0, dy: 120 }] }); eq(y(moved, 'با') - y(patchFont(Fp), 'با'), 120, 'split: the moved mark rises after its base'); eq(y(moved, 'ببا') - y(patchFont(Fp), 'ببا'), 0, 'split: and stays put after another');
+          const bi = L('ب', 'ini'), wb = work.get(bi.id), keepF = opened.F, sq = p => fontItems([{ s: [0, 0], segs: [{ p: [6, 0] }, { p: [6, 6] }, { p: [0, 6] }, { p: [0, 0] }], closed: 1 }], q => [p + q[0], p - q[1]]);      // and from the board: a font dot moved up on its letter, its dots cell drawn again, then the font built
+          opened.F = Fp; work.set('dots:1', { strokes: sq(40), redo: [], mask: null, simp: 0 }); touched('dots:1');
+          work.set(bi.id, { ...wb, strokes: [...wb.strokes.filter(s => s.dot == null), { m: 'copy', x: 50, y: 40, items: sq(-3), mask: null, src: 'dots:1', dot: 0, px: 50, py: 50, fixed: 1, font: 1, fm: te, fx: 50, fy: 50 }] }); touched(bi.id); dress(bi, true);
+          try { await build(); eq(Math.round(y(font.bytes, 'با') - y(patchFont(Fp), 'با')), Math.round(10 / k), 'split: a dot moved on the board moves in the font'); }
+          finally { opened.F = keepF; work.set(bi.id, wb); touched(bi.id); work.delete('dots:1'); touched('dots:1'); } }
         dropFont(); eq(opened, null, `${e} closed`);
         if (e === 'ttf') eq(T.cells.some(c => c.k === 'feat'), false, 'ttf: and its feature cells go with it');
       }

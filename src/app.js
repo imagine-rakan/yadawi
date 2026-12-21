@@ -458,7 +458,7 @@ function dress(c, force) {                                  // lays the dots of 
     const auto = [seat[0] + up[0], seat[1] + up[1]], fixed = at && (old.font || Math.hypot(at[0] - old.px, at[1] - old.py) > .6) ? 1 : 0,      // where a font one opened put them, they stay
       [x, y] = fixed ? [at[0] + mx, at[1] + my] : auto;
     if (old && !old.edited && !mx && !my && Math.hypot(old.x - x, old.y - y) < .3 && bodySig(old.items) === a.key) return;
-    const item = { m: 'copy', x, y, items: structuredClone(a.items), mask: null, src: 'dots:' + q.n, dot: i, px: auto[0], py: auto[1], print: a.print, ...(fixed && { fixed }), ...(old?.font && { font: 1 }), ...(old?.fm && { fm: old.fm }), ...((up[0] || up[1]) && { lx: up[0], ly: up[1] }) }; strokes = old ? strokes.map(s => s === old ? item : s) : [...strokes, item]; n++;
+    const item = { m: 'copy', x, y, items: structuredClone(a.items), mask: null, src: 'dots:' + q.n, dot: i, px: auto[0], py: auto[1], print: a.print, ...(fixed && { fixed }), ...(old?.font && { font: 1 }), ...(old?.fm && { fm: old.fm, fx: old.fx, fy: old.fy }), ...((up[0] || up[1]) && { lx: up[0], ly: up[1] }) }; strokes = old ? strokes.map(s => s === old ? item : s) : [...strokes, item]; n++;
   });
   if (!n && nd === (w.nd || 0)) return false; work.set(c.id, { ...w, strokes, nd }); touched(c.id); return n > 0;
 }
@@ -719,13 +719,13 @@ function popPlace() {
 let measuring = 0, shownJoin = 0;
 function measureSoon() {                                    // a few cells at a time, so drawing never waits
   if (measuring) return; measuring = setTimeout(function next() {
-    const t = performance.now(), left = handBusy() || thickK !== 1 ? [null] : T.cells.filter(c => joins(c) && ready(c) && unmeasured(c)); if (handBusy() || thickK !== 1) { measuring = setTimeout(next, 300); return; }
+    const t = performance.now(), left = handBusy() || thickK !== 1 ? [null] : !join.on ? [] : T.cells.filter(c => joins(c) && ready(c) && unmeasured(c));      /* the widths only serve joins: with them off, nothing to measure */ if (handBusy() || thickK !== 1) { measuring = setTimeout(next, 300); return; }
     while (left.length && performance.now() - t < 10) measure(left.pop()); if (left.length) { measuring = setTimeout(next, 30); return; }
     measuring = 0; joinInfo();
   }, 250);
 }
 function joinInfo() {
-  const w = joinWidth(), own = joins(cur) && ready(cur) && measure(cur); $('joinon').checked = join.on; $('joinset').hidden = !join.on; $('joinw').value = w; $('joinlen').value = $('joinlenv').textContent = join.len; $('joinv').textContent = join.w ? w : tr(`${w}، تلقائي`, `${w}, auto`);
+  const w = joinWidth(), own = join.on && joins(cur) && ready(cur) && measure(cur); $('joinon').checked = join.on; $('joinset').hidden = !join.on; $('joinw').value = w; $('joinlen').value = $('joinlenv').textContent = join.len; $('joinv').textContent = join.w ? w : tr(`${w}، تلقائي`, `${w}, auto`);
   $('jointake').disabled = !own?.length; $('joinauto').disabled = !join.w; const look = (join.on ? w + '/' + join.len : '0/' + join.len) + '/' + capKey() + '/' + rawOf(cur); if (shownJoin !== look) { shownJoin = look; paintGuide(gG, scale, cur, false, view); redraw(); }
   const l = join.on && joins(cur) && has(cur.id) && !live ? shapeOf(cur) : [], far = l.some(s => s.off > 3.5), set = !!work.get(cur.id)?.jn;
   $('jointip').textContent = !join.on ? tr('متوقفة: كل وصلة بسُمكها كما رسمته. ما تراه على اللوحة هو ما يخرج في الخط.', 'Off: every join keeps the width you drew. What you see on the board is what goes into the font.') : !joins(cur) ? tr('هذا الشكل لا يتصل بغيره. اختر حرفًا في أول الكلمة أو وسطها أو آخرها لترى الوصلة.', 'This form doesn’t join. Choose a letter at the start, middle or end of a word to see the join.') : !has(cur.id) ? tr('ارسم جسم الحرف فقط، وسأضيف الوصلة الزرقاء بنفسي.', 'Draw only the body of the letter and I’ll add the blue join myself.') : tr('ما تراه على اللوحة هو ما يخرج في الخط تمامًا، والظل الباهت زائد لن يظهر. اسحب الدائرة البيضاء لتحدد من أين تبدأ الوصلة، و«طولها» لطولها. وخطّا الجانبين مستقلان عنها: اسحبهما إلى الداخل كما تشاء ليتداخل الحرف مع جاره.', 'What you see on the board is exactly what goes into the font, and the faint shadow won’t appear. Drag the white circle to set where the join starts, and use Length for how long it is. The side lines are apart from it: drag them in as far as you like to run the letter into its neighbour.');
@@ -751,7 +751,7 @@ on($('joincut'), 'input', () => { join.cut = +$('joincut').value / 100; joinChan
 let joinTimer = 0;
 function saveJoin() { try { localStorage.setItem('khat-join', JSON.stringify(join)); } catch { /* storage is off */ } }
 function joinChanged() { saveJoin(); joinInfo(); clearTimeout(joinTimer); if (!$('result').hidden) joinTimer = setTimeout(() => make(true), 400); }
-on($('joinon'), 'change', () => { join.on = $('joinon').checked; joinChanged(); });
+on($('joinon'), 'change', () => { join.on = $('joinon').checked; joinChanged(); if (join.on) measureSoon(); });
 on($('joinw'), 'input', () => { join.w = +$('joinw').value; joinChanged(); });
 on($('joinfix'), 'click', () => { const l = shapeOf(cur).filter(s => s.off > .5); if (!l.length) return; const w = tidy(), y = l.reduce((n, s) => n + s.dy, 0) / l.length, { t } = editable(w, []); t.strokes = t.strokes.map(s => shift(s, 0, y)); commit(w, t); });
 on($('joinreset'), 'click', () => { const w = work.get(cur.id); if (w?.jn) commit(w, { ...w, strokes: w.strokes.filter(s => s.m !== 'snap'), jn: null }); });
@@ -791,7 +791,12 @@ function anchors() {                                        // [{k: 0 above, 1 b
     } }; });
 }
 // The marks of a letter hang on its body, and so do its dots: whoever moves the spot above or below moves the dots of that side too, in every letter that shares the body.
-function spotOf(c, k, o = glyph(c)) {                       // where the marks of a side meet a letter, or a mark its letter, in points
+const fontGlyph = c => {                                   // a letter of a font one opened, as long as it is untouched: read from the font, not traced again; the dots the font sets on it count, as they do in a tracing
+  const m = opened?.map[c.id]; if (!m || m.length > 3 || edited(c.id)) return null; const u = 1000 / opened.F.upm, s = opened.F.subs(m[0]); if (!s.length) return null; const b = boxOfSubs(s).map(v => v * u), dots = work.get(c.id).strokes.filter(q => q.fm);
+  if (dots.length) { const d = boxAll(open(dots, null, 0)); b[0] = Math.min(b[0], (d[0] - m[1]) / T.S); b[2] = Math.max(b[2], (d[2] - m[1]) / T.S); b[1] = Math.min(b[1], (c.base - d[3]) / T.S); b[3] = Math.max(b[3], (c.base - d[1]) / T.S); }
+  return { x0: m[1], adv: m[2] * u, box: b };
+};
+function spotOf(c, k, o = fontGlyph(c) || glyph(c)) {                       // where the marks of a side meet a letter, or a mark its letter, in points
   const own = gaps.anc[c.id]?.[k]; if (own) return own; if (!o) return null; const mark = c.k === 'mark', b = o.box, mid = mark ? (b[0] + b[2]) / 2 : (Math.max(0, b[0]) + Math.min(o.adv, b[2])) / 2;
   return [o.x0 + mid * T.S, c.base - (mark ? (k ? b[3] : b[1]) : k ? Math.min(0, b[1]) - 60 : Math.max(330, b[3] + 60)) * T.S];
 }
@@ -2536,7 +2541,7 @@ async function restore(file) {
   if (d.font) { const b = baseOf(d.font); if (b) { was.base = opened; opened = b; saveBase(); syncFeat(b.map); } }
   syncOwn(); let n = 0, over = 0, lost = d.lost;
   for (const [k, w] of d.cells) { const id = moved.get(k) || k; if (!byId.has(id)) { lost++; continue; } if (has(id)) over++; was.work.set(id, work.get(id)); for (const s of w.strokes) if (moved.has(s.src)) s.src = moved.get(s.src); work.set(id, w); n++; }
-  heal();
+  heal(); fontSpots();
   const settle = () => { $('result').hidden = true; for (const id of was.work.keys()) touched(id); if (!byId.has(cur.id)) cur = T.cells.find(c => c.t === 'ب'); warn(null); sel.clear(); joinChanged(); saveName(); tabs(); tiles(); show(cur); count(); };
   if (d.join) Object.assign(join, d.join); if (d.room) { gaps = d.room; for (const [a, b] of moved) gaps = JSON.parse(JSON.stringify(gaps).replaceAll(JSON.stringify(a).slice(1, -1), () => JSON.stringify(b).slice(1, -1))); saveRoom(); } if (d.name) $('family').value = d.name; fontMode(); settle();
   const first = T.cells.find(c => has(c.id) && d.cells.some(([k]) => (moved.get(k) || k) === c.id)); if (first && !has(cur.id)) show(first);
@@ -2635,7 +2640,7 @@ function subsOf(c, x0, k) {                                 // a cell's drawing 
 const itemSubs = (items, fu) => (onlyShapes(items) ? open(items, null, 0) : toShapes(items, null, 0)).flatMap(s => s.m === 'shape' ? s.loops.map(l => nodeSubs(l.nodes?.length > 2 ? l.nodes : fitLoop(l.p, .12))) : []).filter(Boolean)
   .map(sp => ({ s: fu(sp.s), closed: 1, segs: sp.segs.map(q => ({ c1: q.c1 && fu(q.c1), c2: q.c2 && fu(q.c2), p: fu(q.p) })) }));      // drawn items -> outlines in units of the font
 function shapeText(text) {                                  // the text as the open font draws it, in reading order: which cell each glyph belongs to, so a press on it can open that cell
-  const S = opened?.S; if (!S || !text) return []; const F = opened.F, u = 1000 / F.upm, r = S.run(text).filter(q => q.g), plain = S.run(text, ['-calt', '-rclt', '-cswh']).filter(q => !S.mark(q.g)) /* the letters before the font swaps them for their neighbours, for a glyph with no cell of its own */, ends = [...new Set(r.map(q => q.cl))].sort((a, b) => a - b), out = []; let base = null;
+  const S = font?.S || opened?.S; if (!S || !text) return []; const F = opened.F, u = 1000 / F.upm, r = S.run(text).filter(q => q.g), plain = S.run(text, ['-calt', '-rclt', '-cswh']).filter(q => !S.mark(q.g)) /* the letters before the font swaps them for their neighbours, for a glyph with no cell of its own */, ends = [...new Set(r.map(q => q.cl))].sort((a, b) => a - b), out = []; let base = null;
   const rev = opened.rev ||= (() => { const m = new Map(); for (const [id, v] of Object.entries(opened.map)) { if (!m.has(v[0])) m.set(v[0], []); m.get(v[0]).push(id); } for (const [n, l] of Object.entries(opened.fam || {})) for (const [g] of l) if (!m.has(g)) m.set(g, ['dots:' + n]); return m; })();
   const cellOf = (g, t) => { const l = rev.get(g) || []; return l.find(id => byId.get(id)?.t === t) || l.find(id => byId.get(id)?.t === [...t][0]) || l[0]; };
   for (const q of [...r].sort((a, b) => a.cl - b.cl || S.mark(a.g) - S.mark(b.g))) {
@@ -2644,6 +2649,15 @@ function shapeText(text) {                                  // the text as the o
     else if (base?.from === q.cl) out.push({ mark: true, g: q.g, from: q.cl, to, id: cellOf(q.g, ''), dx: (q.x - base.x) * u, dy: q.y * u });
   }
   return out;
+}
+const SIDES = 'بتثجحخسشصضطظعغفقكلمنهي', ALL = SIDES + 'ادذرزو';
+function basesOf(c, g, mark) {                              // the glyphs a letter takes in words, next to other letters, while that mark is on it: the font may swap its form by its neighbours
+  const S = opened.S, out = new Set([g]), key = c.id + '|' + mark, seen = opened.vars ||= new Map(); if (!S || c.k !== 'letter') return [...out];      /* shortcut: only letters look at their neighbours; a ligature keeps its own glyph */ if (seen.has(key)) return seen.get(key);
+  const words = c.f === 'iso' ? [...ALL.replace(SIDES, '')].map(a => [a + c.t, 1]) : c.f === 'ini' ? [...ALL].map(b => [c.t + b, 0]) : c.f === 'fin' ? [...SIDES].map(a => [a + c.t, 1]) : [...SIDES].flatMap(a => [...ALL].map(b => [a + c.t + b, 1]));
+  for (const [t, at] of words) { const r = S.run(t).filter(q => q.cl === at); if (!r.some(q => q.g === mark)) continue; for (const q of r) if (q.g !== mark && !S.mark(q.g)) out.add(q.g); }
+  for (const b of out) for (const a of opened.F.alts?.get(b) || []) if (!S.mark(a)) out.add(a);      /* and the forms the font's rules can swap them for, in words longer than these */
+  for (const q of opened.F.ligs) if (out.has(q.from[0])) out.add(q.to);      /* and the ligatures it begins */
+  const l = [...out]; seen.set(key, l); return l;
 }
 const hexOf = s => [...s].map(q => q.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join('_');
 async function buildBase() {
@@ -2664,18 +2678,20 @@ async function buildBase() {
     }
     const g0 = got.iso ?? got.ini ?? got.fin ?? got.med; if (g0 == null) continue; more.set(ch.codePointAt(0), g0); for (const f of ['ini', 'med', 'fin']) if (got[f] != null && got[f] !== g0) forms[K[f]].set(g0, got[f]);
   }
-  let bytes; try { bytes = patchFont(F, { edits, adds, cmap: more, forms, family: familyName() }); } catch (e) { if (e.why !== 'big') throw e; bytes = patchFont(F, { edits, family: familyName() }); say1(FONT_ERR.big); }
+  const marks = []; for (const c of todo) { const m = opened.map[c.id]; if (m) for (const s of work.get(c.id).strokes) if (s.fm && s.fx != null && Math.hypot(s.x - s.fx, s.y - s.fy) > .3) marks.push({ bases: basesOf(c, m[0], s.fm), mark: s.fm, dx: (s.x - s.fx) / k, dy: (s.fy - s.y) / k }); }      // dots moved where the font's own rules set them
+  let bytes; try { bytes = patchFont(F, { edits, adds, cmap: more, forms, marks, family: familyName() }); } catch (e) { if (e.why !== 'big') throw e; bytes = patchFont(F, { edits, family: familyName() }); say1(FONT_ERR.big); }
   const name = 'mine' + ++seq, f = new FontFace(name, bytes); await f.load();
-  if (!opened.S) { const hb = await hbLoad(); opened.S = hb && shaperOf(F, hb); }
+  const hb = await hbLoad(); if (!opened.S) opened.S = hb && shaperOf(F, hb);
   const gb = new Map(), glyphs = new Proxy({}, { get: (_, g) => { g = +g; if (!gb.has(g)) { const s = F.subs(g); gb.set(g, { box: s.length ? boxOfSubs(s).map(v => v * 1000 / F.upm) : [0, 0, 0, 0], contours: s, name: '' }); } return gb.get(g); } });
-  font = { bytes, ext: F.cff ? 'otf' : 'ttf', shape: shapeText, glyphs, marks: new Map(), bases: new Map(), codes: new Set([...F.cmap.keys(), ...more.keys()]), missing: new Set(), count: edits.size + adds.length };
+  font = { bytes, ext: F.cff ? 'otf' : 'ttf', shape: shapeText, S: marks.length && hb ? shaperOf({ b: bytes }, hb) : null /* the font as built, when marks were moved, so they are pressed where they now are */, glyphs, marks: new Map(), bases: new Map(), codes: new Set([...F.cmap.keys(), ...more.keys()]), missing: new Set(), count: edits.size + adds.length };
   document.fonts.add(f); if (face) document.fonts.delete(face); face = f; $('try').style.fontFamily = $('livetry').style.fontFamily = $('ftry').style.fontFamily = `${name}, Alexandria, sans-serif`;
   const m = el('canvas').getContext('2d'); m.font = `1000px ${name}`; bytes.asc = m.measureText('\u0628').fontBoundingBoxAscent;      // where the page puts the baseline, as it measures this font
   return todo;
 }
 function saveBase() { store.keep('#base', opened && { b: opened.F.b, map: opened.map, sig: opened.sig, name: opened.name, fam: opened.fam }); }
 function baseOf(o) { try { return o?.b && { F: readFont(o.b), map: o.map || {}, sig: o.sig || {}, name: o.name || '', fam: o.fam || {} }; } catch { return null; } }
-async function loadBase() { opened = baseOf(await store.read('#base')); syncFeat(opened?.map); if (T.cells.some(c => c.k === 'feat')) await store.load(); fontMode(); }      // their drawings were passed over while their cells were not there yet
+function fontSpots() { if (opened) for (const id of Object.keys(opened.map)) for (const s of work.get(id)?.strokes || []) if (s.fm && s.fx == null) { s.fx = s.x; s.fy = s.y; } }      // a font opened before the font's own spot of its marks was kept: where they are now is where the font put them
+async function loadBase() { opened = baseOf(await store.read('#base')); syncFeat(opened?.map); fontSpots(); if (T.cells.some(c => c.k === 'feat')) await store.load(); fontMode(); }      // their drawings were passed over while their cells were not there yet
 function fontMode() {                                       // what changes on the page while a font is open
   if (opened) { gaps.upm = opened.F.upm; if (mode === 'space') setMode('type'); } for (const b of $('mode').children) b.hidden = !!opened && b.dataset.m === 'space';
   $('save').textContent = opened?.F.cff ? tr('نزّل الخط OTF', 'Download OTF') : tr('نزّل الخط TTF', 'Download TTF');
@@ -2702,7 +2718,7 @@ async function openFont(file) {
     const x0 = c.jl != null ? c.jl : c.jr != null ? c.jr - adv * k : (c.b0 != null ? (c.b0 + c.b1) / 2 : c.w / 2) - (b[0] + b[2]) / 2 * k, at = (dx, dy) => p => [x0 + (p[0] + dx) * k, c.base - (p[1] + dy) * k];
     const ms = (sm?.marks[id] || []).map(([mg, dx, dy], i) => {    // the marks the font sets on it, where it sets them: tied to their dots cell when there is one
       const it = fontItems(F.subs(mg), at(dx, dy)), m = middle(boxAll(it)), f = sm.famOf.get(mg), items = it.map(s => shift(s, -m[0], -m[1]));
-      return { m: 'copy', x: +m[0].toFixed(2), y: +m[1].toFixed(2), items, mask: null, fm: mg, ...(f && i === 0 && places(c).slots.length === 1 && { src: 'dots:' + f[0], dot: 0, px: m[0], py: m[1], print: printOf(items), fixed: 1, font: 1 }) };
+      return { m: 'copy', x: +m[0].toFixed(2), y: +m[1].toFixed(2), items, mask: null, fm: mg, fx: +m[0].toFixed(2), fy: +m[1].toFixed(2), ...(f && i === 0 && places(c).slots.length === 1 && { src: 'dots:' + f[0], dot: 0, px: m[0], py: m[1], print: printOf(items), fixed: 1, font: 1 }) };
     });
     work.set(id, { strokes: [...fontItems(subs, at(0, 0)), ...ms], redo: [], mask: null, simp: 0 }); map[id] = [g, +x0.toFixed(3), adv, ...(map[id]?.slice(3) || [])];
   }

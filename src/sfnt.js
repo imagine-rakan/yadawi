@@ -72,7 +72,7 @@ function lookupsOf(v) {                                     // [[type, [subtable
   return out;
 }
 function layoutOf(t) {                                      // the forms of the letters and the ligatures, as the font's own rules give them
-  const forms = { isol: new Map(), init: new Map(), medi: new Map(), fina: new Map() }, ligs = [], feats = {}; if (!t) return { forms, ligs, feats };      // feats: the other features, {tag: {map: Map(gid -> gid), out: [[gid, from gids]]}}
+  const forms = { isol: new Map(), init: new Map(), medi: new Map(), fina: new Map() }, ligs = [], feats = {}, alts = new Map(); if (!t) return { forms, ligs, feats, alts };      // alts: gid -> the gids any one-for-one rule turns it into, rules called by others included      // feats: the other features, {tag: {map: Map(gid -> gid), out: [[gid, from gids]]}}
   try {
     const v = dv(t), L = lookupsOf(v), fl = v.getUint16(6);
     const single = (s, to) => { const f = v.getUint16(s), cov = coverage(v, s + v.getUint16(s + 2)); cov.forEach((g, i) => { if (g == null || to.has(g)) return; to.set(g, f === 1 ? (g + v.getInt16(s + 4)) & 0xFFFF : v.getUint16(s + 6 + i * 2)); }); };
@@ -84,9 +84,9 @@ function layoutOf(t) {                                      // the forms of the 
       const f = feats[tag] ||= { map: new Map(), out: [] };      // a feature is listed once per script and language: the same lookups again, kept apart later by glyph
       for (const j of idx.sort((a, b) => a - b)) for (const [ty, s] of L[j] || []) { if (ty === 1) { const m = new Map(); single(s, m); for (const [a, b] of m) { if (!f.map.has(a)) f.map.set(a, b); f.out.push([b, [a]]); } } else if (ty === 3) alternate(s, f.map, f.out); else if (ty === 4) { const l = []; ligsOf(s, l); for (const q of l) f.out.push([q.to, q.from]); } }
     }
-    for (const subs of L) for (const [ty, s] of subs) if (ty === 4) ligsOf(s, ligs);
+    for (const subs of L) for (const [ty, s] of subs) if (ty === 4) ligsOf(s, ligs); else if (ty === 1 || ty === 3) { const m = new Map(), all = []; if (ty === 1) single(s, m); else alternate(s, m, all); for (const [a, b] of [...m, ...all.map(q => [q[1][0], q[0]])]) { if (!alts.has(a)) alts.set(a, new Set()); alts.get(a).add(b); } }
   } catch { /* a broken table: the letters keep only what cmap gives */ }
-  return { forms, ligs, feats };
+  return { forms, ligs, feats, alts };
 }
 
 // TrueType outlines -> subpaths of cubic segments { s, segs: [{ c1, c2, p }], closed }, in font units
@@ -313,23 +313,30 @@ function cmapBytes(F, more) {                               // the old subtables
   for (const [pl, e, t] of recs) { const x = t; if (!where.has(x)) { where.set(x, at); body.put(x).pad(4); at = 4 + recs.length * 8 + body.n; } o.u16(pl, e).u32(where.get(x)); }
   return o.put(body.a).bytes();
 }
-// New rules after the font's own: each a single substitution behind an extension, so its offset never overflows, joined to the features named.
-function gsubBytes(t, adds) {                               // adds: [[feature tag, Map(gid -> gid)]]
-  const v = dv(t), ver = v.getUint32(0), hl = ver === 0x10001 ? 14 : 10, sl = v.getUint16(4), fl = v.getUint16(6), ll = v.getUint16(8), nl = v.getUint16(ll);
+// New rules after the font's own, each subtable behind an extension so no offset overflows. lookups(n) gets the count the font has, so a new rule can call another new one:
+// -> [{tag: feature to join or null, type, subs: [subtable bytes]}]. GSUB and GPOS share this layout; ext is 7 or 9.
+function hasFeature(t, tag) { const v = dv(t), fl = v.getUint16(6); for (let i = 0, n = v.getUint16(fl); i < n; i++) if (tagAt(t, fl + 2 + i * 6) === tag) return true; return false; }
+function layoutBytes(t, lookups, ext) {
+  const v = dv(t), ver = v.getUint32(0), hl = ver === 0x10001 ? 14 : 10, sl = v.getUint16(4), fl = v.getUint16(6), ll = v.getUint16(8), nl = v.getUint16(ll), added = lookups(nl);
   const feats = []; for (let i = 0, n = v.getUint16(fl); i < n; i++) { const tag = tagAt(t, fl + 2 + i * 6), ft = fl + v.getUint16(fl + 6 + i * 6), idx = []; for (let k = 0, m = v.getUint16(ft + 2); k < m; k++) idx.push(v.getUint16(ft + 4 + k * 2)); feats.push({ tag, ft, params: v.getUint16(ft), idx }); }
-  const added = adds.filter(([tag, m]) => m.size && feats.some(f => f.tag === tag)); added.forEach(([tag], k) => { for (const f of feats) if (f.tag === tag) f.idx.push(nl + k); });
-  const LLsize = 2 + (nl + added.length) * 2, FLsize = 2 + feats.length * 6 + feats.reduce((n, f) => n + 4 + f.idx.length * 2, 0), LKsize = added.length * (8 + 8);
+  added.forEach((a, k) => { for (const f of feats) if (a.tag && f.tag === a.tag) f.idx.push(nl + k); });
+  const size = a => 6 + a.subs.length * 10, LLsize = 2 + (nl + added.length) * 2, FLsize = 2 + feats.length * 6 + feats.reduce((n, f) => n + 4 + f.idx.length * 2, 0), LKsize = added.reduce((n, a) => n + size(a), 0);
   const shift = LLsize + FLsize + LKsize;                // the old table, after its header, moves on by this much
   const o = new Out(), newLL = hl, newFL = newLL + LLsize, newLK = newFL + FLsize, old = x => x + shift;
   if (old(sl) > 65535) throw new FontError('big'); o.u16(1, ver === 0x10001 ? 1 : 0, old(sl), newFL, newLL); if (ver === 0x10001) o.u32(v.getUint32(10) ? v.getUint32(10) + shift : 0);
   o.u16(nl + added.length); for (let i = 0; i < nl; i++) { const x = old(ll + v.getUint16(ll + 2 + i * 2)) - newLL; if (x > 65535) throw new FontError('big'); o.u16(x); }
-  for (let k = 0; k < added.length; k++) o.u16(newLK + k * 16 - newLL);
+  let lk = newLK; for (const a of added) { o.u16(lk - newLL); lk += size(a); }
   o.u16(feats.length); let at = 2 + feats.length * 6; for (const f of feats) { o.tag(f.tag).u16(at); at += 4 + f.idx.length * 2; }
   for (const f of feats) { const pos = o.n; o.u16(f.params ? old(f.ft + f.params) - pos : 0, f.idx.length, ...f.idx); if (f.params && old(f.ft + f.params) - pos > 65535) throw new FontError('big'); }
   const tail = new Out(), end = old(t.length);
-  added.forEach(([, m], k) => { const here = newLK + k * 16, sub = end + tail.n; o.u16(7, 0, 1, 8).u16(1, 1).u32(sub - (here + 8)); const keys = [...m.keys()].sort((a, b) => a - b); tail.u16(2, 6 + keys.length * 2, keys.length, ...keys.map(g => m.get(g)), 1, keys.length, ...keys).pad(2); });
+  for (const a of added) { const n = a.subs.length, here = o.n; o.u16(ext, 0, n); for (let j = 0; j < n; j++) o.u16(6 + n * 2 + j * 8); for (let j = 0; j < n; j++) { const e = here + 6 + n * 2 + j * 8; o.u16(1, a.type).u32(end + tail.n - e); tail.put(a.subs[j]).pad(2); } }
   o.put(t.subarray(hl)); o.put(tail.a); return o.bytes();
 }
+const cover = gs => new Out().u16(1, gs.length, ...gs).bytes(), sorted = l => [...new Set(l)].sort((a, b) => a - b);
+function singleSub(m) { const keys = sorted(m.keys()); return new Out().u16(2, 6 + keys.length * 2, keys.length, ...keys.map(g => m.get(g))).put(cover(keys)).bytes(); }
+// A mark the person moved: after the font's own placing, nudged by dx, dy, but only after one of the bases named. Each nudge is a single adjustment; a chained rule calls it.
+const nudge = (mark, dx, dy) => new Out().u16(1, 10, 3, r(dx), r(dy)).put(cover([mark])).bytes();
+function chain(bases, mark, call) { const b = cover(sorted(bases)), m = cover([mark]); return new Out().u16(3, 1, 18, 1, 18 + b.length, 0, 1, 0, call).put(b).put(m).bytes(); }
 export const psName = family => { const s = family.replace(/[^A-Za-z0-9]/g, '').slice(0, 40); return (/Yadawi$/.test(s) ? s : s + 'Yadawi') + '-Regular'; };      // never the original's own name
 function nameBytes(t, family) {
   const ps = psName(family), set = { 1: family, 3: ps + '-' + Date.now().toString(36), 4: family, 6: ps }, recs = [];
@@ -346,8 +353,8 @@ function postBytes(t, n, names) {                           // version 2 lists a
 const sum = b => { let s = 0; for (let i = 0; i < b.length; i += 4) s = (s + ((b[i] << 24) | (b[i + 1] << 16) | ((b[i + 2] || 0) << 8) | (b[i + 3] || 0))) >>> 0; return s; };
 
 /** The font again, with edits: Map(gid -> {subs, adv}); adds: [{subs, adv, name}] after the last glyph; cmap: Map(code -> gid) to add;
- *  forms: {init, medi, fina: Map(gid -> gid)} for new rules; family: the new name. Untouched tables keep their bytes. */
-export function patchFont(F, { edits = new Map(), adds = [], cmap: more = new Map(), forms = {}, family = '' } = {}) {
+ *  forms: {init, medi, fina: Map(gid -> gid)} for new rules; marks: [{bases, mark, dx, dy}] marks moved after those bases, in font units; family: the new name. Untouched tables keep their bytes. */
+export function patchFont(F, { edits = new Map(), adds = [], cmap: more = new Map(), forms = {}, marks = [], family = '' } = {}) {
   const t = { ...F.t }, N = F.n + adds.length, all = new Map([...edits, ...adds.map((a, i) => [F.n + i, a])]), names = adds.map((a, i) => a.name || 'glyph' + (F.n + i));
   const box = new Map(); for (const [g, a] of all) box.set(g, F.cff ? boxOf(toQuad(a.subs)) : null);
   const contours = new Map(); if (!F.cff) for (const [g, a] of all) { const cs = toQuad(a.subs); contours.set(g, cs); box.set(g, boxOf(cs)); }
@@ -372,7 +379,9 @@ export function patchFont(F, { edits = new Map(), adds = [], cmap: more = new Ma
     t.maxp = mp; t.head = hd; delete t.DSIG;
   }
   if (more.size) t.cmap = cmapBytes(F, more);
-  const rules = ['init', 'medi', 'fina'].map(k => [k, forms[k] || new Map()]); if (F.t.GSUB && rules.some(q => q[1].size)) t.GSUB = gsubBytes(F.t.GSUB, rules);
+  const rules = ['init', 'medi', 'fina'].filter(k => forms[k]?.size); if (F.t.GSUB && rules.length) t.GSUB = layoutBytes(F.t.GSUB, () => rules.map(k => ({ tag: k, type: 1, subs: [singleSub(forms[k])] })), 7);
+  const pos = marks.filter(q => q.bases.length && (q.dx || q.dy)), tag = F.t.GPOS && ['mark', 'kern', 'dist'].find(k => hasFeature(F.t.GPOS, k));
+  if (pos.length && tag) t.GPOS = layoutBytes(F.t.GPOS, n => [{ tag, type: 8, subs: pos.map((q, i) => chain(q.bases, q.mark, n + 1 + i)) }, ...pos.map(q => ({ tag: null, type: 1, subs: [nudge(q.mark, q.dx, q.dy)] }))], 9);
   if (family) { t.name = nameBytes(F.t.name, family); delete t.DSIG; if (F.cff && !all.size) t['CFF '] = cffPatch(F, new Map(), [], psName(family)); }      // a signature no longer holds once anything changed
   return assemble(F, t);
 }
