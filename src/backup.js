@@ -19,7 +19,7 @@ export function roomOf(d) {                                // spacing as kept or
 export async function pack({ cells, own, join, name, room, font }) {    // font: the font one opened, {b: bytes, map, sig, name}    // cells: [id, {strokes, mask, simp}]
   const masks = [], at = new Map(), put = m => { if (!m) return null; if (!at.has(m)) { at.set(m, masks.length); masks.push({ x: m.x, y: m.y, w: m.w, h: m.h, a: b64(m.a) }); } return at.get(m); };
   const items = l => l.filter(s => s.m !== 'snap').map(s => s.m === 'copy' ? { ...s, items: items(s.items), mask: put(s.mask) } : s);
-  const out = cells.map(([id, w]) => [id, { strokes: items(w.strokes), mask: put(w.mask), simp: w.simp || 0, ...(w.nd && { nd: 1 }), ...(w.jn && { jn: w.jn }) }]);
+  const out = cells.map(([id, w]) => [id, { strokes: items(w.strokes), mask: put(w.mask), simp: w.simp || 0, ...(w.nd && { nd: 1 }), ...(w.jn && { jn: w.jn }), ...(w.ly && { ly: { i: w.ly.i, list: w.ly.list.map((l, j) => ({ n: l.n, h: l.h, w: j === w.ly.i ? null : { strokes: items(l.w.strokes), mask: put(l.w.mask), simp: l.w.simp || 0 } })) } }) }]);
   const text = JSON.stringify({ yadawi: 1, date: new Date().toISOString(), name, join: { on: join.on, w: join.w, len: join.len, cap: join.cap, cut: join.cut, raw: !!join.raw, mine: join.mine || {}, over: join.over || {} }, room, own, cells: out, masks, ...(font && { font: { b: b64(font.b), map: font.map, sig: font.sig, name: font.name, fam: font.fam } }) });
   const blob = new Blob([text]); if (typeof CompressionStream === 'undefined') return blob;
   return through(blob, new CompressionStream('gzip')).blob();
@@ -60,8 +60,14 @@ export async function unpack(file) {
   const masks = d.masks.map(m => {
     try { const a = Uint8Array.from(atob(m.a), c => c.charCodeAt(0)); return [m.x, m.y, m.w, m.h].every(Number.isInteger) && m.w > 0 && m.h > 0 && a.length === m.w * m.h ? { x: m.x, y: m.y, w: m.w, h: m.h, a } : null; } catch { return null; }
   }), mask = i => { if (i == null) return null; if (!masks[i]) throw 0; return masks[i]; };
+  const ly = o => {                                         // the other layers of a letter; if they are damaged the letter keeps the one it was drawn on
+    try {
+      const n = Array.isArray(o?.list) ? o.list.length : 0; if (n < 1 || n > 24) return null; const i = Math.max(0, Math.min(n - 1, o.i | 0));
+      return { i, list: o.list.map((l, j) => ({ n: String(l.n ?? '').slice(0, 40), h: j !== i && !!l.h, w: j === i ? null : { strokes: items(l.w.strokes, mask), mask: mask(l.w.mask), simp: num(l.w.simp) ? Math.max(0, Math.min(10, l.w.simp)) : 0, redo: [] } })) };
+    } catch { return null; }
+  };
   const cells = []; let lost = 0;
-  for (const e of d.cells) try { const [id, w] = e; if (typeof id !== 'string') throw 0; cells.push([id, { strokes: items(w.strokes, mask), mask: mask(w.mask), simp: num(w.simp) ? Math.max(0, Math.min(10, w.simp)) : 0, nd: w.nd ? 1 : 0, jn: grips(w.jn), redo: [] }]); } catch { lost++; }
+  for (const e of d.cells) try { const [id, w] = e; if (typeof id !== 'string') throw 0; cells.push([id, { strokes: items(w.strokes, mask), mask: mask(w.mask), simp: num(w.simp) ? Math.max(0, Math.min(10, w.simp)) : 0, nd: w.nd ? 1 : 0, jn: grips(w.jn), redo: [], ly: ly(w.ly) }]); } catch { lost++; }
   const own = (Array.isArray(d.own) ? d.own : []).filter(o => typeof o?.t === 'string' && o.t && [...o.t].length <= 24 && (!o.blank || num(o.adv)))
     .map(o => ({ id: 'own:' + o.t, t: o.t, n: String(o.n || o.t).slice(0, 60), ...(o.blank && { blank: true, adv: Math.max(0, Math.min(2000, o.adv)) }), ...(o.part && { part: true }), ...(typeof o.uid === 'string' && o.uid && { uid: o.uid.slice(0, 20) }) }));
   return { cells, own, lost, font: fontOf(d.font), room: d.room ? roomOf(d.room) : null, name: typeof d.name === 'string' ? d.name.slice(0, 40) : '', join: d.join && typeof d.join.on === 'boolean' ? { on: d.join.on, w: num(d.join.w) ? Math.max(2, Math.min(16, d.join.w)) : null, len: num(d.join.len) ? Math.max(2, Math.min(24, d.join.len)) : 6, cap: ['flat', 'bevel', 'round'].includes(d.join.cap) ? d.join.cap : 'flat', cut: num(d.join.cut) ? Math.max(.1, Math.min(.5, d.join.cut)) : .25, raw: d.join.raw === true, mine: d.join.mine && typeof d.join.mine === 'object' && !Array.isArray(d.join.mine) ? Object.fromEntries(Object.entries(d.join.mine).filter(([k, v]) => typeof v === 'boolean' && k.length < 80)) : {}, over: overOf(d.join.over) } : null };

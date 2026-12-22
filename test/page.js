@@ -1,7 +1,7 @@
 // Runs inside the app, at the end of src/app.js, so it sees everything the app does.
 (async () => {
   const out = [], wait = ms => new Promise(r => setTimeout(r, ms)), L = (t, f = 'iso') => byId.get(`letter:${t}:${f}`), dot = DOTS.find(c => c.id === 'dots:1');
-  addEventListener('error', e => out.push(['no page errors', e.message])); addEventListener('unhandledrejection', e => out.push(['no page errors', String(e.reason?.stack || e.reason)]));
+  addEventListener('error', e => out.push(['no page errors', e.message + ' ' + (e.error?.stack || '').split('\n').slice(0, 4).join(' | ')])); addEventListener('unhandledrejection', e => out.push(['no page errors', String(e.reason?.stack || e.reason)]));
   const line = (...p) => ({ m: 'pen', w: 7, p: p.flatMap(q => [...q, 1]) }), draw = (c, ...s) => { work.set(c.id, { strokes: s, redo: [], mask: null, simp: 0 }); touched(c.id); };
   const look = c => { const w = work.get(c.id); return w ? open(w.strokes, w.mask, 0).map(s => [s.m, +(s.w || 0).toFixed(1), ...(s.p || s.loops.flatMap(o => o.p)).map(v => +v.toFixed(1))].join()).sort().join('|') : ''; };
   const eq = (a, b, why) => { if (a !== b) throw new Error(`${why}: ${JSON.stringify(a)} is not ${JSON.stringify(b)}`); }, comps = c => (work.get(c.id)?.strokes || []).filter(s => s.comp), all = () => JSON.stringify([...T.cells, ...DOTS].filter(c => has(c.id)).map(c => [c.id, look(c), comps(c).length]));
@@ -173,6 +173,16 @@
     eq(id('064E.svg'), 'mark:\u064e:iso', 'a mark by code point'); eq(id('لا.svg'), 'lig:لا:iso', 'a ligature'); eq(id('ا-أول.svg'), undefined, 'a letter has no form it does not have'); eq(id('xyz.svg'), undefined, 'unknown'); eq(id('110000.svg'), undefined, 'a code beyond Unicode');
     work.clear(); await importSvgSorted(['ب-أول', 'ت', 'ث-آخر', 'what'].map(n => new File([svg], n + '.svg', { type: 'image/svg+xml' })));
     eq([L('ب', 'ini'), L('ت'), L('ث', 'fin')].every(c => has(c.id)), true, 'three letters drawn'); eq(has(L('ب').id), false, 'and not the others');
+  });
+  await test('layers: each keeps its own drawing, a hidden one leaves the font, a copy is its own, and a saved copy brings them back', async () => {
+    const c = L('ب'), id = c.id, ink = x => ({ m: 'pen', p: [x, 50, 1, x + 10, 50, 1], w: 6 }); work.clear(); layers.clear();
+    get(id).strokes.push(ink(40)); layerAdd(id); eq(layers.get(id).list.length, 2, 'two layers'); eq(work.get(id).strokes.length, 0, 'the new one is empty'); work.get(id).strokes.push(ink(80));
+    eq(merged(id).strokes.length, 2, 'both are in the font'); layerHide(id, 0); eq(merged(id).strokes.length, 1, 'a hidden one is not'); layerHide(id, 1); eq(layers.get(id).list[1].h, false, 'the one drawn on cannot be hidden'); layerHide(id, 0);
+    layerTo(id, 0); eq(work.get(id).strokes[0].p[0], 40, 'drawing on the first again'); eq(layers.get(id).list[1].w.strokes[0].p[0], 80, 'the other waits as it was');
+    layerAdd(id, true); eq(layers.get(id).list.length, 3, 'a copy'); eq(work.get(id).strokes[0] !== layers.get(id).list[0].w.strokes[0] && work.get(id).strokes[0].p[0], 40, 'its own strokes, same shape');
+    const d = await unpack(await pack({ cells: [[id, { ...get(id), ly: layers.get(id) }]], own: [], join, name: 'x', room: gaps })), ly = d.cells[0][1].ly;
+    eq(ly.list.length, 3, 'saved'); eq(ly.list.filter(l => l.w).every(l => l.w.strokes.length === 1), true, 'with their drawings');
+    layerDel(id); eq(layers.get(id).list.length, 2, 'deleted'); eq(has(id), true, 'the rest is still there'); work.clear(); layers.clear();
   });
   await fetch('/', { method: 'POST', body: JSON.stringify(out) });
 })();
