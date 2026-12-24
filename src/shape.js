@@ -51,7 +51,7 @@ export const open = (items, mask, level) => flat(items, mask, level).flatMap(s =
 
 export function box(s) {                                    // x0, y0, x1, y1 with the thickness of the stroke
   const b = [1e9, 1e9, -1e9, -1e9], add = (p, r) => { for (let i = 0; i < p.length; i += 3) { const k = r * (p[i + 2] || 1); b[0] = Math.min(b[0], p[i] - k); b[1] = Math.min(b[1], p[i + 1] - k); b[2] = Math.max(b[2], p[i] + k); b[3] = Math.max(b[3], p[i + 1] + k); } };
-  if (s.m === 'shape') for (const l of s.loops) add(l.p, 0); else { let k = 1; for (let i = 2; i < (s.lean?.length || 0); i += 3) k = Math.max(k, 1 + s.lean[i]); if (s.lj === 'miter' || s.lc === 'square') k *= 2; if (s.al === 'out') k *= 2; add(s.p, s.w / 2 * k); } return b;      // sharp corners and outer lines reach further
+  if (s.m === 'shape') for (const l of s.loops) add(l.p, 0); else { let k = 1; for (let i = 2; i < (s.lean?.length || 0); i += 3) k = Math.max(k, 1 + s.lean[i]); if (s.lj === 'miter' || s.lc === 'square') k *= 2; if (s.al === 'out') k *= 2; add(s.p, s.no ? 0 : s.w / 2 * k); } return b;      // sharp corners and outer lines reach further
 }
 const meet = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 
@@ -74,10 +74,10 @@ export function erase(items, cut, level = 0) {
 }
 /** Everything as outlines; strokes that touch become one. Copies stay copies. */
 export function toShapes(items, mask, level = 0) {
-  const l = flat(items, mask, level), own = l.filter(s => s.m !== 'copy'), strokes = own.some(s => s.m !== 'shape'), w = own.find(s => s.w)?.w;
-  return [...l.filter(s => s.m === 'copy').map(s => ({ ...s, items: toShapes(s.items, s.mask, level), mask: null })), ...(strokes ? outline(own, level).map(s => ({ ...s, ...(w && { w }) })) : own.map(s => ({ ...s, loops: s.loops.map(o => { if (o.nodes && (o.ex || o.nl === level)) return o; const N = fitLoop(o.p, .12); return N ? { closed: 1, nodes: N, nl: level, p: curve(N, true) } : o; }) })))];
+  const l = flat(items, mask, level), own = l.filter(s => s.m !== 'copy' && !s.no), strokes = own.some(s => s.m !== 'shape'), w = own.find(s => s.w)?.w;
+  return [...l.filter(s => s.no), ...l.filter(s => s.m === 'copy').map(s => ({ ...s, items: toShapes(s.items, s.mask, level), mask: null })), ...(strokes ? outline(own, level).map(s => ({ ...s, ...(w && { w }) })) : own.map(s => ({ ...s, loops: s.loops.map(o => { if (o.nodes && (o.ex || o.nl === level)) return o; const N = fitLoop(o.p, .12); return N ? { closed: 1, nodes: N, nl: level, p: curve(N, true) } : o; }) })))];
 }
-export const onlyShapes = (items, mask) => !mask && items.every(s => s.m === 'snap' || (s.m === 'shape' && s.loops.every(l => l.nodes)) || (s.m === 'copy' && onlyShapes(s.items, s.mask)));
+export const onlyShapes = (items, mask) => !mask && items.every(s => s.m === 'snap' || s.no || (s.m === 'shape' && s.loops.every(l => l.nodes)) || (s.m === 'copy' && onlyShapes(s.items, s.mask)));
 
 /** Mirrors a stroke or an outline, in place. side: 'h' swaps left and right around x = c, 'v' top and bottom around y = c */
 export function mirror(o, side, c) {

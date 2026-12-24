@@ -198,6 +198,33 @@
       const d = g.getImageData(420, 0, 560, 600).data, top = x => { let y = 0; while (y < 600 && d[(y * 560 + x) * 4 + 3] < 128) y++; return y; }; let m = 0; for (let x = 1; x < 560; x++) m = Math.max(m, Math.abs(top(x) - top(x - 1))); return m; };
     eq(worst({ wp: [.1, 1, 1, 1, .1] }) <= 2, true, 'thinned ends: ' + worst({ wp: [.1, 1, 1, 1, .1] })); eq(worst({ a: 0, turn: [0, 30, 60, 150] }) <= 4, true, 'a turning nib: ' + worst({ a: 0, turn: [0, 30, 60, 150] }));
   });
+  await test('a reed written with a pen that presses and leans is one smooth line, while writing and after', async () => {
+    const jump = (g, k, x0, x1, H) => { const w = Math.round((x1 - x0) * k), d = g.getImageData(Math.round(x0 * k), 0, w, H).data, top = x => { let y = 0; while (y < H && d[(y * w + x) * 4 + 3] < 128) y++; return y; }; let m = 0; for (let x = 1; x < w; x++) m = Math.max(m, Math.abs(top(x) - top(x - 1))); return m / k; };
+    const p = []; for (let i = 0; i <= 30; i++) p.push(40 + i * 2, 60, .4 + 1.05 * Math.sin(i / 30 * Math.PI)); const s = { m: 'reed', a: 90, w: 24, rn: .05, p }, bad = [];
+    const g = el('canvas', { width: 1400, height: 1200 }).getContext('2d', { willReadFrequently: true }); g.setTransform(10, 0, 0, 10, 0, 0); stroke(g, s, '#000'); const done = jump(g, 10, 43, 97, 600); if (done > .3) bad.push('finished ' + done);
+    const c = L('ا'); show(c); draw(c); setTool('reed'); live = { s: { ...s, p: p.slice(0, 3) }, id: 1 }; startWet(); for (let i = 6; i <= p.length; i += 3) { live.s.p = p.slice(0, i); layWet(); }
+    gW.save(); const e = el('canvas', { width: 1400, height: 1200 }).getContext('2d', { willReadFrequently: true }); e.setTransform(10 / scale, 0, 0, 10 / scale, -view.x * 10 / scale, -view.y * 10 / scale); e.imageSmoothingEnabled = true; e.drawImage(gW.canvas, 0, 0); gW.restore(); const wet1 = jump(e, 10, 43, 93, 600); if (!(wet1 > 0 && wet1 <= .3)) bad.push('while writing ' + wet1);
+    live = null; wipeWet(); const t = { m: 'reed', a: 60, w: 24, p: [40, 60, 1] }; live = { s: t }; for (let i = 0; i < 60; i++) { t.p.push(41 + i, 60, 1); turnNib({ pointerType: 'pen', tiltX: 10 + i % 2, tiltY: 9 + (i >> 1) % 2 }); } live = null;
+    let q = 0; for (let i = 3; i < t.turn.length; i += 2) q = Math.max(q, Math.abs(t.turn[i] - t.turn[i - 2])); if (q > 1.6) bad.push('the nib shakes by ' + q); setTool('pen');
+    t.p = [40, 60, 1]; delete t.turn; live = { s: t }; for (let i = 0; i < 60; i++) { t.p.push(41 + i, 60, 1); turnNib({ pointerType: 'pen', altitudeAngle: 1, azimuthAngle: Math.min(1, i / 30) }); } live = null; const far = Math.abs(t.turn.at(-1) - t.turn[1]); if (Math.abs(far - 57.3) > 1) bad.push('a real turn arrives: ' + far);
+    eq(bad.join('; '), '', 'steps');
+  });
+  await test('a bare path has no ink and stays out of the font until a stroke is put on it, and survives a backup', async () => {
+    const c = L('ا'), one = () => work.get(c.id).strokes.find(s => s.m !== 'snap'), lay = () => { work.delete(c.id); show(c); setTool('path'); pen.path = 'none'; draft = { id: c.id, N: [[60, 30, 1, 1], [70, 60, 1, 0], [60, 88, 1, 1]].map(full), tex: {} }; endPath(false); };
+    lay(); eq([one().no, has(c.id), some(c.id), footOf([one()]).toFixed(1)].join('|'), '1|false|true|' + lowest(one()).toFixed(1), 'drawn without ink'); eq(glyph(c), null, 'no letter is made of it');
+    const cells = async () => (await unpack(await pack({ cells: [[c.id, get(c.id)]], own: [], join, name: 'x', room: gaps }))).cells[0][1].strokes[0].no; eq(await cells(), 1, 'saved');
+    $('pathkind').querySelector('[data-k=reed]').click(); eq([one().no, one().m, has(c.id)].join('|'), '|reed|true', 'a brush chosen at once'); undo(); eq(one().no, 1, 'undone');
+    setTool('edit'); sel.add('0:0'); $('strokekind').querySelector('[data-k=pen]').click(); eq([one().no, one().m, has(c.id), !!glyph(c)].join('|'), '|pen|true|true', 'a brush chosen later'); $('strokekind').querySelector('[data-k=none]').click(); eq([one().no, has(c.id)].join('|'), '1|false', 'and taken off');
+    setTool('width'); const e = widthGrips()[2]; eq(e.h, 0, 'no width yet'); live = { from0: [e.x, e.y], prev: get(c.id), wd: e }; dragWidth([e.x + e.vx * 5, e.y + e.vy * 5]); const { prev, t } = live; live = null; commit(prev, t); eq([one().no, one().w, one().nodes.every(q => q[2] === 1)].join('|'), '|10|true', 'pulled out by a grip');
+    lay(); const p = one().p.join(); draw(c, one(), line([20, 60], [100, 60])); work.set(c.id, { ...work.get(c.id), strokes: toShapes(work.get(c.id).strokes, null, 0) }); eq(work.get(c.id).strokes.filter(s => s.no)[0]?.p.join(), p, 'kept when the ink becomes a shape'); pen.path = 'pen'; setTool('pen');
+  });
+  await test('a notch of the wheel zooms a little, in small steps, and notches add up', async () => {
+    show(L('ا')); home(); const r = $('paper').getBoundingClientRect(), turn = d => $('paper').dispatchEvent(new WheelEvent('wheel', { deltaY: d, ctrlKey: true, cancelable: true, bubbles: true, clientX: r.left + 200, clientY: r.top + 200 }));
+    const run = async () => { const seen = [view.z]; for (let i = 0; i < 90 && (i < 2 || glideZ?.f); i++) { await new Promise(requestAnimationFrame); seen.push(view.z); } return seen; };
+    turn(-100); const a = await run(), step = Math.max(...a.map((z, i) => i ? z / a[i - 1] : 1)); eq(view.z > 1.12 && view.z < 1.2, true, 'one notch: ' + view.z); eq(a.length > 4 && step < 1.12, true, 'in small steps: ' + a.map(z => z.toFixed(3)));
+    turn(100); await run(); eq(view.z, 1, 'and back'); for (let i = 0; i < 4; i++) turn(-100); await run(); eq(view.z > 1.7 && view.z < 2.1, true, 'four add up: ' + view.z); home();
+    for (let i = 0; i < 10; i++) turn(-1); await run(); eq(view.z > 1.08, true, 'a slow pinch leaves the full size: ' + view.z); home();
+  });
   await test('guides: a point near level with another snaps to it, the baseline comes first, and the switch turns it off', async () => {
     const c = L('ا'), z = 1 / cssPt(); show(c); setTool('path'); const pts = [[50, 40]];
     eq(lineUp([50 + 3 * z, 40 + 60 * z], pts).join(), [50, 40 + 60 * z].join(), 'across'); eq(guide.hits.map(h => h.k).join(), '0', 'one arrow'); eq(lineUp([50 + 9 * z, 40 + 60 * z], pts)[0], 50 + 9 * z, 'too far');
