@@ -74,7 +74,18 @@ export function segment(N, i, closed) {                     // the four Bezier p
   const b = N[i], c = N[i + 1], h = handles(N, i, closed), k = handles(N, i + 1, closed); return [[b[0], b[1]], [b[0] + h[2], b[1] + h[3]], [c[0] + k[0], c[1] + k[1]], [c[0], c[1]]];
 }
 export const bezier = (P, t) => { const m = 1 - t; return [0, 1].map(k => m * m * m * P[0][k] + 3 * m * m * t * P[1][k] + 3 * m * t * t * P[2][k] + t * t * t * P[3][k]); };
-export function curve(N, closed) {                          // nodes -> dense points for painting
+/** a smooth way through the values ys at xs that never overshoots them (monotone cubic) */
+export function glide(xs, ys) {
+  const n = xs.length, d = []; for (let i = 0; i < n - 1; i++) d.push((ys[i + 1] - ys[i]) / ((xs[i + 1] - xs[i]) || 1e-9));
+  const m = ys.map((_, i) => !i ? d[0] || 0 : i === n - 1 ? d[n - 2] : d[i - 1] * d[i] <= 0 ? 0 : 2 * d[i - 1] * d[i] / (d[i - 1] + d[i]));
+  return x => { let i = 0; while (i < n - 2 && x > xs[i + 1]) i++; const h = xs[i + 1] - xs[i]; if (!(h > 0)) return ys[i]; const t = Math.max(0, Math.min(1, (x - xs[i]) / h)), u = 1 - t; return ys[i] * u * u * (1 + 2 * t) + ys[i + 1] * t * t * (3 - 2 * t) + h * t * u * (m[i] * u - m[i + 1] * t); };
+}
+export function curve(N, closed, soft) {                    // nodes -> dense points for painting; soft: the width glides from point to point instead of changing evenly
+  if (soft && N.length > 2) {
+    const x = [0]; for (let i = 0; i < N.length - 1; i++) { const P = segment(N, i, closed); let l = 0, a = P[0]; for (let k = 1; k <= 24; k++) { const b = bezier(P, k / 24); l += Math.hypot(b[0] - a[0], b[1] - a[1]); a = b; } x.push(x[i] + l); }
+    const p = curve(N, closed), f = glide(x, N.map(q => q[2])), at = [0]; for (let i = 3; i < p.length; i += 3) at.push(at.at(-1) + Math.hypot(p[i] - p[i - 3], p[i + 1] - p[i - 2]));
+    for (let i = 0; i < at.length; i++) p[i * 3 + 2] = f(at[i] / (at.at(-1) || 1) * x.at(-1)); return p;
+  }
   const out = [N[0].slice(0, 3)];
   for (let i = 0; i < N.length - 1; i++) {
     const b = N[i], c = N[i + 1], P = segment(N, i, closed), l = [0, 1, 2].reduce((s, k) => s + Math.hypot(P[k + 1][0] - P[k][0], P[k + 1][1] - P[k][1]), 0), q = Math.max(1, Math.round(l / (closed ? .6 : 1.3)));

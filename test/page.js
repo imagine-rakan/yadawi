@@ -184,5 +184,25 @@
     eq(ly.list.length, 3, 'saved'); eq(ly.list.filter(l => l.w).every(l => l.w.strokes.length === 1), true, 'with their drawings');
     layerDel(id); eq(layers.get(id).list.length, 2, 'deleted'); eq(has(id), true, 'the rest is still there'); work.clear(); layers.clear();
   });
+  await test('width by hand: old lines keep their look, a thinned point is thin in the font, and widths and ends are saved', async () => {
+    const c = L('ا'), nodes = [[40, 60, 1, 1], [70, 60, 1, 0], [100, 60, 1, 1]], mk = o => ({ m: 'pen', w: 12, nodes, nl: 0, ex: 1, p: curve(nodes), ...o });
+    const tall = (s, x) => { const g = el('canvas', { width: 1400, height: 1200 }).getContext('2d', { willReadFrequently: true }); g.setTransform(10, 0, 0, 10, 0, 0); stroke(g, s, '#000'); const d = g.getImageData(Math.round(x * 10), 0, 1, 1200).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 127) n++; return n / 10; }, near = (a, b, why) => eq(Math.abs(a - b) < .6, true, `${why}: ${a}, ${b}`);
+    const thin = [[40, 60, 1, 1], [70, 60, .25, 0], [100, 60, 1, 1]]; near(tall(mk({ lc: 'butt', p: curve(thin) }), 70), 12, 'a line without the mark is even, as before'); near(tall(mk({ vw: 1, lc: 'butt', p: curve(thin, false, 1) }), 70), 3, 'with it the point is thin');
+    near(tall(mk({ vw: 1, lc: 'butt' }), 38), 0, 'a cut end stops at its point'); near(tall(mk({ vw: 1, lc: 'butt', le: 'round' }), 103), 10.4, 'the other end is round'); near(tall(mk({ vw: 1, wp: [1, 1, .5, 1, 1] }), 70), 6, 'the middle step');
+    const s = mk({ vw: 1, wp: [1, .8, .5, 1, .1], lc: 'butt', le: 'round' }); draw(c, s); show(c); const back = (await unpack(await pack({ cells: [[c.id, get(c.id)]], own: [], join, name: 'x', room: gaps }))).cells[0][1].strokes[0]; eq([back.vw, back.wp.join(), back.lc, back.le].join('|'), '1|1,0.8,0.5,1,0.1|butt|round', 'saved');
+    setTool('path'); resume(openEnd([40, 60], 3)); eq([pen.lc, pen.le, pen.hand.path.wp.join()].join('|'), 'round|butt|0.1,1,0.5,0.8,1', 'taken up from its first end, all is turned round'); endPath(false); pen.lc = 'round'; pen.le = pen.hand.path.wp = null;
+    draw(c, mk({ lc: 'butt' })); setTool('width'); const e = widthGrips()[2], a = [e.x, e.y]; live = { from0: a, prev: get(c.id), wd: e }; dragWidth([a[0], a[1] + (a[1] > 60 ? -3 : 3)]); const { prev, t } = live; live = null; commit(prev, t); const q = work.get(c.id).strokes[0]; near(tall(q, 70), 6, 'pulled in by its grip'); near(tall(q, 45), 10.9, 'and not elsewhere'); undo(); eq(work.get(c.id).strokes[0].vw, undefined, 'undone'); setTool('pen');
+  });
+  await test('a reed line whose width changes fast has a smooth edge, not steps', async () => {
+    const nodes = [[40, 60, 1, 1], [100, 60, 1, 1]], worst = o => { const g = el('canvas', { width: 1400, height: 1200 }).getContext('2d', { willReadFrequently: true }); g.setTransform(10, 0, 0, 10, 0, 0); stroke(g, { m: 'reed', a: 90, w: 24, rn: .05, nodes, nl: 0, ex: 1, vw: 1, lc: 'butt', p: curve(nodes, false, 1), ...o }, '#000');
+      const d = g.getImageData(420, 0, 560, 600).data, top = x => { let y = 0; while (y < 600 && d[(y * 560 + x) * 4 + 3] < 128) y++; return y; }; let m = 0; for (let x = 1; x < 560; x++) m = Math.max(m, Math.abs(top(x) - top(x - 1))); return m; };
+    eq(worst({ wp: [.1, 1, 1, 1, .1] }) <= 2, true, 'thinned ends: ' + worst({ wp: [.1, 1, 1, 1, .1] })); eq(worst({ a: 0, turn: [0, 30, 60, 150] }) <= 4, true, 'a turning nib: ' + worst({ a: 0, turn: [0, 30, 60, 150] }));
+  });
+  await test('guides: a point near level with another snaps to it, the baseline comes first, and the switch turns it off', async () => {
+    const c = L('ا'), z = 1 / cssPt(); show(c); setTool('path'); const pts = [[50, 40]];
+    eq(lineUp([50 + 3 * z, 40 + 60 * z], pts).join(), [50, 40 + 60 * z].join(), 'across'); eq(guide.hits.map(h => h.k).join(), '0', 'one arrow'); eq(lineUp([50 + 9 * z, 40 + 60 * z], pts)[0], 50 + 9 * z, 'too far');
+    lineUp([50 + 60 * z, 40 + 3 * z], pts); guideLow(1); eq(guide.hits.length, 0, 'the baseline moved it, so no arrow is left'); pen.guides = false; eq(lineUp([50 + 3 * z, 90], pts)[0], 50 + 3 * z, 'off'); pen.guides = true; guide = null;
+    const N = [[40, 40, 1, 1, null, null, 10, 0], [80, 40, 1, 1, -10, 0, null, null]]; draw(c, { m: 'pen', w: 8, nodes: N, nl: 0, ex: 1, p: curve(N) }); setTool('edit'); sel.add('0:0'); eq(under([70, 40])?.kind + under([70, 40])?.i, 'handle1', 'a handle of a point beside the chosen one can be taken'); sel.clear(); eq(under([70, 40])?.kind, 'line', 'but not when the line is not chosen'); setTool('pen');
+  });
   await fetch('/', { method: 'POST', body: JSON.stringify(out) });
 })();

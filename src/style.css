@@ -115,7 +115,7 @@ kbd{font:600 12px/1.6 Alexandria,sans-serif;border:1px solid currentColor;border
 #reedbox label{display:flex;align-items:center;gap:8px;min-height:44px}
 #reedbox input{flex:1}
 #reedbox output{min-width:2.8em;font-weight:600}
-#nib{width:100%;max-width:250px;margin:auto;background:var(--paper);border-radius:8px}
+#brushcard{background:var(--soft);border-radius:12px;padding:8px;direction:ltr}#strokebox #brushcard{background:var(--paper)}#brushcard svg{display:block;width:100%;max-width:300px;margin:auto;overflow:visible;touch-action:none;user-select:none;-webkit-user-select:none;font:600 11px Alexandria,sans-serif}#brushcard text{fill:var(--mute);text-anchor:middle}#brushcard .body{fill:var(--paper);stroke:var(--mute);stroke-width:1.5}#strokebox #brushcard .body{fill:var(--soft)}#brushcard .rail{stroke:var(--line);stroke-dasharray:2 3}#brushcard .dot{fill:var(--accent);stroke:var(--paper);stroke-width:1.5}#brushcard .cutend{fill:var(--paper);stroke:var(--accent);stroke-width:2}#brushcard [data-d]{cursor:grab;outline:none}#brushcard [data-d]>:first-child{fill:transparent}#brushcard [data-d^=e]{cursor:pointer}#brushcard [data-d]:focus-visible>:first-child{stroke:var(--accent);stroke-width:2}#brushcard [data-d]:hover .dot,#brushcard [data-d]:hover .cutend{stroke:var(--text)}
 #pressure,#tilt{accent-color:var(--accent)}
 #joinbox{font-size:14px}
 #joinbox label{display:flex;gap:8px;align-items:center;min-height:44px}
@@ -313,7 +313,7 @@ body.full #livebox{flex:none}
 #toasts>div{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 14px;border-radius:12px;background:var(--note);color:var(--text);font-size:14px;line-height:1.6;box-shadow:0 6px 20px #00000033}#toasts span{flex:1 1 200px}#toasts button{min-height:44px;padding:4px 14px;font-size:14px;background:var(--paper)}
 @media(max-width:1240px){.move .wide{width:44px;padding:0!important}.move .wide span{display:none}.cap .move{gap:4px 8px}}
 @media(min-width:901px) and (max-width:1100px){.steps span{display:none}.steps button{padding-inline:10px}.cap{padding-inline:10px}.cap .move{gap:4px 2px}.move>div{gap:0}}
-@media(max-width:900px){#tool{display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) 1px repeat(2,minmax(0,1.15fr));gap:2px;padding:6px 8px;border:0;border-top:1px solid var(--line)}#tool button{min-height:54px}}
+@media(max-width:900px){#tool{display:grid;grid-template-columns:repeat(6,minmax(0,1fr)) 1px repeat(3,minmax(0,1.15fr));gap:2px;padding:6px 8px;border:0;border-top:1px solid var(--line)}#tool button{min-height:54px}}
 .cap{flex-wrap:wrap;container-type:inline-size}#align{flex:none}
 @container (max-width:1050px){.cap .move{gap:4px 6px}.move>div{gap:0}.move .sq,.move .wide{width:38px;padding:0!important}.move .wide span{display:none}}
 @container (max-width:940px){.cap .steps{margin:0}.steps span{display:none}.steps button{padding-inline:8px}#align button{width:22px}#align button:nth-child(3n+4){margin-left:7px}#align button:nth-child(3n+4)::before{left:-4px}.cap .move{gap:4px 2px}.move .sq,.move .wide{width:36px}}
@@ -389,7 +389,7 @@ body:not([data-pane=tool]) #tool [data-t][aria-pressed=true]{background:none;col
 #tool [data-p].new:not([aria-pressed=true])::after,body.noside #tool [data-p].new:not([aria-pressed=true])::after{content:"";position:absolute;top:7px;bottom:auto;inset-inline-end:8px;width:9px;height:9px;background:var(--sun);border:1px solid #c98a00;transform:rotate(45deg);opacity:1}
 .ph{margin:0;font-size:16px}
 @media(max-width:900px){#tool .cut{height:auto;width:1px;margin:8px 0}}
-@media(max-width:560px){#tool{padding-inline:4px}#tool button{font-size:12px;padding-inline:0}}
+@media(max-width:560px){#tool{padding-inline:4px;grid-template-columns:repeat(5,minmax(0,1fr))}#tool .cut{display:none}#tool button{font-size:12px;padding-inline:0;min-height:48px}}
 
 /* finding glyphs */
 #finder{position:fixed;inset:12px auto 12px 12px;margin:0;width:min(440px,calc(100vw - 24px));height:auto;max-height:none;padding:14px 16px;border:1px solid var(--line);border-radius:16px;background:var(--paper);color:var(--text);box-shadow:0 18px 50px #0000004d;z-index:40;display:flex;flex-direction:column;gap:10px;overflow:hidden}#finder[hidden]{display:none}

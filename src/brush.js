@@ -1,5 +1,6 @@
 // The brushes beyond the round pen and the reed. A brush line is a pen line with a brush name (br), so its points are edited like any other;
 // only its look differs. Everything is laid out along the length of the line, so thinning the points does not change the look. sd: makes two lines differ. fl: the line was mirrored, so its sides are too.
+import { glide } from './simplify.js';
 const smooth = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 const rand = (i, k) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
 const noise = (x, k) => { const i = Math.floor(x), t = smooth(x - i); return rand(i, k) * (1 - t) + rand(i + 1, k) * t; };      // 0 to 1, changing slowly
@@ -41,10 +42,36 @@ const LAY = {
 const RINGS = { hollow: [1, .6], stripe: [1, .64, .26] };
 export const BRUSHES = [...Object.keys(LAY), ...Object.keys(RINGS)];
 
+// ---------- lines whose width the person set by hand ----------
+// s.vw marks them, so that every line drawn before keeps its look. s.wp: the width at five even steps along the line, as shares of the whole. s.lc, s.le: its first end and, when it differs, its last.
+/** 'round' or a cut, for the first end and the last */
+export const endsOf = s => { const a = s.lc || (s.m === 'reed' ? 'butt' : 'round'); return [a, s.le || a]; };
+const shaped = new WeakMap();
+export function profiled(s) {                               // the points with the five steps worked in
+  const p = s.p, sig = s.wp.join(), o = shaped.get(p); if (o?.sig === sig) return o.p;
+  const at = [0]; for (let i = 3; i < p.length; i += 3) at.push(at.at(-1) + Math.hypot(p[i] - p[i - 3], p[i + 1] - p[i - 2])); const L = at.at(-1); if (L < s.w * .5) return p;      // a dot stays a dot
+  const f = glide([0, .25, .5, .75, 1], s.wp), q = p.map((v, i) => i % 3 === 2 ? v * f(at[(i - 2) / 3] / L) : v); shaped.set(p, { sig, p: q }); return q;
+}
+// shortcut: the corners of these lines are round or sharp, a bevel is painted round; give it its own cut if someone asks
+function line(g, T, s) {
+  const q = T.q, L = q.at(-1)[5], p = s.p, n = p.length / 3, ring = n > 3 && Math.hypot(p[0] - p.at(-3), p[1] - p.at(-2)) < .01, [a, z] = ring || L < .01 ? ['round', 'round'] : endsOf(s); let was = null, side = 0;
+  if (ring && (s.al === 'in' || s.al === 'out')) { let k = 0; for (let i = 0, j = q.length - 1; i < q.length; j = i++) k += q[j][0] * q[i][1] - q[i][0] * q[j][1]; side = (k > 0 ? 1 : -1) * (s.al === 'in' ? 1 : -1); }
+  const o = q.map(c => { const h = Math.max(.12, c[4]); return [c[0] + c[2] * h * side, c[1] + c[3] * h * side, c[2] * h, c[3] * h, h, c[5]]; }), out = (c, k) => { const r = [...c]; r[0] += c[3] * k; r[1] -= c[2] * k; return r; };
+  if (a === 'square') o.unshift(out(o[0], -1)); if (z === 'square') o.push(out(o.at(-1), 1));
+  for (const c of o) { const d = g.next(); if (was) quad(d, was, c); if ((a === 'round' || c[5] >= c[4]) && (z === 'round' || L - c[5] >= c[4])) ball(d, c[0], c[1], c[4]); was = c; }      // no round join so near a cut end that it would stick out
+  if (s.lj === 'miter' && !side) for (let i = 1; i < n - 2; i++) {      // a corner is a point written twice
+    const x = p[i * 3], y = p[i * 3 + 1]; if (x !== p[i * 3 + 3] || y !== p[i * 3 + 4]) continue; const h = s.w * p[i * 3 + 2] / 2, u = [x - p[i * 3 - 3], y - p[i * 3 - 2]], v = [p[i * 3 + 6] - x, p[i * 3 + 7] - y], lu = Math.hypot(...u), lv = Math.hypot(...v); if (!lu || !lv) continue;
+    const t = u[0] * v[1] - u[1] * v[0] > 0 ? -1 : 1, A = [-u[1] / lu * t, u[0] / lu * t], B = [-v[1] / lv * t, v[0] / lv * t], m = [A[0] + B[0], A[1] + B[1]], z2 = m[0] ** 2 + m[1] ** 2; if (z2 < .25) continue;      // too sharp: left round, as the canvas does at a limit of 4
+    const d = g.next(), w = [[0, 0], A, [m[0] * 2 / z2, m[1] * 2 / z2], B].map(e => [x + e[0] * h, y + e[1] * h]); if (t > 0) w.reverse(); w.forEach((e, j) => j ? d.lineTo(...e) : d.moveTo(...e)); d.closePath();
+  }
+}
+/** a round pen line with its own widths and ends */
+export function handLine(g, s, col) { g.globalCompositeOperation = 'source-over'; g.fillStyle = col; for (const p of pathsOf(s)) g.fill(p); }
+
 const laid = new WeakMap(), gR = document.createElement('canvas').getContext('2d');
 function pathsOf(s) {                                        // kept until the line changes
-  const p = s.p, sig = [s.br, s.w, s.sd, s.fl, p.length, p.at(-3), p.at(-2)].join(), o = laid.get(p); if (o?.sig === sig) return o.l;
-  const g = inkwell(), T = track(s); if (T.L < s.w * .5) ball(g.next(), p[0], p[1], s.w * p[2] / 2); else LAY[s.br](g, T, s.w, s.sd || 1); laid.set(p, { sig, l: g.l }); return g.l;
+  const p = s.p, sig = [s.br, s.w, s.sd, s.fl, s.lc, s.le, s.lj, s.al, p.length, p.at(-3), p.at(-2)].join(), o = laid.get(p); if (o?.sig === sig) return o.l;
+  const g = inkwell(), T = track(s); if (T.L < s.w * .5 && !(s.vw && s.ex)) ball(g.next(), p[0], p[1], s.w * p[2] / 2); else if (!s.br) line(g, T, s); else LAY[s.br](g, T, s.w, s.sd || 1); laid.set(p, { sig, l: g.l }); return g.l;
 }
 /** plain(g, s, colour) draws the round pen line */
 export function brushStroke(g, s, col, plain) {
