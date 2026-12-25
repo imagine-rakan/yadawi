@@ -2,7 +2,7 @@
 // A drawing is a list of items: pen and reed strokes, shapes (closed outlines), copies of another cell's body, and, from older
 // drawings, moves and eraser strokes that act on everything before them. flat() works those last two into the items.
 import { outlines, Q } from './trace.js';
-import { fitLoop, curve } from './simplify.js';
+import { fitLoop, curve, segment, bezier, handles, splitLine, glide } from './simplify.js';
 
 const R = 8;                                                // pixels per point when a stroke is turned into an outline
 let paint = null; export const setPaint = f => { paint = f; };                     // (context, items, mask, level)
@@ -86,4 +86,69 @@ export function mirror(o, side, c) {
   if (o.nodes) o.nodes = o.nodes.map(q => q.map((v, i) => i === k ? 2 * c - v : (i === 4 + k || i === 6 + k) && v != null ? -v : v));
   if (o.br) { if (o.fl) delete o.fl; else o.fl = 1; }       // the grain of a brush is turned over with its line
   if (o.a != null) o.a = (turn(o.a) % 180 + 180) % 180; if (o.turn) o.turn = o.turn.map((v, i) => i % 2 ? turn(v) : v); if (o.lean) o.lean = o.lean.map((v, i) => i % 3 === 1 ? turn(v) : v); return o;
+}
+
+// ---------- the knife ----------
+const settled = (N, closed) => N.map((q, i) => { const h = q[3] ? [] : handles(N, i, closed); return [0, 1, 2, 3, 4, 5, 6, 7].map(k => q[k] ?? h[k - 4] ?? null); });      // automatic handles lean on the points beside them, so they are written down before a point goes in
+/** Where the line through a and b meets a path: { i, t, s: how far along the knife, up: which way it crosses, x, y }. A closed path is always met an even number of times. */
+function crossings(N, a, b, closed) {
+  const x = b[0] - a[0], y = b[1] - a[1], z = x * x + y * y, out = [], up = q => x * (q[1] - a[1]) - y * (q[0] - a[0]) >= 0;
+  for (let i = 0; i < N.length - 1; i++) {
+    const P = segment(N, i, closed); let was = up(P[0]);
+    for (let k = 1; k <= 24; k++) { const now = up(k < 24 ? bezier(P, k / 24) : P[3]); if (now === was) continue; let lo = (k - 1) / 24, hi = k / 24; for (let r = 0; r < 24; r++) { const m = (lo + hi) / 2; if (up(bezier(P, m)) === was) lo = m; else hi = m; } const q = bezier(P, hi); out.push({ i, t: hi, up: now, s: ((q[0] - a[0]) * x + (q[1] - a[1]) * y) / z, x: q[0], y: q[1] }); was = now; }
+  } return out;
+}
+const reached = l => l.filter(c => c.s >= 0 && c.s <= 1);
+function pointsIn(N, hits, closed) {                        // a point at each crossing, kept in c.q; the path keeps its shape
+  let last = null; for (const c of [...hits].sort((p, q) => q.i - p.i || q.t - p.t)) {
+    const A = N[c.i], B = N[c.i + 1], t = last?.i === c.i ? c.t / last.t : c.t; last = c;
+    if (A[3] && A[6] == null && B[3] && B[4] == null) N.splice(c.i + 1, 0, [c.x, c.y, A[2] + (B[2] - A[2]) * t, 1, null, null, null, null]); else splitLine(N, c.i, t, closed); c.q = N[c.i + 1];
+  } return N;
+}
+/** New points where the knife a-b crosses, and nothing else. -> { item, marks } or null */
+export function score(s, nodesOf, level, a, b) {
+  const marks = [], one = o => { const N = settled(nodesOf(o, level), o.closed), c = N.length > 1 ? reached(crossings(N, a, b, o.closed)) : []; if (!c.length) return o; marks.push(...c); pointsIn(N, c, o.closed); if (o.closed) N[N.length - 1] = [...N[0]]; return { ...o, nodes: N, nl: level, p: curve(N, o.closed, o.vw) }; };
+  const item = s.loops ? { ...s, loops: s.loops.map(one) } : one(s); return marks.length ? { items: [item], marks, cuts: [] } : null;
+}
+/** Cuts one filled shape along a-b wherever the knife goes in at one edge and out at another; every piece is closed along the cut. */
+export function slice(s, nodesOf, level, a, b) {
+  const z = s.loops.map(l => area(l.p)), top = z.reduce((m, v, i) => Math.abs(v) > Math.abs(z[m]) ? i : m, 0), way = Math.sign(z[top]);
+  const rings = s.loops.map((l, i) => { const N = settled(nodesOf(l, level), true); return i !== top && z[i] * way > 0 ? N.reverse().map(q => [...q.slice(0, 4), q[6], q[7], q[4], q[5]]) : N; });      // holes run the other way round, so a cut always joins an edge going in to one coming out
+  const all = rings.flatMap((N, r) => crossings(N, a, b, true).map(c => ({ ...c, r }))).sort((p, q) => p.s - q.s), pairs = [];
+  for (let k = 0; k + 1 < all.length; k += 2) { const p = all[k], q = all[k + 1]; if (p.s >= 0 && q.s <= 1 && p.up !== q.up && Math.hypot(p.x - q.x, p.y - q.y) > .3) pairs.push([p, q]); }
+  const marks = reached(all); if (!pairs.length) return marks.length ? { items: null, marks, cuts: [] } : null;
+  const cut = new Set(pairs.flat()), next = new Map(), fresh = new Set(), out = [];
+  rings.forEach((N, r) => { const c = [...cut].filter(c => c.r === r); if (!c.length) { out.push(s.loops[r]); return; } pointsIn(N, c, true); N.pop(); N.forEach((q, i) => next.set(q, N[(i + 1) % N.length])); });
+  const holes = new Set(out.filter(l => l !== s.loops[top]));
+  for (const [p, q] of pairs) {                             // come in on one side of the cut, go straight across and leave by the other
+    const A = p.q, B = q.q, C = [...A], D = [...B]; for (const o of [A, B, C, D]) { o[3] = 1; fresh.add(o); } A[6] = A[7] = B[6] = B[7] = C[4] = C[5] = D[4] = D[5] = null;
+    next.set(C, next.get(A)); next.set(D, next.get(B)); next.set(A, D); next.set(B, C);
+  }
+  const seen = new Set(); for (const start of next.keys()) {
+    const N = []; for (let q = start; !seen.has(q); q = next.get(q)) { seen.add(q); const o = N.at(-1); if (o && (fresh.has(q) || fresh.has(o.of)) && Math.hypot(o[0] - q[0], o[1] - q[1]) < .05) { o[3] = 1; o[6] = q[6]; o[7] = q[7]; } else N.push(Object.assign([...q], { of: q })); }      // the knife went through a point: one is enough
+    if (N.length < 2) continue; const nodes = N.map(q => [...q]); nodes.push([...nodes[0]]); const l = { closed: 1, nodes, nl: level, ...(s.loops.some(o => o.ex) && { ex: 1 }), p: curve(nodes, true) }, k = area(l.p); if (Math.abs(k) < .05) continue; out.push(l); if (k * way < 0) holes.add(l);
+  }
+  const items = out.filter(l => !holes.has(l)).map(l => ({ ...s, loops: [l] })).sort((p, q) => Math.abs(area(p.loops[0].p)) - Math.abs(area(q.loops[0].p)));
+  for (const h of holes) { const n = h.p.length / 3, most = o => { let k = 0; for (let i = 0; i < n; i++) if (inside(o.loops[0].p, h.p[i * 3], h.p[i * 3 + 1])) k++; return k > n / 2; }; (items.find(most) || items.at(-1)).loops.push(h); }      // by most of its points: one may lie on the cut
+  return { items, marks, cuts: pairs };
+}
+// s.turn and s.lean, read as shares of the line: the stretch of them that belongs to each piece
+function shares(t, k, spans) {
+  const T = t.at(-k) || 1, out = []; let from = 0; const at = d => { let j = k; while (j < t.length - k && t[j] < d) j += k; if (t.length <= k) return t.slice(1); const m = Math.max(0, Math.min(1, (d - t[j - k]) / ((t[j] - t[j - k]) || 1))); return t.slice(j + 1, j + k).map((v, i) => t[j - k + 1 + i] + (v - t[j - k + 1 + i]) * m); };
+  for (const [a, b] of spans) { out.push(from, ...at(a * T)); for (let j = 0; j < t.length; j += k) if (t[j] > a * T && t[j] < b * T) out.push(from + t[j] - a * T, ...t.slice(j + 1, j + k)); from += (b - a) * T; out.push(from, ...at(b * T)); } return out;
+}
+/** Splits a line where the knife a-b crosses it. The pieces are still lines, with the width, nib and brush they had. */
+export function divide(s, nodesOf, level, a, b) {
+  const N = settled(nodesOf(s, level)), n = N.length, far = c => [N[0], N[n - 1]].every(q => Math.hypot(q[0] - c.x, q[1] - c.y) > .3); if (n < 2) return null;
+  const ring = n > 3 && Math.hypot(N[0][0] - N[n - 1][0], N[0][1] - N[n - 1][1]) < .01, marks = reached(crossings(N, a, b)).filter(c => ring || far(c)); if (!marks.length) return null;
+  pointsIn(N, marks); if (s.vw) for (const { q } of marks) { let d = 1e9; for (let i = 0; i < s.p.length; i += 3) { const h = Math.hypot(s.p[i] - q[0], s.p[i + 1] - q[1]); if (h < d) { d = h; q[2] = s.p[i + 2]; } } }
+  const at = [0]; for (let i = 0; i < N.length - 1; i++) { const P = segment(N, i); let l = 0, u = P[0]; for (let k = 1; k <= 24; k++) { const v = bezier(P, k / 24); l += Math.hypot(v[0] - u[0], v[1] - u[1]); u = v; } at.push(at[i] + l); }
+  const ends = [0, ...marks.map(c => N.indexOf(c.q)).sort((p, q) => p - q), N.length - 1], runs = ends.slice(1).map((e, i) => ({ M: N.slice(ends[i], e + 1).map(q => [...q]), spans: [[at[ends[i]] / at.at(-1), at[e] / at.at(-1)]] }));
+  if (ring) { const z = runs.pop(), f = runs.shift() || null, [q, ...rest] = f.M; const m = z.M.at(-1); q[4] = m[4]; q[5] = m[5]; runs.push({ M: [...z.M.slice(0, -1), q, ...rest], spans: [...z.spans, ...f.spans] }); if (runs.length === 1) runs[0].M.at(-1)[0] += .02; }      // the seam is no cut; cut once, the ring is open, so its ends may not be one point
+  const share = s.wp && glide([0, .25, .5, .75, 1], s.wp);
+  return { marks, cuts: [], items: runs.map(({ M, spans }) => {
+    const A = M[0], Z = M.at(-1), L = spans.reduce((l, [p, q]) => l + q - p, 0), o = { ...s, nodes: M, nl: level }; A[3] = Z[3] = 1; A[4] = A[5] = Z[6] = Z[7] = null;
+    if (s.turn) o.turn = shares(s.turn, 2, spans); if (s.lean) o.lean = shares(s.lean, 3, spans); if (share) o.wp = [0, .25, .5, .75, 1].map(k => { let d = k * L; for (const [p, q] of spans) { if (d <= q - p + 1e-9) return share(p + d); d -= q - p; } return share(spans.at(-1)[1]); });
+    o.p = curve(M, false, s.vw); return o;
+  }) };
 }

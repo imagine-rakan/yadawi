@@ -5,7 +5,7 @@
   const line = (...p) => ({ m: 'pen', w: 7, p: p.flatMap(q => [...q, 1]) }), draw = (c, ...s) => { work.set(c.id, { strokes: s, redo: [], mask: null, simp: 0 }); touched(c.id); };
   const look = c => { const w = work.get(c.id); return w ? open(w.strokes, w.mask, 0).map(s => [s.m, +(s.w || 0).toFixed(1), ...(s.p || s.loops.flatMap(o => o.p)).map(v => +v.toFixed(1))].join()).sort().join('|') : ''; };
   const eq = (a, b, why) => { if (a !== b) throw new Error(`${why}: ${JSON.stringify(a)} is not ${JSON.stringify(b)}`); }, comps = c => (work.get(c.id)?.strokes || []).filter(s => s.comp), all = () => JSON.stringify([...T.cells, ...DOTS].filter(c => has(c.id)).map(c => [c.id, look(c), comps(c).length]));
-  const test = async (name, f) => {
+  const test = async (name, f) => { if (!new RegExp(__ONLY__).test(name)) return;
     own.splice(0); syncOwn(); spent.clear(); work.clear(); store.clear(); show(L('ا')); draw(L('ا'), line([84, 30], [86, 60], [85, 90])); draw(dot, line([85, 70])); show(L('ا'));
     try { await f(); out.push([name, '']); } catch (e) { out.push([name, e.stack.split('\n').slice(0, 2).join(' ')]); }
   };
@@ -230,6 +230,48 @@
     eq(lineUp([50 + 3 * z, 40 + 60 * z], pts).join(), [50, 40 + 60 * z].join(), 'across'); eq(guide.hits.map(h => h.k).join(), '0', 'one arrow'); eq(lineUp([50 + 9 * z, 40 + 60 * z], pts)[0], 50 + 9 * z, 'too far');
     lineUp([50 + 60 * z, 40 + 3 * z], pts); guideLow(1); eq(guide.hits.length, 0, 'the baseline moved it, so no arrow is left'); pen.guides = false; eq(lineUp([50 + 3 * z, 90], pts)[0], 50 + 3 * z, 'off'); pen.guides = true; guide = null;
     const N = [[40, 40, 1, 1, null, null, 10, 0], [80, 40, 1, 1, -10, 0, null, null]]; draw(c, { m: 'pen', w: 8, nodes: N, nl: 0, ex: 1, p: curve(N) }); setTool('edit'); sel.add('0:0'); eq(under([70, 40])?.kind + under([70, 40])?.i, 'handle1', 'a handle of a point beside the chosen one can be taken'); sel.clear(); eq(under([70, 40])?.kind, 'line', 'but not when the line is not chosen'); setTool('pen');
+  });
+  // ---------- the knife ----------
+  const loop = (...q) => { const N = q.map(([x, y]) => [x, y, 1, 1, null, null, null, null]); N.push([...N[0]]); return { closed: 1, nodes: N, nl: 0, p: curve(N, true) }; }, solid = (...l) => ({ m: 'shape', loops: l }), box4 = (a, b, c, d) => loop([a, b], [c, b], [c, d], [a, d]), hole = (a, b, c, d) => loop([a, b], [a, d], [c, d], [c, b]);
+  const inkOf = (...s) => { const c = document.createElement('canvas'); c.width = c.height = 800; const g = c.getContext('2d', { willReadFrequently: true }); paintInk(g, 4, { strokes: s, simp: 0 }); return g.getImageData(0, 0, 800, 800).data; };
+  const differ = (a, b) => { const x = inkOf(...a), y = inkOf(...b); let n = 0, all = 0; for (let i = 3; i < x.length; i += 4) { if (x[i] > 127) all++; if ((x[i] > 90) !== (y[i] > 90) && Math.abs(x[i] - y[i]) > 90) n++; } eq(all > 100, true, 'some ink'); return n / all; };
+  const sliced = (s, a, b, how = 'ink') => { const bare = s.no; draw(L('ا'), s); const w = tidy(), r = carve(w, a, b, how); return { ...r, w, l: r.t.strokes, d: bare ? 0 : differ(w.strokes.filter(q => q.m !== 'snap'), r.t.strokes) }; };
+  await test('knife: a filled shape becomes closed pieces, and its holes go with the right one', async () => {
+    const O = solid(box4(40, 40, 100, 100), box4(55, 55, 85, 85)); const say = r => [r.l.length, ...r.l.map(s => s.loops.length)].join();      // this hole runs the same way round as its edge
+    let r = sliced(solid(box4(40, 40, 100, 100)), [20, 60], [120, 80]); eq(say(r), '2,1,1', 'solid'); eq(r.d < .01, true, 'same ink ' + r.d); eq(r.l.every(s => clean([s], null)), true, 'clean');
+    eq(Math.round(r.l.reduce((n, s) => n + Math.abs(area(s.loops[0].p)), 0)), 3600, 'nothing lost');
+    r = sliced(O, [20, 70], [120, 70]); eq(say(r), '2,1,1', 'through both sides'); eq(r.d < .01, true, 'same ink ' + r.d); r = sliced(O, [20, 70], [70, 70]); eq(say(r), '1,1', 'one side: a C'); eq(r.d < .01, true, 'same ink ' + r.d);
+    r = sliced(O, [20, 47], [120, 47]); eq(r.l.map(s => s.loops.length).sort().join(), '1,2', 'the hole stays with its half'); eq(r.d < .01, true, 'same ink ' + r.d);
+    r = sliced(solid(box4(40, 40, 140, 100), hole(50, 60, 70, 80), hole(100, 60, 120, 80)), [60, 70], [110, 70]); eq(say(r), '1,2', 'two holes become one'); eq(r.d < .01, true, 'same ink ' + r.d);
+    r = sliced(solid(loop([40, 40], [60, 40], [60, 80], [90, 80], [90, 40], [110, 40], [110, 100], [40, 100])), [20, 60], [130, 60]); eq(say(r), '3,1,1,1', 'a U'); eq(r.d < .01, true, 'same ink ' + r.d);
+    r = sliced(solid(box4(40, 40, 100, 100)), [30, 30], [110, 110]); eq(say(r), '2,1,1', 'through two corners'); eq(r.l.map(s => s.loops[0].nodes.length).join(), '4,4', 'triangles');
+    r = sliced(solid(box4(40, 40, 100, 100)), [20, 70], [70, 70]); eq(r.n, 0, 'ends inside'); eq(r.marks.length, 1, 'but says where it met'); eq(sliced(solid(box4(40, 40, 100, 100)), [20, 20], [120, 25]).marks.length, 0, 'passes by');
+  });
+  await test('knife: uploaded ink, smoothing, points laid by hand, and the font itself', async () => {
+    const blob = f => { const c = document.createElement('canvas'), k = 200 * Q; c.width = c.height = k; const g = c.getContext('2d'); g.scale(Q, Q); f(g); const d = g.getImageData(0, 0, k, k).data, a = new Uint8ClampedArray(k * k); for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3]; return flat([], { a, w: k, h: k, x: 0, y: 0 }); };
+    const [s] = blob(g => { g.beginPath(); g.ellipse(80, 80, 40, 25, .4, 0, 7); g.closePath(); g.moveTo(98, 80); g.ellipse(80, 80, 18, 9, .4, 0, 7); g.closePath(); g.fill('evenodd'); g.fillRect(100, 40, 14, 40); }); eq([s.loops.length, !!s.loops[0].nodes].join(), '2,false', 'ink with no points yet');
+    for (const simp of [0, 5]) { const c = L('ا'); work.set(c.id, { strokes: [s], redo: [], mask: null, simp }); touched(c.id); const w = tidy(), r = carve(w, [20, 75], [150, 90], 'ink'), paint = l => { const k = document.createElement('canvas'); k.width = k.height = 800; const g = k.getContext('2d'); paintInk(g, 4, { strokes: l, simp }); return g.getImageData(0, 0, 800, 800).data; }, x = paint(w.strokes.filter(q => q.m !== 'snap')), y = paint(r.t.strokes); let n = 0, all = 0; for (let i = 3; i < x.length; i += 4) { if (x[i] > 127) all++; if (Math.abs(x[i] - y[i]) > 128) n++; } eq(r.t.strokes.length, 2, 'cut at ' + simp); eq(n / all < .015, true, 'same ink at ' + simp + ': ' + n / all); }
+    const f = solid({ ...box4(40, 40, 100, 100), ex: 1 }); eq(sliced(f, [20, 60], [120, 80]).l.every(q => q.loops[0].ex), true, 'its points stay as laid');
+    const round = solid({ closed: 1, nl: 0, nodes: [[40, 70, 1, 0], [70, 40, 1, 0], [100, 70, 1, 0], [70, 100, 1, 0], [40, 70, 1, 0]] }); round.loops[0].p = curve(round.loops[0].nodes, true); const o = sliced(round, [30, 30], [60, 70], 'node').l[0].loops[0]; eq(o.nodes.at(-1).join(), o.nodes[0].join(), 'a closed edge ends as it begins');
+    const c = L('ا'), size = g => g.contours.reduce((n, q) => n + Math.abs(q.reduce((z, p, i) => { const b = q[(i + 1) % q.length]; return z + p.x * b.y - p.y * b.x; }, 0) / 2), 0); draw(c, solid(box4(60, 40, 110, 100))); const g0 = glyph(c); const w = tidy(), r = carve(w, [40, 60], [130, 85], 'ink'); commit(w, r.t); const g1 = glyph(c); eq(g1.contours.length + ':' + Math.round(size(g1) / size(g0) * 100), g0.contours.length + ':100', 'the font shows no seam while the pieces have not moved'); undo();
+  });
+  await test('knife: every kind of line is cut along the knife, or split and still a line', async () => {
+    const N = [[30, 60, .6, 1, null, null, 20, -40], [80, 60, 1.4, 0, -15, 30, 15, -30], [130, 60, .8, 1, -20, 40, null, null]], mk = o => ({ m: 'pen', w: 12, nodes: N.map(q => [...q]), nl: 0, p: curve(N, false, o.vw), ...o });
+    for (const [name, s] of Object.entries({ pressure: mk({}), hand: mk({ vw: 1 }), reed: mk({ m: 'reed', a: 60 }), turned: mk({ m: 'reed', a: 20, turn: [0, 20, 40, 70, 130, 110] }), leaning: mk({ lean: [0, 10, .2, 60, 60, .9, 130, 80, .3] }), profile: mk({ vw: 1, wp: [.4, 1, 1.6, 1, .4] }), even: mk({ lc: 'round', lj: 'round' }) })) {
+      let r = sliced(s, [60, 0], [85, 140]); eq([r.n, r.l.length, r.l.every(q => q.m === 'shape')].join(), '1,2,true', name + ' cut'); eq(r.d < .03, true, name + ' same ink ' + r.d);
+      r = sliced(s, [60, 0], [85, 140], 'line'); eq([r.n, r.l.length, r.l.every(q => q.m === s.m && q.w === 12)].join(), '1,2,true', name + ' split'); eq(r.d < .03, true, name + ' split, same ink ' + r.d);
+    }
+    const ring = { ...mk({}), nodes: [[60, 40, 1, 0], [100, 60, 1, 0], [80, 100, 1, 0], [40, 80, 1, 0], [60, 40, 1, 0]] }; ring.p = curve(ring.nodes); let r = sliced(ring, [70, 70], [140, 75], 'line'); eq([r.l.length, r.l.some(ringed)].join(), '1,false', 'a ring cut once is open'); eq(r.d < .02, true, 'same ink ' + r.d);
+    r = sliced(ring, [10, 70], [140, 75], 'line'); eq(r.l.length, 2, 'and twice, two'); eq(r.d < .02, true, 'same ink ' + r.d); r = sliced(line([70, 70]), [50, 70], [90, 72]); eq(r.l.length, 2, 'a dot'); eq(r.d < .06, true, 'same ink ' + r.d);
+    r = sliced({ ...mk({}), no: 1, m: 'pen' }, [60, 0], [85, 140]); eq(r.l.map(q => q.no).join(), '1,1', 'a bare path stays one'); r = sliced(mk({}), [60, 0], [85, 140], 'node'); eq([r.l.length, r.l[0].nodes.length].join(), '1,4', 'points only'); eq(r.d < .01, true, 'same ink ' + r.d);
+  });
+  await test('knife: drawn by hand on the board, undone in one step, dropped when cancelled', async () => {
+    const c = L('ا'); draw(c, solid(box4(60, 50, 110, 100))); show(c); home(); $('tool').querySelector('[data-t=knife]').click(); eq([tool, $('knifebox').hidden, $('movehint').hidden].join(), 'knife,false,false', 'the tool'); const was = look(c), R = $('ink').getBoundingClientRect(), k = R.width / $('ink').width;
+    const send = (t, x, y, o) => $('ink').dispatchEvent(new PointerEvent(t, { pointerId: 7, pointerType: 'mouse', button: 0, bubbles: true, cancelable: true, clientX: R.left + (x * scale + view.x) * k, clientY: R.top + (y * scale + view.y) * k, ...o })), n = () => work.get(c.id).strokes.filter(s => s.m !== 'snap').length;
+    const pull = (end, o) => { send('pointerdown', 40, 75, o); send('pointermove', 90, 78, o); send('pointermove', 130, 78, o); eq(live.knife.cut.cuts.length, 1, 'shown before the hand lifts'); send(end, 130, 78, o); };
+    pull('pointercancel'); eq(look(c), was, 'cancelled'); eq(live, null, 'let go'); pull('pointerup', { pointerType: 'touch' }); eq(n(), 2, 'cut by a finger'); await wait(100); eq([keyBar.hidden, softBtn.Alt.hidden].join(), 'false,false', 'with keys to touch'); undo(); eq(look(c), was, 'and undone'); pull('pointerup', { shiftKey: true }); eq(n(), 2, 'cut'); eq(work.get(c.id).strokes.filter(s => s.loops).every(s => s.loops[0].nodes.filter(q => Math.abs(q[1] - 75) < .1).length >= 2), true, 'Shift: level'); eq(!!glyph(c), true, 'still a glyph'); undo(); eq(look(c), was, 'one step');
+    send('pointerdown', 80, 50); send('pointerup', 80, 50); eq(work.get(c.id).strokes.find(s => s.loops).loops[0].nodes.length, 6, 'a press adds a point'); undo();
+    show(L('س')); placeComp(c); const a = look(L('س')), r = carve(tidy(), [0, 75], [200, 76], 'ink'); eq([r.n, r.comp].join(), '0,true', 'a component is left alone'); eq(look(L('س')), a, 'as it was'); setTool('pen');
   });
   await fetch('/', { method: 'POST', body: JSON.stringify(out) });
 })();

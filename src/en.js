@@ -53,6 +53,7 @@ page: {
 'صنع بحب بواسطة راكان وكلود': 'Made with love by Rakan and Claude',
 'محرف جديد': 'New glyph', 'الحرف أو الكلمة': 'Letter or word', 'مثال: پ أو ❤ أو اسمك': 'For example پ, ❤ or your name', 'اكتب كلمة كاملة وسيظهر رسمك بدلًا منها كلما كُتبت. أو اترك الخانة فارغة لشكل خاص بك مثل توقيع أو زخرفة.': 'Type a whole word and your drawing will appear whenever it is written. Or leave this empty for a shape of your own, such as a signature or an ornament.', 'اسم يذكّرك به (اختياري)': 'A name to remember it by (optional)', 'نوعه': 'Type', 'أرسمه': 'I’ll draw it', 'فارغ، مسافة بعرض أختاره': 'Blank, a space of a width I choose', 'العرض': 'Width', 'أضفه': 'Add it', 'إلغاء': 'Cancel',
 'أرسل رسوماتي وأنشئ الخط': 'Make my font',
+'سكين': 'Knife', 'السكين: اسحبها عبر الحرف لتقطعه إلى قطع، J': 'Knife: drag it across the letter to cut it into pieces, J', 'كيف تقطع السكين': 'How the knife cuts', 'قطع': 'Cut', 'تقسيم': 'Split', 'تقطع الحبر على خط السكين، Ctrl': 'Cuts the ink along the knife, Ctrl', 'تقسم الخط ويبقى خطًا بفرشاته، Alt': 'Splits the line, which stays a line with its brush, Alt', 'تضيف نقاطًا عند التقاطعات فقط': 'Only adds points where it crosses',
 'سُمك': 'Width', 'سُمك الخط: اسحب المقبض عند أي نقطة لتغيّر عرض الخط هناك، W': 'Line width: drag the grip at any point to change how wide the line is there, W',
 },
 names: {

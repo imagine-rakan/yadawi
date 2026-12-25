@@ -2,7 +2,7 @@ import T from './template.json';
 import X from './extra.json';
 import { BRUSHES, brushStroke, handLine, profiled, endsOf } from './brush.js';
 import { Q, traceCell, joinWidths } from './trace.js';
-import { setPaint, loopsOf, shifted, shift, inside, area, clean, flat, open, box as boxOf, erase, toShapes, onlyShapes, mirror } from './shape.js';
+import { setPaint, loopsOf, shifted, shift, inside, area, clean, flat, open, box as boxOf, erase, toShapes, onlyShapes, mirror, slice, divide, score } from './shape.js';
 import { readFont, patchFont, quadSubs, psName } from './sfnt.js';
 import { tr, en, comma, many, named } from './lang.js';
 import EN from './en.js';
@@ -10,7 +10,7 @@ import { buildFont, loose, isLow } from './font.js';
 import { pack, unpack, isBackup, roomOf, upmOf, fine } from './backup.js';
 import { outlines, piecesOf, ringOf, slotsOf, wants } from './dots.js';
 import { find } from './find.js';
-import { simplify, fewer, thin, without, curve, glide, handles, segment, bezier, relax, soften, tolerance, fitLoop } from './simplify.js';
+import { simplify, fewer, thin, without, curve, glide, handles, segment, bezier, relax, soften, tolerance, fitLoop, splitLine } from './simplify.js';
 import { perfect, turned } from './perfect.js';
 import { looksSvg, readSvg, parseD, boxOfSubs, svgItems } from './svgin.js';
 
@@ -933,7 +933,7 @@ const level = () => work.get(cur.id)?.simp || 0, count1 = (N, closed) => Math.ma
 const len = v => Math.hypot(v[0], v[1]), points = n => en ? many(n, 'point') : n === 1 ? 'نقطة واحدة' : n === 2 ? 'نقطتان' : n % 100 > 2 && n % 100 < 11 ? `${n} نقاط` : `${n} نقطة`;
 const showHandles = (q, i, N, closed) => [q[4] != null || (!q[3] && (closed || i)), q[6] != null || (!q[3] && (closed || i < N.length - 1))];
 let ctrl = false; const white = () => ctrl && (tool === 'path' || tool === 'move' || tool === 'width');      // Ctrl lends the pen and the black arrow the white arrow
-const onNodes = () => tool === 'edit' || white() || (tool === 'erase' && pen.rubs === 'node');      // the points are on show
+const onNodes = () => tool === 'edit' || white() || tool === 'knife' || (tool === 'erase' && pen.rubs === 'node');      // the points are on show
 // Every piece in a colour of its own, see-through and edged, so overlaps and the way a letter is put together show. On the board only.
 const TINTS = [[88, 46], [186, 48], [28, 78], [268, 52], [342, 62], [48, 80], [150, 45], [12, 60]], edges = new WeakMap(), gT = el('canvas').getContext('2d');
 const moved = new WeakMap();                               // the points of a carried piece -> the points it was carried from, and how far
@@ -1064,7 +1064,7 @@ function redraw() {
   });
   if (few && (tool === 'edit' || white())) for (const q of cornerGrips(w)) { if (live?.edit?.kind === 'round') break; g.beginPath(); g.arc(q.at[0], q.at[1], 4 * u, 0, 7); g.fillStyle = '#fff'; g.fill(); g.strokeStyle = '#1f7bff'; g.lineWidth = 1.5 * u; g.stroke(); g.beginPath(); g.arc(q.at[0], q.at[1], 1.6 * u, 0, 7); g.fillStyle = '#1f7bff'; g.fill(); }
   if (live?.edit?.kind === 'round' && live.radius != null) { const a = live.at || live.from0; g.font = `600 ${12 * u}px system-ui`; const t = 'R: ' + Math.round(live.radius * 10) / 10, m = g.measureText(t).width; g.fillStyle = '#1f2433e6'; g.fillRect(a[0] + 10 * u, a[1] + 8 * u, m + 10 * u, 18 * u); g.fillStyle = '#fff'; g.fillText(t, a[0] + 15 * u, a[1] + 21 * u); }      // the radius, as Illustrator shows it
-  paintBox(g, u); paintMarks(g);
+  paintBox(g, u); paintMarks(g); paintKnife(g, u);
 }
 function paintBox(g, u) { if (!live?.box) return; const [x0, y0, x1, y1] = live.box; g.fillStyle = '#1f7bff22'; g.strokeStyle = '#1f7bff'; g.lineWidth = u; g.setLineDash([4 * u, 3 * u]); g.beginPath(); g.rect(x0, y0, x1 - x0, y1 - y0); g.fill(); g.stroke(); g.setLineDash([]); }
 function under(a, finger) {                                 // what the pointer is on: a handle, a point or the line between two points
@@ -1122,10 +1122,6 @@ function toggleCurve(list) {                                // corner <-> curve 
         else { q[3] = 1; q[4] = q[5] = q[6] = q[7] = null; } }
       if (o.closed) N[n - 1] = [...N[0]]; }
   });
-}
-function splitLine(N, i, t, closed) {                       // a new point on the line, which keeps its shape
-  const P = segment(N, i, closed), mix = (a, b) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], a = mix(P[0], P[1]), b = mix(P[1], P[2]), c = mix(P[2], P[3]), d = mix(a, b), e = mix(b, c), q = mix(d, e), B = N[i], C = N[i + 1];
-  B[6] = a[0] - B[0]; B[7] = a[1] - B[1]; C[4] = c[0] - C[0]; C[5] = c[1] - C[1]; N.splice(i + 1, 0, [...q, B[2] + (C[2] - B[2]) * t, 0, d[0] - q[0], d[1] - q[1], e[0] - q[0], e[1] - q[1]]); if (closed && i + 2 === N.length - 1) { N[0][4] = C[4]; N[0][5] = C[5]; }
 }
 function addNode(k, i, t) {
   editNodes([k], m => { const { o, N } = m.get(k); splitLine(N, i, t, o.closed); });
@@ -1718,7 +1714,7 @@ on($('strokew'), 'input', () => { const v = +$('strokew').value; $('strokewv').t
 on($('strokea'), 'input', () => { const v = +$('strokea').value; $('strokeav').textContent = v + '°'; strokeEdit(o => { if (o.m === 'reed') { o.a = v; delete o.turn; } }); });
 for (const id of ['strokew', 'strokea']) on($(id), 'change', strokeDone);
 function pieceBar() {
-  actsSoon();   compBar(); strokeBar(); quickBar(); numBar(); if (tool === 'width') $('movehint').textContent = !some(cur.id) ? tr('ارسم خطًا أولًا، ثم غيّر سُمكه هنا.', 'Draw a line first, then change its width here.') : tr('اسحب المقبض عند أي نقطة لتوسيع الخط أو تضييقه هناك. اضغط الخط مرتين لإضافة نقطة، والمقبض مرتين ليعود لسُمك الفرشاة. واضغط Ctrl لتحرّك النقاط نفسها.', 'Drag the grip at any point to make the line wider or thinner there. Press the line twice for a new point, and a grip twice to go back to the width of the brush. Hold Ctrl to move the points themselves.'); const open = tool === 'move' || tool === 'edit'; $('piecebar').hidden = $('piecefold').hidden = !open; if (!open) return; const fold = $('piecefold'); fold.firstElementChild.hidden = tool === 'move'; fold.open = tool === 'move' || !!pen.folds.piecefold; const n = chosenPieces().size, any = some(cur.id);
+  actsSoon();   compBar(); strokeBar(); quickBar(); numBar(); if (tool === 'width') $('movehint').textContent = !some(cur.id) ? tr('ارسم خطًا أولًا، ثم غيّر سُمكه هنا.', 'Draw a line first, then change its width here.') : tr('اسحب المقبض عند أي نقطة لتوسيع الخط أو تضييقه هناك. اضغط الخط مرتين لإضافة نقطة، والمقبض مرتين ليعود لسُمك الفرشاة. واضغط Ctrl لتحرّك النقاط نفسها.', 'Drag the grip at any point to make the line wider or thinner there. Press the line twice for a new point, and a grip twice to go back to the width of the brush. Hold Ctrl to move the points themselves.'); if (tool === 'knife') $('movehint').textContent = !some(cur.id) ? tr('ارسم حرفًا أولًا، ثم اقطعه هنا.', 'Draw a letter first, then cut it here.') : tr('اسحب السكين عبر الحرف من خارجه إلى خارجه. Shift يبقي خط القطع مستقيمًا بزوايا منتظمة. واضغط على الخط لإضافة نقطة.', 'Drag the knife right across the letter, starting and ending outside it. Shift keeps the cut at an even angle. Press on the line to add a point.'); const open = tool === 'move' || tool === 'edit'; $('piecebar').hidden = $('piecefold').hidden = !open; if (!open) return; const fold = $('piecefold'); fold.firstElementChild.hidden = tool === 'move'; fold.open = tool === 'move' || !!pen.folds.piecefold; const n = chosenPieces().size, any = some(cur.id);
   $('pcopy').disabled = $('pdup').disabled = $('pdel').disabled = !n; $('pfliph').disabled = $('pflipv').disabled = $('pbig').disabled = $('psmall').disabled = $('shapeone').disabled = $('pall').disabled = !any; $('pall').hidden = $('pdel').hidden = tool === 'edit'; $('pratio').hidden = tool !== 'move' || !touchy(); $('pratio').setAttribute('aria-pressed', pen.ratio); $('pratio').disabled = !any;
   const k = tool === 'move' && any ? unitsOf(entries(work.get(cur.id)), picked).length : 0; $('movehint').textContent = !any ? tr('ارسم حرفًا أولًا، أو الصق فيه قطعة نسختها.', 'Draw a letter first, or paste a piece you copied.') : k ? tr(`المحدد: ${k === 1 ? 'قطعة واحدة' : k === 2 ? 'قطعتان' : `${k} قطع`}. اسحبها لتحريكها.`, `Selected: ${many(k, 'piece')}. Drag to move.`) : tr('اضغط خطًا أو نقطة لتحديدها واسحبها. اسحب من مكان فارغ لتحديد عدة قطع.', 'Press a stroke or dot to select it, then drag. Drag from an empty spot to select several.');
 }
@@ -1726,6 +1722,40 @@ function pickAll() { const n = entries(tidy()).length; if (picked.size === n) pi
 on($('pcopy'), 'click', copyPieces); on($('ppaste'), 'click', () => pasteHere()); on($('pbig'), 'click', () => scalePieces(1.1)); on($('pratio'), 'click', () => { pen.ratio = !pen.ratio; savePen(); pieceBar(); say1(pen.ratio ? tr('مقابض الزوايا تحافظ على النسب.', 'Corner handles keep the proportions.') : tr('مقابض الزوايا تكبّر بحرية.', 'Corner handles now stretch freely.')); }); on($('psmall'), 'click', () => scalePieces(1 / 1.1)); on($('pdup'), 'click', () => doublePieces()); on($('pdel'), 'click', deletePieces); on($('pfliph'), 'click', () => flipPieces('h')); on($('pflipv'), 'click', () => flipPieces('v'));
 on($('pall'), 'click', pickAll); on($('shapeone'), 'click', convert); on($('shapeall'), 'click', convertAll);
 
+// ---------- the knife ----------
+// As in FontLab, but a plain drag cuts: there it only adds points, and Ctrl cuts. Here Ctrl and Alt pick a way of cutting for one stroke of the knife, and the panel for all of them.
+const CUTS = { ink: tr('يقطع ما يمر عليه، وتبقى حافة القطع على خط السكين. الخط المرسوم بالفرشاة يصير شكلًا مملوءًا.', 'Cuts whatever it passes over, with the edge right along the knife. A line drawn with a brush becomes a filled shape.'), line: tr('يقسم الخط إلى خطين يبقيان بفرشاتهما وسُمكهما. الأشكال المملوءة تُقطع كالعادة.', 'Splits a line into two that keep their brush and width. Filled shapes are cut as usual.'), node: tr('يضيف نقطة عند كل تقاطع ولا يقطع شيئًا.', 'Adds a point at every crossing and cuts nothing.') };
+function cutBar() { for (const b of $('cuts').children) b.setAttribute('aria-pressed', b.dataset.k === pen.cuts); $('cuttext').textContent = CUTS[pen.cuts]; }
+on($('cuts'), 'click', e => { const k = e.target.closest('[data-k]')?.dataset.k; if (!k) return; pen.cuts = k; savePen(); cutBar(); });
+/** The drawing cut along a-b: { t, marks, cuts, n: pieces cut, parts: what they became, comp: a component was in the way }. made keeps the outlines of strokes while the knife is dragged. */
+function carve(w, a, b, how, made = new Map()) {
+  const lv = level(), out = { marks: [], cuts: [], n: 0, parts: 0, comp: false }, K = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
+  const one = (s, a, b) => {
+    if (how === 'node') return score(s, nodesOf, lv, a, b); if (s.m === 'shape') return slice(s, nodesOf, lv, a, b); if (s.no || (how === 'line' && s.al !== 'in' && s.al !== 'out')) return divide(s, nodesOf, lv, a, b);
+    if (!made.has(s)) made.set(s, toShapes([s], null, lv)); const l = made.get(s).map(q => [q, slice(q, nodesOf, lv, a, b)]), hit = l.filter(q => q[1]); if (!hit.length) return null;
+    return { marks: hit.flatMap(q => q[1].marks), cuts: hit.flatMap(q => q[1].cuts), items: hit.some(q => q[1].items) ? l.flatMap(([q, r]) => r?.items || [q]).map(q => ({ ...q, w: s.w })) : null };
+  };
+  const walk = (list, x, y) => list.filter(s => s.m !== 'snap').flatMap(s => {
+    if (s.m === 'copy' && !s.comp) { const n = out.n, items = walk(s.items, x + s.x, y + s.y); return [out.n > n ? { ...s, items, edited: 1 } : s]; }
+    if (s.comp) { if (carve({ strokes: flat(s.items, s.mask, lv) }, [a[0] - x - s.x, a[1] - y - s.y], [b[0] - x - s.x, b[1] - y - s.y], 'node').marks.length) out.comp = true; return [s]; }
+    const c = boxOf(s); if (c[0] + x > K[2] || c[2] + x < K[0] || c[1] + y > K[3] || c[3] + y < K[1]) return [s];
+    const r = one(s, [a[0] - x, a[1] - y], [b[0] - x, b[1] - y]); if (!r) return [s]; const put = q => [q.x + x, q.y + y]; out.marks.push(...r.marks.map(put)); out.cuts.push(...r.cuts.map(l => l.map(put))); if (!r.items) return [s]; out.n++; out.parts += r.items.length; return r.items;
+  });
+  out.t = { ...w, strokes: walk(w.strokes, 0, 0), redo: [] }; return out;
+}
+function knifeMove(e, a) {
+  const k = live.knife; k.b = e.shiftKey ? evenAngle(a, live.from0) : a; k.how = e.ctrlKey || e.metaKey ? 'ink' : e.altKey ? 'line' : pen.cuts; k.cut = carve(live.prev, live.from0, k.b, k.how, k.made); redraw();
+}
+function knifeUp(l) {
+  const c = l.knife.cut; if (!c) { const h = under(l.from0, l.touch); if (h?.kind === 'line') { addNode(h.e, h.i, h.t); sel.clear(); redraw(); say1(tr('أضفت نقطة على الخط.', 'Added a point on the line.')); } return; }
+  if (c.n) { commit(l.prev, c.t); say1(l.knife.how === 'node' ? tr(`أضفت ${points(c.marks.length)}.`, `Added ${points(c.marks.length)}.`) : c.parts > c.n ? tr('قُطع. حرّك القطع بأداة «تحريك».', 'Cut. Move the pieces with the Move tool.') : tr('قُطع، وبقيت قطعة واحدة لأنه متصل من جهة أخرى.', 'Cut, but still one piece: it is joined elsewhere.')); return; }
+  redraw(); say1(c.comp && !c.marks.length ? tr('هذا مكوّن مرتبط بأصله. فُكّه أولًا لتقطعه هنا.', 'This is a component tied to its source. Unlink it first to cut it here.') : c.marks.length ? tr('ابدأ السكين خارج الشكل وأنهها خارجه لتقطعه.', 'Start and end the knife outside the shape to cut it.') : tr('لم تمر السكين على شيء.', 'The knife did not cross anything.'));
+}
+function paintKnife(g, u) {
+  const k = live?.knife; if (!k?.cut) return; const line = (a, b, c, w) => { g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.strokeStyle = c; g.lineWidth = w * u; g.stroke(); }; g.save(); g.lineCap = 'round';
+  line(live.from0, k.b, '#fff', 4); line(live.from0, k.b, '#f04438', 1.5); for (const [a, b] of k.cut.cuts) { line(a, b, '#fff', 6); line(a, b, '#f04438', 3.5); }      // thick where the ink will part
+  for (const q of k.cut.marks) { g.beginPath(); g.arc(q[0], q[1], 4 * u, 0, 7); g.fillStyle = k.cut.n ? '#f04438' : '#fff'; g.fill(); g.strokeStyle = k.cut.n ? '#fff' : '#f04438'; g.lineWidth = 1.5 * u; g.stroke(); } g.restore();
+}
 // ---------- the width tool: how wide a line is at each of its points ----------
 // As in FontLab: every point carries a grip on either side of the ink; pulling one makes the line wider or thinner there, and the width glides on to the next point.
 const evenly = s => !s.vw && s.m === 'pen' && !s.br && !s.lean && !!(s.lc || s.lj || s.al);      // painted as one even line, whatever the hand pressed
@@ -1973,7 +2003,7 @@ const pos = e => {
   return [lim(((e.clientX - r.left) * $('ink').width / r.width - view.x) / scale, cur.w), lim(((e.clientY - r.top) * $('ink').height / r.height - view.y) / scale, T.h), +f.toFixed(2)];
 };
 // Pen options. Pressure only comes from real pens (Apple Pencil, Wacom, S Pen); mouse and finger report none.
-const pen = { v: 2, few: true, pressure: true, tilt: true, angle: 60, round: 16, steady: 2, rub: 10, rubs: 'ink', slack: .5, path: 'pen', brush: 'pen', base: true, sync: true, preview: true, langs: [], only: null, exact: true, tint: true, nums: true, dots: true, edges: true, anchors: false, ratio: true, coords: true, guides: true, tkeys: true, step: 5, ref: 4, lock: true, flypin: false, liveh: 64, livebig: 220, jpop: true, jmin: false, jbox: null, folds: {}, le: null, hand: { path: { wp: null, reed: ['butt', 'butt'] }, free: { wp: null, pen: ['round', 'round'], reed: ['butt', 'butt'] } } };      // only: draw with the pen alone; null until a pen is seen
+const pen = { v: 2, few: true, pressure: true, tilt: true, angle: 60, round: 16, steady: 2, rub: 10, rubs: 'ink', cuts: 'ink', slack: .5, path: 'pen', brush: 'pen', base: true, sync: true, preview: true, langs: [], only: null, exact: true, tint: true, nums: true, dots: true, edges: true, anchors: false, ratio: true, coords: true, guides: true, tkeys: true, step: 5, ref: 4, lock: true, flypin: false, liveh: 64, livebig: 220, jpop: true, jmin: false, jbox: null, folds: {}, le: null, hand: { path: { wp: null, reed: ['butt', 'butt'] }, free: { wp: null, pen: ['round', 'round'], reed: ['butt', 'butt'] } } };      // only: draw with the pen alone; null until a pen is seen
 try { const old = JSON.parse(localStorage.getItem('khat-pen') || '{}'); if (old.v !== 2) { delete old.tilt; old.v = 2; } if (old.whole) old.rubs = 'piece'; delete old.whole; Object.assign(pen, old); } catch { /* storage is off */ }      // tilt used to be off unless asked for
 const savePen = () => { try { localStorage.setItem('khat-pen', JSON.stringify(pen)); } catch { /* storage is off */ } };
 // Stabiliser: the ink is pulled by a short string, so tremor inside its length never shows, then eased a little.
@@ -2054,7 +2084,7 @@ let paneNow = 'tool';
 // Beside the tools stand two sections, the bodies with their dots and the join: pressing one shows it in the panel, pressing it again goes back to the tool
 function pane(k) { if (k !== 'tool') endPath(false); paneNow = k; document.body.dataset.pane = k; for (const q of ['tool', 'copy', 'join', 'layers']) $('p-' + q).hidden = q !== k; for (const b of $('tool').querySelectorAll('[data-p]')) b.setAttribute('aria-pressed', b.dataset.p === k); dotBar(); joinInfo(); redraw(); if (fly) flyPlace(); }
 function nibInfo(now = pen.angle) {
-  const draws = ['pen', 'reed', 'erase'].includes(tool); $('size').parentElement.hidden = !draws; $('brushes').hidden = tool !== 'pen' && tool !== 'reed'; for (const b of $('brushes').children) b.setAttribute('aria-pressed', b.dataset.k === pen.brush); $('exactbox').hidden = tool !== 'pen' && tool !== 'reed'; $('options').hidden = !draws; $('rubbox').hidden = tool !== 'erase'; $('movehint').hidden = tool !== 'move' && tool !== 'width'; $('fewbox').hidden = tool === 'move' || tool === 'erase' || tool === 'width'; if (tool === 'erase') $('options').hidden = true;
+  const draws = ['pen', 'reed', 'erase'].includes(tool); $('size').parentElement.hidden = !draws; $('brushes').hidden = tool !== 'pen' && tool !== 'reed'; for (const b of $('brushes').children) b.setAttribute('aria-pressed', b.dataset.k === pen.brush); $('exactbox').hidden = tool !== 'pen' && tool !== 'reed'; $('options').hidden = !draws; $('rubbox').hidden = tool !== 'erase'; $('movehint').hidden = tool !== 'move' && tool !== 'width' && tool !== 'knife'; $('knifebox').hidden = tool !== 'knife'; $('fewbox').hidden = tool === 'move' || tool === 'erase' || tool === 'width' || tool === 'knife'; if (tool === 'erase') $('options').hidden = true;
   if (tool === 'path') { $('size').parentElement.hidden = pen.path === 'fill' || pen.path === 'none'; $('fewbox').hidden = true; } $('simpall').hidden = $('fewbox').hidden; const reed = tool === 'reed' || (tool === 'path' && pen.path === 'reed'); $('reedbox').hidden = !reed; $('angle').value = pen.angle; $('anglev').textContent = now + '°'; $('round').value = pen.round; $('roundv').textContent = pen.round + '%'; cardBar();
 }
 on($('angle'), 'input', () => { pen.angle = +$('angle').value; nibInfo(); savePen(); if (draft) redraw(); }); on($('angle'), 'change', () => relay());
@@ -2131,6 +2161,7 @@ on($('ink'), 'pointerdown', e => {
   }
   if (white() && draft?.id === cur.id) { const g = draftGrab(pos(e), near); if (g) { live = { ...start, ...g, from0: pos(e), was: { ...draft, N: draft.N.map(q => [...q]) } }; redraw(); return; } endPath(false); if (!some(cur.id) || !under(pos(e))) { redraw(); return; } }      // on the line being drawn; beside it, the line ends
   if (tool === 'width' && !white()) return widthDown(e, start, near);
+  if (tool === 'knife') { if (some(cur.id)) live = { ...start, from0: pos(e), prev: tidy(), knife: { made: new Map() } }; return; }
   if (tool === 'edit' || white()) {
     if (some(cur.id)) tidy(); editDown(e, start); nodeBar(); redraw(); return;
   }
@@ -2157,8 +2188,8 @@ on($('ink'), 'pointermove', e => {
   if (live.prev) {                                          // dragging a point or one piece
     const a = pos(e); if (live.rubs) { if (!live.go && Math.hypot(a[0] - live.from0[0], a[1] - live.from0[1]) * cssPt() < 4) return; live.go = true; for (const q of e.getCoalescedEvents?.() || []) rubNodes(pos(q)); rubNodes(a); return; }
     if (live.wipe) { for (const q of e.getCoalescedEvents?.() || []) wipePiece(pos(q)); wipePiece(a); return; }
-    let dx = a[0] - live.from0[0], dy = a[1] - live.from0[1]; if (!live.t && !live.box && Math.hypot(dx, dy) * cssPt() < 3) return; tap = null;
-    if (live.wd) { dragWidth(a); redraw(); return; }
+    let dx = a[0] - live.from0[0], dy = a[1] - live.from0[1]; if (!live.t && !live.box && !live.knife?.cut && Math.hypot(dx, dy) * cssPt() < 3) return; tap = null;
+    if (live.wd) { dragWidth(a); redraw(); return; } if (live.knife) return knifeMove(e, a);
     if (live.jh) { dragJoin(dx, dy); return; }
     if (live.sc) { live.t = live.sc.t; scaleDrag(live.sc, a, live.sc.mouse ? !e.shiftKey : pen.ratio === e.shiftKey); redraw(); return; }
     if (live.lasso) {
@@ -2184,6 +2215,7 @@ for (const t of ['pointerup', 'pointercancel']) on($('ink'), t, e => { if (!live
     else { redraw(); buttons(); } return; }
   if (live.rubs && !live.go && t === 'pointerup') rubTap((live.touch ? 22 : 10) / cssPt());
   if (live.edit) return editUp(e);
+  if (live.knife) { const l = live; live = null; if (t === 'pointerup') knifeUp(l); else redraw(); return; }
   if (live.prev) { const { prev, t } = live; live = null; if (t) commit(prev, t); else { redraw(); pieceBar(); } return; }
   if (s.m === 'erase') { lifted = performance.now();                                    // cut for good, so what is left can be moved and edited
     live = null; const w = get(cur.id); w.strokes.pop(); const was = flat(w.strokes, w.mask, w.simp || 0), now = erase(was, s, w.simp || 0); if (now.length === was.length && now.every((q, i) => q === was[i])) { redraw(); return; } commit(w, { ...w, strokes: now.slice(), mask: null }); return;
@@ -2220,10 +2252,10 @@ const CUR = (() => {
   const mark = d => `<path d="${d}" fill="none" stroke="#fff" stroke-width="4.500"/><path d="${d}" fill="none" stroke="#111" stroke-width="1.800"/>`, box = (a, b) => `<path d="M20.500 20.500h6v6h-6z" fill="${a}" stroke="${b}" stroke-width="1.500"/>`;
   const signs = { '': '', fresh: mark('M25 21v8M21.500 23l7 4M28.500 23l-7 4'), add: mark('M25 21v8M21 25h8'), close: mark('M25 21.500a3.500 3.500 0 1 0 .01 0z'), on: mark('M22 28.500l6-7'), turn: mark('M21.500 27.500l3.500-5 3.500 5'), move: mark('M22 22h6v6h-6z') }, pen = {};
   for (const k in signs) pen[k] = drawn(nib + signs[k], 2, 2, k === 'add' || k === 'on' ? 'copy' : 'crosshair');
-  return { pen, black: drawn(black, 3, 2, 'default'), blackon: drawn(black + box('#111', '#fff'), 3, 2, 'move'), white: drawn(hollow, 3, 2, 'default'), whiteon: drawn(hollow + box('#fff', '#111'), 3, 2, 'pointer'), whiteline: drawn(hollow + mark('M20.500 27c1-6 5-6 7 0'), 3, 2, 'pointer') };
+  return { pen, black: drawn(black, 3, 2, 'default'), blackon: drawn(black + box('#111', '#fff'), 3, 2, 'move'), white: drawn(hollow, 3, 2, 'default'), whiteon: drawn(hollow + box('#fff', '#111'), 3, 2, 'pointer'), knife: drawn('<g transform="translate(2 2) rotate(-45)"><path d="M0 0C5 5 5.500 10 5 16H-2Z" fill="#fff" stroke="#111" stroke-width="1.300"/><path d="M-2.500 16H5.500V25H-2.500Z" fill="#111" stroke="#fff" stroke-width="1.300"/></g>', 2, 2, 'crosshair'), whiteline: drawn(hollow + mark('M20.500 27c1-6 5-6 7 0'), 3, 2, 'pointer') };
 })();
 let over = '';                                              // what the pointer rests on
-const toolCursor = () => tool === 'edit' || white() ? CUR[over === 'node' || over === 'handle' ? 'whiteon' : over === 'line' ? 'whiteline' : 'white'] : tool === 'width' ? CUR[over === 'grip' ? 'whiteon' : 'white'] : tool === 'move' ? CUR[over === 'piece' ? 'blackon' : 'black'] : tool === 'path' ? CUR.pen[over in CUR.pen ? over : draft ? '' : 'fresh'] : tool === 'erase' ? 'none' : '';
+const toolCursor = () => tool === 'edit' || white() ? CUR[over === 'node' || over === 'handle' ? 'whiteon' : over === 'line' ? 'whiteline' : 'white'] : tool === 'width' ? CUR[over === 'grip' ? 'whiteon' : 'white'] : tool === 'move' ? CUR[over === 'piece' ? 'blackon' : 'black'] : tool === 'knife' ? CUR.knife : tool === 'path' ? CUR.pen[over in CUR.pen ? over : draft ? '' : 'fresh'] : tool === 'erase' ? 'none' : '';
 function hover(e, a) {
   const was = over, z = 1 / cssPt(), w = some(cur.id); let cursor = null; over = '';
   if (tool === 'edit' || white()) over = white() && draft?.id === cur.id && draftGrab(a, 9 * z) ? 'node' : w && under(a)?.kind || '';
@@ -2238,12 +2270,12 @@ function hover(e, a) {
   const c = cursor || toolCursor(); if (hover.last !== c || $('ink').style.cursor === '') $('ink').style.cursor = hover.last = c;
 }
 function setCtrl(v) { if (ctrl === v || live) return; ctrl = v; if (!['path', 'move', 'width'].includes(tool)) return; over = ''; if (!v) sel.clear(); pathHot = null; if (draft) draft.hover = null; $('ink').style.cursor = hover.last = toolCursor(); redraw(); }
-for (const t of ['keydown', 'keyup']) on(document, t, e => { if (e.key === 'Control' || e.key === 'Meta') setCtrl(t === 'keydown'); else if (e.key === 'Alt' && tool === 'path') e.preventDefault(); });      // Alt would open the browser's menu
+for (const t of ['keydown', 'keyup']) on(document, t, e => { if (e.key === 'Control' || e.key === 'Meta') setCtrl(t === 'keydown'); else if (e.key === 'Alt' && (tool === 'path' || tool === 'knife')) e.preventDefault(); });      // Alt would open the browser's menu
 on(window, 'blur', () => setCtrl(false)); for (const t of ['pointerup', 'pointercancel']) on($('ink'), t, e => setTimeout(() => { if (e.pointerType !== 'touch') setCtrl(e.ctrlKey || e.metaKey); }));
 function setTool(t) {
   if (t === 'reed') pickBrush('reed'); else if (t === 'pen' && pen.brush === 'reed') t = 'reed';
   if (t !== tool) keysUp();   pathHot = null; over = ''; if (t !== 'path') { endPath(false); laid = null; if (lentW && inkSize === lentW.now) inkSize = lentW.was; lentW = null; } tool = t; if (t !== 'edit' && t !== 'width') sel.clear(); if (t !== 'move') picked.clear(); const rub = t === 'erase'; $('size').min = rub ? 1 : 2; $('size').max = rub ? 40 : 16; $('size').value = rub ? pen.rub : inkSize; $('sizev').textContent = +$('size').value;
-  $('ink').style.cursor = hover.last = toolCursor(); $('tip').hidden = true; rubBar(); nibInfo(); for (const b of $('tool').querySelectorAll('[data-t]')) b.setAttribute('aria-pressed', b.dataset.t === toolNow()); pane('tool'); buttons(); if (fly) flyPlace();
+  $('ink').style.cursor = hover.last = toolCursor(); $('tip').hidden = true; rubBar(); cutBar(); nibInfo(); for (const b of $('tool').querySelectorAll('[data-t]')) b.setAttribute('aria-pressed', b.dataset.t === toolNow()); pane('tool'); buttons(); if (fly) flyPlace();
 }
 // With the side panel hidden, holding a tool, pressing it again or right-clicking it opens its settings beside it: the panel itself, floating and showing this tool alone
 let fly = false; const toolNow = () => tool === 'reed' ? 'pen' : tool, noSide = () => document.body.classList.contains('noside');
@@ -2277,7 +2309,7 @@ for (const t of ['keydown', 'keyup']) on(document, t, e => {                    
 on(document, 'keydown', e => {
   if (/INPUT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'range' && !(e.target.type === 'checkbox' && (e.ctrlKey || e.metaKey))) return;
   const mod = e.ctrlKey || e.metaKey; if (draft && !live && tool === 'path') { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); endPath(false); return; } if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); unlay(); return; } }
-  const keyTool = { KeyB: 'pen', KeyQ: 'reed', KeyP: 'path', KeyE: 'erase', KeyV: 'move', KeyW: 'width', KeyA: 'edit', KeyD: 'edit' }[e.code];      // by the key's place, so an Arabic keyboard works too
+  const keyTool = { KeyB: 'pen', KeyQ: 'reed', KeyP: 'path', KeyE: 'erase', KeyV: 'move', KeyW: 'width', KeyJ: 'knife', KeyA: 'edit', KeyD: 'edit' }[e.code];      // by the key's place, so an Arabic keyboard works too
   if (!mod && !e.altKey && !e.shiftKey && !live && keyTool) { e.preventDefault(); if (keyTool === 'reed' && tool === 'reed') pickBrush(otherBrush); setTool(keyTool === 'reed' && tool === 'reed' ? 'pen' : keyTool); return; }
   if (!mod && !e.altKey && e.shiftKey && !live && e.code === 'KeyB') { e.preventDefault(); $('base').click(); say1(pen.base ? tr('الالتصاق بخط السطر يعمل في الأشكال غير المتصلة.', 'Snap to baseline is on, for forms that do not join.') : tr('أوقفت الالتصاق بخط السطر.', 'Snap to baseline is off.')); return; }
   if (!mod && !e.altKey && !live && (e.code === 'BracketLeft' || e.code === 'BracketRight') && ['pen', 'reed', 'erase', 'path'].includes(tool)) {      // [ and ] make the brush thinner and thicker, Shift in bigger steps
@@ -2321,7 +2353,7 @@ const ACTS = {
 bar.append(...Object.values(ACTS));
 function actsSoon() { if (!acts.frame) acts.frame = requestAnimationFrame(() => { acts.frame = 0; paintActs(); alignBar(); }); }
 function paintActs() {
-  const keys = acts.touch && pen.tkeys && ['path', 'move', 'edit'].includes(tool); if (keyBar.hidden === keys) { keyBar.hidden = !keys; if (!keys) keysUp(); } if (keys) keyNames();
+  const keys = acts.touch && pen.tkeys && ['path', 'move', 'edit', 'knife'].includes(tool); if (keyBar.hidden === keys) { keyBar.hidden = !keys; if (!keys) keysUp(); } if (keys) keyNames();
   const w = work.get(cur.id), b = !w || !some(cur.id) ? null : tool === 'move' && picked.size ? pickedBox(w) : tool === 'edit' && sel.size ? numFrame() : null, mode = b ? 'sel' : acts.mode;
   bar.hidden = !acts.touch || !mode || (!!live && mode !== 'offer') || (tool === 'path' && !!draft); if (bar.hidden) return;
   ACTS.copy.hidden = ACTS.dup.hidden = ACTS.del.hidden = mode !== 'sel'; ACTS.paste.hidden = mode === 'sel' && !clip; ACTS.all.hidden = mode !== 'spot' || !has(cur.id);
@@ -2350,7 +2382,7 @@ function softKey(k, down, lock) {
 }
 function keysUp() { for (const k of [...softKeys.keys()]) softKey(k, false); }
 function keyNames() {
-  const m = { path: [tr('زاوية', 'Angle'), tr('تحويل', 'Convert'), tr('النقاط', 'Points')], move: [tr('استقامة', 'Straight'), tr('نسخة', 'Copy'), tr('النقاط', 'Points')], edit: [tr('أضف', 'Add'), tr('تحويل', 'Convert'), null] }[tool];
+  const m = { path: [tr('زاوية', 'Angle'), tr('تحويل', 'Convert'), tr('النقاط', 'Points')], move: [tr('استقامة', 'Straight'), tr('نسخة', 'Copy'), tr('النقاط', 'Points')], edit: [tr('أضف', 'Add'), tr('تحويل', 'Convert'), null], knife: [tr('استقامة', 'Straight'), tr('تقسيم', 'Split'), tr('قطع', 'Cut')] }[tool];
   Object.keys(KEYS).forEach((k, i) => { softBtn[k].hidden = !m[i]; softBtn[k].lastChild.textContent = m[i] || ''; });
 }
 for (const [k, n] of [['Shift', 'Shift'], ['Alt', 'Alt'], ['Control', 'Ctrl']]) {

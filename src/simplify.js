@@ -156,3 +156,8 @@ export function soften(a, W, H, r) {
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let s = 0; for (let k = Math.max(-R, -y), e = Math.min(R, H - 1 - y); k <= e; k++) s += t[(y + k) * W + x] * g[k + R]; o[y * W + x] = (s / sum - 128) * Math.max(1, r) * 1.6 + 128; }
   return o;
 }
+
+export function splitLine(N, i, t, closed) {                       // a new point on the line, which keeps its shape
+  const P = segment(N, i, closed), mix = (a, b) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], a = mix(P[0], P[1]), b = mix(P[1], P[2]), c = mix(P[2], P[3]), d = mix(a, b), e = mix(b, c), q = mix(d, e), B = N[i], C = N[i + 1];
+  B[6] = a[0] - B[0]; B[7] = a[1] - B[1]; C[4] = c[0] - C[0]; C[5] = c[1] - C[1]; N.splice(i + 1, 0, [...q, B[2] + (C[2] - B[2]) * t, 0, d[0] - q[0], d[1] - q[1], e[0] - q[0], e[1] - q[1]]); if (closed && i + 2 === N.length - 1) { N[0][4] = C[4]; N[0][5] = C[5]; }
+}
