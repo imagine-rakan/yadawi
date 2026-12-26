@@ -9,7 +9,7 @@
     own.splice(0); syncOwn(); spent.clear(); work.clear(); store.clear(); show(L('ا')); draw(L('ا'), line([84, 30], [86, 60], [85, 90])); draw(dot, line([85, 70])); show(L('ا'));
     try { await f(); out.push([name, '']); } catch (e) { out.push([name, e.stack.split('\n').slice(0, 2).join(' ')]); }
   };
-  await loaded; pen.langs = [];
+  await loaded; pen.langs = []; const mode = m => { pen.alltools = m !== 'simple'; pen.full = m === 'full'; layout(); }; mode(__MODE__);      // all, full or simple
 
   await test('a letter traced before the page closed is used again, until its drawing changes', async () => {
     const c = L('د'); draw(c, line([20, 30], [60, 70])); const g = glyph(c); traced.delete(c.id); const fake = { ...g, adv: 999 }; kept.set(c.id, { ...kept.get(c.id), g: fake });
@@ -273,14 +273,15 @@
     send('pointerdown', 80, 50); send('pointerup', 80, 50); eq(work.get(c.id).strokes.find(s => s.loops).loops[0].nodes.length, 6, 'a press adds a point'); undo();
     show(L('س')); placeComp(c); const a = look(L('س')), r = carve(tidy(), [0, 75], [200, 76], 'ink'); eq([r.n, r.comp].join(), '0,true', 'a component is left alone'); eq(look(L('س')), a, 'as it was'); setTool('pen');
   });
-  await test('the layouts: switching them and the screens keeps the drawing, the letter and a board one can draw on', async () => {
-    const c = L('ا'), k0 = ui, fine = m => eq([look(c), cur === c, $('ink').width > 50, scale > 0 && Number.isFinite(view.x + view.y), $('tiles').querySelectorAll('.tile').length > 50].join(), [was, true, true, true, true].join(), m);
+  await test('the views: switching them and the screens keeps the drawing, the letter and a board one can draw on', async () => {
+    const c = L('ا'), fine = m => eq([look(c), cur === c, $('ink').width > 50, scale > 0 && Number.isFinite(view.x + view.y), $('tiles').querySelectorAll('.tile').length > 50].join(), [was, true, true, true, true].join(), m);
     draw(c, solid(box4(60, 50, 110, 100))); show(c); const was = look(c);
-    for (const k of ['a', 'b', 'c', 'a']) { setUi(k); for (const v of ['letters', 'help', 'draw']) { setPage(v); fine(k + ' ' + v); } }
+    for (const k of ['simple', 'all', 'full', 'simple', 'full']) { mode(k); for (const v of ['letters', 'help', 'draw']) { setPage(v); fine(k + ' ' + v); eq([document.body.classList.contains('easy'), document.body.classList.contains('full')].join(), [k === 'simple', k === 'full' && v === 'draw'].join(), k + ' on ' + v); } }
+    $('full').click(); eq([pen.full, document.body.classList.contains('full')].join(), 'false,false', 'the button leaves full screen'); setTool('knife'); $('alltools').click(); eq([isEasy(), toolNow()].join(), 'true,pen', 'fewer tools'); $('alltools').click(); eq(isEasy(), false, 'all of them again');
     setPage('letters'); $('tiles').querySelector(`[data-id="${CSS.escape(L('س').id)}"]`).click(); eq([nowPage, cur.id].join(), ['draw', L('س').id].join(), 'a tile opens its letter'); show(c);
     setTool('pen'); setPage('letters'); document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE', key: 'e', bubbles: true })); eq(tool === 'erase', false, 'keys that draw rest on the other screens'); setPage('draw');
     setTool('move'); picked.clear(); redraw(); await wait(60); eq(getComputedStyle($('selbar')).display, 'none', 'no bar with nothing chosen'); pickAll(); redraw(); for (let i = 0; i < 40 && !document.body.classList.contains('chosen'); i++) await wait(50); eq(getComputedStyle($('selbar')).display, 'flex', 'a bar for what is chosen'); picked.clear(); setTool('pen');
-    for (const b of document.querySelectorAll('#tool [data-t], #tool [data-p], #letterrows button')) { b.click(); } pane('tool'); setTool('pen'); fine('after every tool'); setUi(k0);
+    for (const b of document.querySelectorAll('#tool [data-t], #tool [data-p], #letterrows button')) { b.click(); } pane('tool'); setTool('pen'); fine('after every tool'); mode(__MODE__);
   });
   await fetch('/', { method: 'POST', body: JSON.stringify(out) });
 })();

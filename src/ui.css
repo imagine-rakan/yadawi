@@ -1,5 +1,5 @@
 
-/* ===== the shell: one screen at a time, in three layouts ===== */
+/* ===== the shell: one screen at a time ===== */
 :root{--h:56px;--sel:#e8effe;--selt:#1f4fd8;--selh:#d9e4fd;--field:#fff}
 :root[data-theme=dark]{--page:#12141b;--field:#171a23;--sel:#1c2a4d;--selt:#8fb4ff;--selh:#24355f}
 html{scroll-padding-top:calc(var(--h) + 12px)}
@@ -11,8 +11,7 @@ header>*{display:flex;align-items:center;gap:4px;height:100%}#hbar{justify-conte
 #steps button[aria-current]{color:var(--text);font-weight:600}#steps button[aria-current]::after{content:"";position:absolute;inset:auto 8px -1px;height:2px;background:var(--accent)}
 #hbar button:not(.go){width:auto;min-height:40px;padding:0 10px!important;gap:8px;background:none;color:var(--mute);font-size:14px;white-space:nowrap}#hbar button:not(.go):hover:enabled{background:var(--soft);color:var(--text)}#hbar .ic{width:20px;height:20px}#morebtn .ic{stroke-width:3.2}
 #hbar .go,.go{min-height:40px;padding:0 20px;border-radius:8px;font-size:14px;margin-inline-start:6px;white-space:nowrap}.go:active{transform:none}
-body[data-page=try] #make{display:none}html:not([data-ui=c]) #alltools{display:none}
-#uisw{display:flex;gap:2px;padding:3px;border-radius:9px;background:var(--soft)}#uisw button{width:30px;min-height:28px;padding:0;border-radius:7px;background:none;color:var(--mute);font-size:13px;font-weight:600;justify-content:center}#uisw button[aria-pressed=true]{background:var(--blue);color:#fff}
+body[data-page=try] #make{display:none}#hbar #alltools{background:var(--sel);color:var(--selt);font-weight:600;margin-inline-end:6px}#hbar #alltools:hover{background:var(--selh)!important;color:var(--selt)!important}body:not(.easy) #hbar #alltools{background:none;color:var(--mute);font-weight:500}body:not([data-page=draw]) #alltools,body.full #hbar #alltools{display:none}
 /* screens */
 #draw{height:0;padding:0}#board,#result,#tryempty,#help,footer,.intro p{display:none}
 body[data-page=letters] #board,body[data-page=help] #help,body[data-page=help] footer{display:block}body[data-page=help] #help{display:grid}
@@ -44,7 +43,7 @@ body.fly #ownbar:not([hidden]){display:flex}
 /* live preview */
 #livebox{padding:12px 16px 14px;border:0;background:var(--paper)}#livebox.off{display:none}#livetry{background:none;padding:0;border-radius:6px}
 .menu [for=file]{position:relative}.menu kbd{margin-inline-start:auto}.menu hr{margin:4px 0}
-#moremenu #theme,#moremenu #lang{width:100%;padding:4px 10px;border-radius:8px;font-size:15px;font-weight:500;justify-content:flex-start}#moremenu #uisw{margin:0 0 6px}#moremenu #uisw button{flex:1;width:auto;min-height:40px}
+#moremenu #theme,#moremenu #lang{width:100%;padding:4px 10px;border-radius:8px;font-size:15px;font-weight:500;justify-content:flex-start}
 @media(min-width:901px){#moremenu [data-menu]{display:none}}
 #toasts{position:fixed;inset:auto 0 24px;z-index:60;margin:auto;width:min(560px,calc(100vw - 24px))}body[data-page=draw] #toasts{bottom:100px}#toasts>div{box-shadow:0 8px 28px #0003}#cheer{justify-self:center;font-weight:500}#status{padding:8px 14px;margin:0}#status progress{flex:1 1 100%}
 /* the strip of letters */
@@ -67,28 +66,26 @@ body[data-page=try] #result{display:grid;grid-template-columns:minmax(0,1fr) 300
 #mode{margin:0;padding:3px;border-radius:10px;background:var(--soft)}#mode button{min-height:38px;border-radius:8px;font-size:14px}#mode button[aria-pressed=true]{background:var(--paper);color:var(--selt)}#mode .ic{width:18px;height:18px}#spacebox{background:var(--softer);border:1px solid var(--line)}
 body[data-page=try] #result[hidden]+#tryempty{display:grid;place-content:center;justify-items:center;gap:18px;min-height:calc(100svh - var(--h));text-align:center}#help h2{font-size:17px}#help{background:none}
 
-/* ===== A, and C with all its tools ===== */
+/* ===== all the tools ===== */
 .studio{grid-template:"rail cap panel" 52px "rail paper panel" minmax(0,1fr) "rail paper live" auto "strip strip strip" 80px/72px minmax(0,1fr) 288px;column-gap:1px}
 #stepbox,#livebox{border-top:1px solid var(--line)}
 body.noside .studio{grid-template:"rail cap" 52px "rail paper" minmax(0,1fr) "rail live" auto "strip strip" 80px/72px minmax(0,1fr)}
 @media(min-width:901px){body:not(.noside):not(.easy) #tool [data-p],body:not(.noside):not(.easy) #tool .cut{display:none}body:not(.noside):not(.easy) #livebox{display:grid;grid-template-columns:1fr auto;gap:2px}body:not(.noside):not(.easy) #livebox.off{display:none}body:not(.noside) #livecap{display:block;font-size:13px;font-weight:600}body:not(.noside):not(.easy) #livebig{grid-area:1/2;min-height:28px}body:not(.noside) #livetry{grid-column:1/-1;width:100%;min-height:96px;text-align:center}body:not(.noside) #livehint{grid-column:1/-1}}
-body.full .studio{inset:0;z-index:30;grid-template-rows:52px minmax(0,1fr) auto 0}body.full .sheet{display:contents}body.full #stepbox{display:none}
-body.full .tools{max-height:none}
 
-/* ===== B: the board is the window ===== */
-[data-ui=b] body[data-page=draw] header{position:fixed;inset:0 0 auto;height:76px;padding:0 16px;border:0;background:none;pointer-events:none}
-[data-ui=b] body[data-page=draw] header>*{height:52px;pointer-events:auto;width:max-content;padding:0 8px;border:1px solid var(--line);border-radius:14px;background:var(--paper);box-shadow:0 4px 18px #00000014}[data-ui=b] body[data-page=draw] #hstart{padding-inline-start:14px}[data-ui=b] body[data-page=draw] #hbar{justify-self:end}
-[data-ui=b] body[data-page=draw] #steps button[aria-current]::after{bottom:0}[data-ui=b] #hist{margin:0;padding-inline-end:6px;border-inline-end:1px solid var(--line)}[data-ui=b] #hbar #hist button{width:38px;padding:0!important}[data-ui=b] #letterbtn{margin:0}[data-ui=b] body:not([data-page=draw]) :is(#hist,#letterbtn){display:none}
-[data-ui=b] body.noside .studio{inset:0;background:var(--paper);grid-template:"cap" 76px "paper" minmax(0,1fr) "rail" 100px/minmax(0,1fr)!important}
-[data-ui=b] .cap{display:none}[data-ui=b] #stepbox{display:contents}[data-ui=b] :is(#strip,#allbtn,#side,#full){display:none}
-[data-ui=b] #stepbox:not(#x) :is(#prev,#next){position:absolute;z-index:5;top:30%;width:48px;height:48px;border:1px solid var(--line);border-radius:12px;background:var(--paper);box-shadow:0 4px 18px #00000014}[data-ui=b] #prev{inset-inline-start:16px}[data-ui=b] #next{inset-inline-end:16px}
-[data-ui=b] #tool{display:flex;flex-direction:row;justify-self:center;align-self:center;max-width:calc(100% - 24px);height:74px;padding:7px;gap:2px;border:1px solid var(--line);border-radius:16px;box-shadow:0 4px 18px #00000014;overflow:auto hidden}[data-ui=b] #tool button{min-width:64px;min-height:58px;padding-inline:6px;white-space:nowrap}[data-ui=b] #tool .cut{width:1px;height:auto;margin:8px 4px}
-[data-ui=b] body.fly .tools{width:320px;padding-top:0;inset-inline:auto}[data-ui=b] #tool button[aria-expanded]::before{display:none}
-[data-ui=b] #livebox{position:absolute;z-index:4;bottom:16px;inset-inline-end:16px;width:210px;min-height:74px;padding:6px 10px;border:1px solid var(--line);border-radius:14px;box-shadow:0 4px 18px #00000014}[data-ui=b] #livehint{font-size:12.5px;line-height:1.6}[data-ui=b] #livebig{width:32px}
-[data-ui=b] #tkeybar{left:76px}
-@media(min-width:901px) and (max-width:1240px){[data-ui=b] #tool button{min-width:54px;font-size:11.5px}[data-ui=b] #livebox{width:150px}[data-ui=b] #livebig{display:none}[data-ui=b] #hbar :is(#viewbtn,#filebtn) span,[data-ui=b] .brand{display:none}[data-ui=b] #steps button{padding-inline:12px}}
+/* ===== full screen: the board is the window and the tools float ===== */
+body.full[data-page=draw] header{position:fixed;inset:0 0 auto;height:76px;padding:0 16px;border:0;background:none;pointer-events:none}
+body.full[data-page=draw] header>*{height:52px;pointer-events:auto;width:max-content;padding:0 8px;border:1px solid var(--line);border-radius:14px;background:var(--paper);box-shadow:0 4px 18px #00000014}body.full[data-page=draw] #hstart{padding-inline-start:14px}body.full[data-page=draw] #hbar{justify-self:end}
+body.full[data-page=draw] #steps button[aria-current]::after{bottom:0}body.full #hist{margin:0;padding-inline-end:6px;border-inline-end:1px solid var(--line)}body.full #hbar #hist button{width:38px;padding:0!important}body.full #letterbtn{margin:0}
+body.full.noside .studio{inset:0;background:var(--paper);grid-template:"cap" 76px "paper" minmax(0,1fr) "rail" 100px/minmax(0,1fr)!important}
+body.full .cap{display:none}body.full #stepbox{display:contents}body.full :is(#strip,#allbtn,#side){display:none}body.full #hbar #win button{width:38px;padding:0!important}
+body.full #stepbox:not(#x) :is(#prev,#next){position:absolute;z-index:5;top:30%;width:48px;height:48px;border:1px solid var(--line);border-radius:12px;background:var(--paper);box-shadow:0 4px 18px #00000014}body.full #prev{inset-inline-start:16px}body.full #next{inset-inline-end:16px}
+body.full #tool{display:flex;flex-direction:row;justify-self:center;align-self:center;max-width:calc(100% - 24px);height:74px;padding:7px;gap:2px;border:1px solid var(--line);border-radius:16px;box-shadow:0 4px 18px #00000014;overflow:auto hidden}body.full #tool button{min-width:64px;min-height:58px;padding-inline:6px;white-space:nowrap}body.full #tool .cut{width:1px;height:auto;margin:8px 4px}
+body.full.fly .tools{width:320px;padding-top:0;inset-inline:auto}body.full #tool button[aria-expanded]::before{display:none}
+body.full #livebox{position:absolute;z-index:4;bottom:16px;inset-inline-end:16px;width:210px;min-height:74px;padding:6px 10px;border:1px solid var(--line);border-radius:14px;box-shadow:0 4px 18px #00000014}body.full #livehint{font-size:12.5px;line-height:1.6}body.full #livebig{width:32px}
+body.full #tkeybar{left:76px}
+@media(min-width:901px) and (max-width:1240px){body.full #tool button{min-width:54px;font-size:11.5px}body.full #livebox{width:150px}body.full #livebig{display:none}body.full #hbar :is(#viewbtn,#filebtn) span{display:none}body.full #steps button{padding-inline:12px}}
 
-/* ===== C: one letter at a time ===== */
+/* ===== simple: one letter at a time ===== */
 body.easy .studio{padding:22px 28px 0;background:var(--softer);column-gap:0;grid-template:"info paper paper live" minmax(0,1fr) "panel paper paper live" minmax(0,1fr) "prev tool hist next" 92px/minmax(200px,1fr) minmax(0,min(27vw,380px)) minmax(0,min(27vw,380px)) minmax(200px,1fr)}
 body.easy :is(.cap,#stepbox){display:contents}body.easy :is(#letterbtn,#win,#strip,#allbtn,#redo,#hud,#livecap,#livebig,#livegrip,#toolname,#letterrows){display:none}
 body.easy #paper{border:1px solid var(--line);border-radius:16px}
@@ -103,9 +100,9 @@ body.easy #make{display:none}
 /* ===== tablets held upright, and phones ===== */
 @media(max-width:900px){
   header{grid-template-columns:auto 1fr auto;padding:0 10px;gap:6px}#hstart{gap:0}.brand,#viewbtn,#filebtn{display:none}#steps{justify-content:center}#steps button{padding:0 12px;font-size:14px}header nav button{display:inline-flex}
-  body.noside .studio{background:var(--paper)}.cap{padding:0 14px}#full,#side{display:none}
+  body.noside .studio{background:var(--paper)}.cap{padding:0 14px}#side{display:none}
   body.noside .studio{grid-template:"cap" 48px "paper" minmax(0,1fr) "live" auto "panel" 56px "rail" 66px "strip" 72px/minmax(0,1fr)}
-  #tool,[data-ui=b] #tool{display:flex;flex-direction:row;gap:0;padding:4px 6px;border-top:1px solid var(--line);overflow:auto hidden}#tool button{flex:1 0 56px;min-height:56px;padding-inline:4px;font-size:12px;white-space:nowrap}#tool .cut{display:block!important;width:1px;height:auto;margin:10px 3px}
+  #tool,body.full #tool{display:flex;flex-direction:row;gap:0;padding:4px 6px;border-top:1px solid var(--line);overflow:auto hidden}#tool button{flex:1 0 56px;min-height:56px;padding-inline:4px;font-size:12px;white-space:nowrap}#tool .cut{display:block!important;width:1px;height:auto;margin:10px 3px}
   body.noside:not(.fly) .tools{display:block;padding:3px 14px;border-top:1px solid var(--line);overflow:hidden}body.noside:not(.fly) .tools>:not(#p-tool),body.noside:not(.fly) #p-tool>:not(.size,#brushes,#movehint){display:none}
   body.noside:not(.fly) #p-tool{display:flex;align-items:center;height:50px;gap:12px}body.noside:not(.fly) #p-tool .size{flex:1}body.noside:not(.fly) #movehint{max-height:44px;overflow:hidden;font-size:12.5px;line-height:1.75}
   body.noside:not(.fly) #brushes>*{display:none}body.noside:not(.fly) #brushes>[aria-pressed=true]{display:flex;width:auto;min-height:42px;padding:4px 10px;gap:8px}body.noside:not(.fly) #brushes>[aria-pressed=true] span{display:none}
@@ -115,13 +112,13 @@ body.easy #make{display:none}
   body[data-page=draw] #toasts{bottom:204px}
   .tabs{gap:18px}#bar button{flex:1 1 auto}#bar .count{flex-basis:100%}#tilehome #tiles:has(.lcard){grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
   body[data-page=try] #result{grid-template-columns:minmax(0,1fr)}#tryside{border:0;border-top:1px solid var(--line)}
-  /* B */
-  [data-ui=b] body[data-page=draw] header{grid-template-columns:auto 1fr auto;height:64px;padding:0 8px}[data-ui=b] body[data-page=draw] header>*{height:48px;padding:0 4px}[data-ui=b] body[data-page=draw] #hstart{display:none}[data-ui=b] body[data-page=draw] #steps{justify-self:start}[data-ui=b] body[data-page=draw] header{grid-template-columns:1fr auto}
-  [data-ui=b] body.noside .studio{grid-template:"top" 64px "cap" 48px "paper" minmax(0,1fr) "live" auto "rail" 88px/minmax(0,1fr)!important}[data-ui=b] .cap{display:flex}[data-ui=b] #hist{border:0;padding:0;margin-inline-start:auto}[data-ui=b] body:not(.fly) .tools{display:none!important}
-  [data-ui=b] #tool{justify-self:center;height:70px;padding:5px;border:1px solid var(--line)}[data-ui=b] #livebox{position:relative;inset:auto;width:auto;min-height:0;margin:0 12px;padding:2px 12px}[data-ui=b] #stepbox:not(#x) :is(#prev,#next){width:40px;height:44px}[data-ui=b] #prev{inset-inline-start:8px}[data-ui=b] #next{inset-inline-end:8px}[data-ui=b] #tkeybar{left:54px}[data-ui=b] body[data-page=draw] #toasts{bottom:104px}[data-ui=b] body.fly .tools{inset-inline:8px;width:auto;max-width:420px;margin-inline:auto}
-  /* C */
+  /* full screen */
+  body.full[data-page=draw] header{grid-template-columns:auto 1fr auto;height:64px;padding:0 8px}body.full[data-page=draw] header>*{height:48px;padding:0 4px}body.full[data-page=draw] #hstart{display:none}body.full[data-page=draw] #steps{justify-self:start}body.full[data-page=draw] header{grid-template-columns:1fr auto}
+  body.full.noside .studio{grid-template:"top" 64px "cap" 48px "paper" minmax(0,1fr) "live" auto "rail" 88px/minmax(0,1fr)!important}body.full .cap{display:flex}body.full #hist{border:0!important;padding:0!important;margin-inline-start:auto!important}body.full:not(.fly) .tools{display:none!important}
+  body.full #tool{justify-self:center;height:70px;padding:5px;border:1px solid var(--line)}body.full #livebox{position:relative;inset:auto;width:auto;min-height:0;margin:0 12px;padding:2px 12px}body.full #stepbox:not(#x) :is(#prev,#next){width:40px;height:44px}body.full #prev{inset-inline-start:8px}body.full #next{inset-inline-end:8px}body.full #tkeybar{left:54px}body.full[data-page=draw] #toasts{bottom:104px}body.full.fly .tools{inset-inline:8px;width:auto;max-width:420px;margin-inline:auto}
+  /* simple */
   body.easy .studio{padding:10px 14px 8px;grid-template:"info info" auto "paper paper" minmax(0,1fr) "live live" auto "panel panel" 48px "tool hist" 56px "prev next" 60px/1fr 1fr}
   body.easy #ginfo{padding:0 0 8px;display:grid;grid-template-columns:1fr auto;align-items:baseline}#ginfo h2{grid-row:1;font-size:24px!important}#ginfo #gsub{grid-column:1/-1;font-size:13px}body.easy .tools{padding:0}body.easy #livebox{padding:4px 0;gap:0}body.easy #livebox:not(.off) #livecap{display:none}body.easy #livetry{min-height:0;height:60px!important;overflow:hidden}body.easy #tool{border:0;justify-self:start}body.easy #tool button{flex:none;min-width:0}body.easy #hist{justify-self:end;margin:0}body.easy .steps{gap:0}
 }
-@media(min-width:600px) and (max-width:900px){.brand,[data-ui=b] body[data-page=draw] #hstart{display:flex}[data-ui=b] body[data-page=draw] header{grid-template-columns:auto 1fr auto}[data-ui=b] body[data-page=draw] #steps{justify-self:center}}
-@media(max-width:480px){header{padding:0 6px;gap:2px}#steps button{padding:0 8px;font-size:13px}#hbar .go{padding:0 12px;font-size:13px;margin-inline-start:2px}#hbar button:not(.go){padding:0 6px!important}#alltools{font-size:12.5px!important}#cform{font-size:13px!important}body.easy :is(#tool,#hist) button{padding:0 10px!important;gap:6px}#tilehome #tiles:has(.lcard){grid-template-columns:minmax(0,1fr)}[data-ui=b] body[data-page=draw] #steps button{padding:0 7px}[data-ui=b] #morebtn{width:36px}}
+@media(min-width:600px) and (max-width:900px){.brand,body.full[data-page=draw] #hstart{display:flex}body.full[data-page=draw] header{grid-template-columns:auto 1fr auto}body.full[data-page=draw] #steps{justify-self:center}}
+@media(max-width:480px){header{padding:0 6px;gap:2px}#steps button{padding:0 8px;font-size:13px}#hbar .go{padding:0 12px;font-size:13px;margin-inline-start:2px}#hbar button:not(.go){padding:0 6px!important}#alltools{font-size:12.5px!important}#cform{font-size:13px!important}body.easy :is(#tool,#hist) button{padding:0 10px!important;gap:6px}#tilehome #tiles:has(.lcard){grid-template-columns:minmax(0,1fr)}body.full[data-page=draw] #steps button{padding:0 7px}body.full #morebtn{width:36px}}

@@ -7,7 +7,7 @@
 <meta name="description" content="ارسم الحروف العربية أونلاين أو على ورقة PDF، واحصل على ملف خط جاهز للاستخدام.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2310131a'/%3E%3Cpath d='M16 7l9 9-9 9-9-9z' fill='%23ffd21e'/%3E%3C/svg%3E">
 <meta name="color-scheme" content="light dark">
-<script>{let t;try{t=localStorage.getItem('khat-theme')}catch{}let l=new URLSearchParams(location.search).get('lang');try{l=l||localStorage.getItem('khat-lang')}catch{}if(l=='en'){document.documentElement.lang='en';document.documentElement.dir='ltr'}let u=new URLSearchParams(location.search).get('ui');try{u=u||localStorage.getItem('khat-ui')}catch{}document.documentElement.dataset.ui=/^[abc]$/.test(u)?u:'a';document.documentElement.dataset.theme=t||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}</script>
+<script>{let t;try{t=localStorage.getItem('khat-theme')}catch{}let l=new URLSearchParams(location.search).get('lang');try{l=l||localStorage.getItem('khat-lang')}catch{}if(l=='en'){document.documentElement.lang='en';document.documentElement.dir='ltr'}document.documentElement.dataset.theme=t||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}</script>
 <link rel="preload" as="font" type="font/woff2" href="assets/arabic-11515cebe3.woff2" crossorigin>
 <style>@font-face{font-family:Alexandria;font-weight:100 900;font-display:swap;src:url(assets/arabic-11515cebe3.woff2) format("woff2");unicode-range:U+0600-06FF,U+0750-077F,U+200C-200E,U+2010-2011,U+FB50-FDFF,U+FE70-FEFF}@font-face{font-family:Alexandria;font-weight:100 900;font-display:swap;src:url(assets/latin-528a7fd1a0.woff2) format("woff2");unicode-range:U+0000-00FF,U+2000-206F}:root{color-scheme:light;--blue:#1f4fd8;--deep:#1a3fb0;--sun:#ffd21e;--ink:#12141a;--mute:#5a6272;--line:#e3e6ec;--text:#10131a;--page:#fff;--paper:#fff;--soft:#f2f3f6;--softer:#f7f8fa;--hover:#e8eaf0;--field:#fff;--accent:#1f4fd8;--sel:#12141a;--selt:#fff;--selh:#2b303c;--warn:#fff3c4;--note:#e8f0ff;--has:#fff8d6;--hasb:#e6b800;--todo:#8a5a00;--danger:#b3261e;--dangerbg:#fde7e5;--res:#f7f8fa;--rest:#10131a;--chip:#ffffff8c}
 :root[data-theme=dark]{color-scheme:dark;--deep:#1c3f99;--mute:#a6aec0;--line:#333949;--text:#eef1f8;--page:#0d0f15;--paper:#171a23;--soft:#262b38;--softer:#1e222d;--hover:#343b4c;--field:#0d0f15;--accent:#82adff;--sel:#f3f5fa;--selt:#12141a;--selh:#fff;--warn:#3a3010;--note:#1a2a50;--has:#332c0e;--hasb:#a88600;--todo:#ffcf5c;--danger:#ff8f86;--dangerbg:#45201d;--res:#15171e;--rest:#eef1f8;--chip:#ffffff17}
@@ -33,7 +33,6 @@ nav{display:flex}                                        /* separate boxes, or t
 nav a:hover{background:var(--soft)}
 .brand{padding-inline-start:0;display:flex}
 #word{height:40px;width:auto;overflow:visible}
-
 #draw{padding-block:0 clamp(24px,3vw,40px)}
 body.drop #draw{background:var(--note)}
 #draw{overflow-x:clip}
@@ -146,7 +145,6 @@ kbd{font:600 12px/1.6 Alexandria,sans-serif;border:1px solid currentColor;border
 #more output{min-width:3.2em;color:var(--mute);font-size:13px}
 #more button{font-size:14px}
 #pressure{accent-color:var(--accent)}
-
 #board{padding-block:36px 40px}
 #board h2{font-size:clamp(24px,2.400vw,32px);font-weight:800}
 .lead{color:var(--mute);margin-bottom:14px}
@@ -167,7 +165,6 @@ kbd{font:600 12px/1.6 Alexandria,sans-serif;border:1px solid currentColor;border
 .tile[aria-current=true]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
 #backbox{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;justify-content:space-between;background:var(--softer);border-radius:14px;padding:12px 16px;margin-bottom:14px;font-size:14px}
 #saved{flex:1 1 320px;color:var(--mute);line-height:1.7}
-
 #result{background:var(--res);color:var(--rest);padding-block:clamp(28px,4vw,52px)}
 .top{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;align-items:center}
 .top h2{font-size:clamp(26px,3vw,36px);font-weight:800}
@@ -185,7 +182,6 @@ kbd{font:600 12px/1.6 Alexandria,sans-serif;border:1px solid currentColor;border
 .chips button:hover{background:var(--paper)}
 #miss{margin-top:14px;font-size:15px}
 #miss button{min-height:36px;padding:2px 12px;margin:3px;background:var(--chip)}
-
 #help{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px clamp(24px,5vw,72px);padding-block:clamp(32px,4vw,60px);background:var(--softer)}
 #help p{color:var(--mute);margin-top:6px}
 footer{background:var(--field);border-top:1px solid var(--line);text-align:center;padding:14px 16px}
@@ -209,16 +205,10 @@ footer svg{width:22px;height:22px;fill:#ff5a6e}
 .count u{display:block;height:100%;width:0;background:var(--blue)}
 .go{background:var(--blue);color:#fff;font-weight:600;min-height:52px;padding-inline:24px}
 .go:hover:enabled{background:var(--deep)}
-body.full{overflow:hidden}
-body.full .studio{position:fixed;inset:0;z-index:9;border-radius:0;grid-template-rows:minmax(0,1fr)}
-body.full .sheet{display:flex;flex-direction:column}
-body.full #paper{flex:1;aspect-ratio:auto!important;max-height:none}
-body.full .tools{max-height:none}
 @media(max-width:900px){
   .intro{grid-template-columns:minmax(0,1fr);gap:12px}.intro #word{grid-column:1;grid-row:1;max-width:300px}
   .studio,body.noside .studio{grid-template-columns:minmax(0,1fr)}#paper{max-height:72svh}
   .tools{border:0;border-top:1px solid var(--line);max-height:none}
-  body.full .studio{grid-template-rows:minmax(0,1fr) auto auto}body.full .tools{max-height:34svh}
 }
 @media(max-width:620px){
   #nuqta{width:24px;height:24px}#cheer{font-size:13px}.count>b,.count>span{display:none}
@@ -256,7 +246,6 @@ footer p{font-size:13px;color:var(--mute);margin-top:2px}
 #pathbox p,#rubbox p,#knifebox p{margin:10px 0}.pathacts{display:grid;grid-template-columns:1fr 1fr;gap:8px}#pathpop{grid-column:1/-1}#slackbox{display:flex;align-items:center;gap:10px}#slackbox input{flex:1;min-width:0}
 #syncbox .chk{display:flex;gap:8px;align-items:center;min-height:44px;font-size:14px}#syncbox .chk input{flex:none}
 #syncbox{background:var(--softer);border-radius:12px;padding:4px 12px;margin-bottom:10px}
-body.full #livebox{flex:none}
 @media(max-width:620px){#livebox{padding-inline:10px;gap:8px;font-size:13px}}
 #langs{display:grid;gap:10px;margin-bottom:16px}#langs p{color:var(--mute);font-size:15px;max-width:60ch}#langs div{display:flex;flex-wrap:wrap;gap:6px}
 #langs button{font-size:15px;min-height:44px}#langs button[aria-pressed=true]{background:var(--blue);color:#fff}
@@ -290,11 +279,8 @@ body.full #livebox{flex:none}
 #piecebar button[aria-pressed=true]{background:var(--sel);color:var(--selt)}
 #tool button.jnudge{animation:jnudge 1.2s 2}@keyframes jnudge{50%{background:var(--hover);color:var(--accent)}}
 .tools #joinraw.seg.kinds{grid-template-columns:repeat(2,minmax(0,1fr))}
-
 @media(min-width:901px){body.noside .studio{grid-template-columns:minmax(0,1fr) 72px}}body.noside .tools{display:none}#side[aria-pressed=true]{background:var(--blue);color:#fff}
-
 .looks{display:grid;gap:6px;margin:8px 0}.lookrow{display:flex;align-items:center;gap:8px}.lookrow>span{flex:1;font-size:13px;color:var(--mute,inherit)}.tools .seg.look{grid-template-columns:repeat(3,40px);border-radius:12px;padding:3px}.tools .seg.look button{min-height:34px;padding:4px;justify-content:center}.looks[hidden]{display:none}
-
 /* the tools stand beside the board and stay there when the panel is hidden */
 #tool{display:flex;flex-direction:column;gap:2px;padding:10px 6px;border-inline-start:1px solid var(--line)}
 #tool button{flex-direction:column;gap:2px;padding:7px 2px 5px;min-height:54px;font-size:13px;line-height:1.5;background:none;color:var(--mute)}
@@ -331,7 +317,6 @@ body.full #livebox{flex:none}
 @container (max-width:780px){#align{order:3}}@media(max-width:620px){#align{width:100%;justify-content:center}#align button{flex:1;max-width:32px}.cap .move{order:4}}
 @media(max-width:620px){.cap{flex-wrap:wrap;padding-bottom:4px}.cap .steps{margin-inline-start:auto}.cap .move{order:3;width:100%;justify-content:space-between;margin:0}.move .sq,.move .wide{width:42px}.steps button{padding-inline:10px}}
 .card{padding:10px 12px}.card #few{padding-inline:10px;font-size:14px}.card .chk{font-size:13px;gap:6px}
-
 #strokebox{margin:0}#strokebox .seg.look{grid-template-columns:repeat(3,40px)}#strokebox .seg.look button{min-height:34px}#strokebox .looks{margin:2px 0}
 .menu #wipe{padding-inline-start:44px}.menu #wipe.sure{padding-inline:10px}
 #upmbox{display:grid;grid-template-columns:1fr auto auto;gap:6px;padding:0 10px 6px}#upmbox label{grid-column:1/-1;padding:0;min-height:32px;gap:6px;background:none}#upmbox input{width:100%;min-width:0;min-height:40px;box-sizing:border-box;text-align:center;font:inherit;color:inherit;background:var(--soft);border:1px solid var(--line);border-radius:8px}#upmbox button{width:auto;min-height:40px;padding:4px 12px;background:var(--soft);font-size:14px}
@@ -356,7 +341,7 @@ body.full #livebox{flex:none}
 /* the live preview, made taller by its edge or its button */
 #livebig{flex:none;width:44px;min-height:44px;padding:0;background:none}#livebig:hover{background:var(--soft)}#livebig[aria-pressed=true] .ic{transform:rotate(180deg)}#livebox.big{align-items:flex-start;padding-top:10px}
 #livegrip{position:absolute;inset:-9px 0 auto;height:18px;z-index:4;cursor:ns-resize;touch-action:none}#livegrip::after{content:"";position:absolute;left:50%;top:6px;width:44px;height:5px;margin-left:-22px;border-radius:9px;background:var(--mute);opacity:.6}#livegrip:hover::after{opacity:1;background:var(--accent)}
-@media(min-width:901px){body:not(.full) #paper{max-height:max(220px,calc(100svh - 236px - var(--livex,0px)))}}body.full #paper{min-height:0}
+@media(min-width:901px){body:not(.full) #paper{max-height:max(220px,calc(100svh - 236px - var(--livex,0px)))}}
 @media(max-width:900px){body:not(.full) #livegrip{inset:auto 0 -9px}}
 @media(max-width:620px){#livebox.big{flex-wrap:wrap}#livebox.big .chk{flex:1}#livebox.big #livetry{order:3;flex:1 0 100%}}
 /* with the panel hidden, a tool's settings float beside it */
@@ -369,7 +354,6 @@ body.fly .tools{display:flex;position:absolute;z-index:7;inset-inline-end:82px;w
 .tools.pop{animation:pop .2s cubic-bezier(.2,.9,.3,1.15)}@keyframes pop{from{opacity:0;transform:scale(.86)}}
 @media(max-width:900px){body.fly .tools{inset-inline:8px;width:auto;max-width:420px;margin-inline:auto}#tool button[aria-expanded]::before{inset-inline-start:50%;top:-23px;margin:0;margin-inline-start:-7px;transform:rotate(-45deg)}html[dir=ltr] #tool button[aria-expanded]::before{transform:rotate(-45deg)}}
 .tools>#flyhead{max-width:none}
-
 #quick{position:absolute;left:12px;bottom:10px;z-index:4;display:none;align-items:center;gap:6px;padding:4px;border-radius:14px;background:var(--card,var(--soft));box-shadow:0 4px 18px #0003}
 body.noside #quick:not([hidden]){display:flex}#quicklook{display:flex;gap:6px}#quicklook[hidden]{display:none}#quick .seg{display:flex;padding:0;background:none;gap:2px;width:auto}#quick .seg+.seg{border-inline-start:1px solid var(--line,#8884);padding-inline-start:6px;border-radius:0}
 #quick button{width:40px;min-height:40px;padding:0;border-radius:10px;justify-content:center;background:none;color:inherit}#quick button[aria-pressed=true]{background:var(--sel);color:var(--selt)}#quick>button{background:var(--soft)}
@@ -401,7 +385,6 @@ body:not([data-pane=tool]) #tool [data-t][aria-pressed=true]{background:none;col
 .ph{margin:0;font-size:16px}
 @media(max-width:900px){#tool .cut{height:auto;width:1px;margin:8px 0}}
 @media(max-width:560px){#tool{padding-inline:4px;grid-template-columns:repeat(5,minmax(0,1fr))}#tool .cut{display:none}#tool button{font-size:12px;padding-inline:0;min-height:48px}}
-
 /* finding glyphs */
 #finder{position:fixed;inset:12px auto 12px 12px;margin:0;width:min(440px,calc(100vw - 24px));height:auto;max-height:none;padding:14px 16px;border:1px solid var(--line);border-radius:16px;background:var(--paper);color:var(--text);box-shadow:0 18px 50px #0000004d;z-index:40;display:flex;flex-direction:column;gap:10px;overflow:hidden}#finder[hidden]{display:none}
 #ftop{display:flex;align-items:center;justify-content:space-between}#ftop h2{margin:0;font-size:18px}#fx{width:44px;min-height:40px;padding:0;background:none;color:var(--mute)}#fx:hover{background:var(--soft)}
@@ -413,11 +396,9 @@ body:not([data-pane=tool]) #tool [data-t][aria-pressed=true]{background:none;col
 #fset{display:grid;gap:8px;flex:none}#fset[hidden]{display:none}#fset .hint{margin:0;font-size:12.5px;color:var(--mute)}#fsides{display:grid;grid-template-columns:1fr 1fr;gap:12px}#fsides label{font-size:13px;font-weight:600}#fsides small{color:var(--mute);font-weight:400}#fsides span{display:flex;direction:ltr;gap:4px;margin-top:4px}#fsides input{flex:1;width:0;min-width:0;height:44px;text-align:center;border:2px solid var(--line);border-radius:10px;background:var(--page);color:var(--text);font:600 16px Alexandria,sans-serif}#fsides button{width:44px;min-height:44px;padding:0;background:var(--soft);color:var(--text);font-size:19px}#fsides button:hover{background:var(--hover)}
 #fend{display:flex;gap:8px}#fend button{flex:1;min-height:42px;background:var(--soft);color:var(--text);font-size:14px;font-weight:500}#fend button:hover:not(:disabled){background:var(--hover)}#findbtn2,#pickbtn{margin:0 0 12px;display:inline-flex;align-items:center;gap:8px;background:var(--soft);color:var(--text);font-size:14px;font-weight:500}#findbtn2:hover,#pickbtn:hover{background:var(--hover)}
 @media(max-height:700px){#ftry{height:60px;font-size:28px}#fset .hint{display:none}}
-
 /* components */
 #compbox{display:grid;gap:8px;background:var(--softer);border-radius:12px;padding:10px 12px;margin-bottom:10px}#compbox[hidden]{display:none}#compbox h3,#compbox p{margin:0}#compbox p{font-size:13px;color:var(--mute);line-height:1.6}
 #compused{display:flex;flex-wrap:wrap;gap:6px}#compused[hidden]{display:none}#compused p{flex:1 1 100%}#compused button{min-height:40px;padding:4px 10px;font-size:13px;font-weight:500;background:var(--soft);color:var(--text)}#partname{flex:1 1 100%;min-height:44px;border:2px solid var(--line);border-radius:10px;background:var(--page);color:var(--text);padding:0 12px;font:500 16px Alexandria,sans-serif}#partname[hidden]{display:none}
-
 /* choosing many glyphs to delete */
 #pickbtn[hidden],#pickbar[hidden]{display:none}#pickbtn{margin-inline-start:8px}
 #pickbar{position:sticky;bottom:84px;z-index:4;display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px;padding:8px 14px;border-radius:14px;background:var(--note);color:var(--text);font-size:15px;box-shadow:0 6px 20px #00000033}#picktext{flex:1 1 160px}#pickbar button{min-height:44px;padding:4px 14px;font-size:14px;background:var(--paper);color:var(--text)}#pickbar #pickdel{color:var(--danger)}#pickbar #pickdel.sure{background:#b3261e;color:#fff}
@@ -425,7 +406,7 @@ body:not([data-pane=tool]) #tool [data-t][aria-pressed=true]{background:none;col
 .picking .tile[aria-pressed=true]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}.picking .tile[aria-pressed=true]::before{content:"✓";border-color:var(--accent);background:var(--accent);color:#fff;font:700 15px/24px sans-serif}.picking .tile[aria-current=true]:not([aria-pressed=true]){border-color:var(--line);box-shadow:none}
 .brushes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}.brushes[hidden]{display:none}.tools .brushes button{flex-direction:column;gap:2px;min-height:58px;padding:6px 4px 5px;font-size:13px;line-height:1.4;background:var(--paper);border:1px solid var(--line);border-radius:8px}.brushes i{width:56px;max-width:100%;height:26px;background:currentColor;-webkit-mask:var(--art) center/contain no-repeat;mask:var(--art) center/contain no-repeat}.tools .brushes button:hover{background:var(--hover)}.tools .brushes button[aria-pressed=true]{background:var(--note);border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);color:var(--accent)}.tools .brushes [data-k=none],.tools .brushes [data-k=fill]{min-height:44px}.tools .brushes [data-k=fill]{grid-column:span 2}#strokebox .brushes button{background:var(--paper)}#strokebox .brushes button[aria-pressed=true]{background:var(--note)}
 
-/* ===== the shell: one screen at a time, in three layouts ===== */
+/* ===== the shell: one screen at a time ===== */
 :root{--h:56px;--sel:#e8effe;--selt:#1f4fd8;--selh:#d9e4fd;--field:#fff}
 :root[data-theme=dark]{--page:#12141b;--field:#171a23;--sel:#1c2a4d;--selt:#8fb4ff;--selh:#24355f}
 html{scroll-padding-top:calc(var(--h) + 12px)}
@@ -437,8 +418,7 @@ header>*{display:flex;align-items:center;gap:4px;height:100%}#hbar{justify-conte
 #steps button[aria-current]{color:var(--text);font-weight:600}#steps button[aria-current]::after{content:"";position:absolute;inset:auto 8px -1px;height:2px;background:var(--accent)}
 #hbar button:not(.go){width:auto;min-height:40px;padding:0 10px!important;gap:8px;background:none;color:var(--mute);font-size:14px;white-space:nowrap}#hbar button:not(.go):hover:enabled{background:var(--soft);color:var(--text)}#hbar .ic{width:20px;height:20px}#morebtn .ic{stroke-width:3.2}
 #hbar .go,.go{min-height:40px;padding:0 20px;border-radius:8px;font-size:14px;margin-inline-start:6px;white-space:nowrap}.go:active{transform:none}
-body[data-page=try] #make{display:none}html:not([data-ui=c]) #alltools{display:none}
-#uisw{display:flex;gap:2px;padding:3px;border-radius:9px;background:var(--soft)}#uisw button{width:30px;min-height:28px;padding:0;border-radius:7px;background:none;color:var(--mute);font-size:13px;font-weight:600;justify-content:center}#uisw button[aria-pressed=true]{background:var(--blue);color:#fff}
+body[data-page=try] #make{display:none}#hbar #alltools{background:var(--sel);color:var(--selt);font-weight:600;margin-inline-end:6px}#hbar #alltools:hover{background:var(--selh)!important;color:var(--selt)!important}body:not(.easy) #hbar #alltools{background:none;color:var(--mute);font-weight:500}body:not([data-page=draw]) #alltools,body.full #hbar #alltools{display:none}
 /* screens */
 #draw{height:0;padding:0}#board,#result,#tryempty,#help,footer,.intro p{display:none}
 body[data-page=letters] #board,body[data-page=help] #help,body[data-page=help] footer{display:block}body[data-page=help] #help{display:grid}
@@ -470,7 +450,7 @@ body.fly #ownbar:not([hidden]){display:flex}
 /* live preview */
 #livebox{padding:12px 16px 14px;border:0;background:var(--paper)}#livebox.off{display:none}#livetry{background:none;padding:0;border-radius:6px}
 .menu [for=file]{position:relative}.menu kbd{margin-inline-start:auto}.menu hr{margin:4px 0}
-#moremenu #theme,#moremenu #lang{width:100%;padding:4px 10px;border-radius:8px;font-size:15px;font-weight:500;justify-content:flex-start}#moremenu #uisw{margin:0 0 6px}#moremenu #uisw button{flex:1;width:auto;min-height:40px}
+#moremenu #theme,#moremenu #lang{width:100%;padding:4px 10px;border-radius:8px;font-size:15px;font-weight:500;justify-content:flex-start}
 @media(min-width:901px){#moremenu [data-menu]{display:none}}
 #toasts{position:fixed;inset:auto 0 24px;z-index:60;margin:auto;width:min(560px,calc(100vw - 24px))}body[data-page=draw] #toasts{bottom:100px}#toasts>div{box-shadow:0 8px 28px #0003}#cheer{justify-self:center;font-weight:500}#status{padding:8px 14px;margin:0}#status progress{flex:1 1 100%}
 /* the strip of letters */
@@ -493,28 +473,26 @@ body[data-page=try] #result{display:grid;grid-template-columns:minmax(0,1fr) 300
 #mode{margin:0;padding:3px;border-radius:10px;background:var(--soft)}#mode button{min-height:38px;border-radius:8px;font-size:14px}#mode button[aria-pressed=true]{background:var(--paper);color:var(--selt)}#mode .ic{width:18px;height:18px}#spacebox{background:var(--softer);border:1px solid var(--line)}
 body[data-page=try] #result[hidden]+#tryempty{display:grid;place-content:center;justify-items:center;gap:18px;min-height:calc(100svh - var(--h));text-align:center}#help h2{font-size:17px}#help{background:none}
 
-/* ===== A, and C with all its tools ===== */
+/* ===== all the tools ===== */
 .studio{grid-template:"rail cap panel" 52px "rail paper panel" minmax(0,1fr) "rail paper live" auto "strip strip strip" 80px/72px minmax(0,1fr) 288px;column-gap:1px}
 #stepbox,#livebox{border-top:1px solid var(--line)}
 body.noside .studio{grid-template:"rail cap" 52px "rail paper" minmax(0,1fr) "rail live" auto "strip strip" 80px/72px minmax(0,1fr)}
 @media(min-width:901px){body:not(.noside):not(.easy) #tool [data-p],body:not(.noside):not(.easy) #tool .cut{display:none}body:not(.noside):not(.easy) #livebox{display:grid;grid-template-columns:1fr auto;gap:2px}body:not(.noside):not(.easy) #livebox.off{display:none}body:not(.noside) #livecap{display:block;font-size:13px;font-weight:600}body:not(.noside):not(.easy) #livebig{grid-area:1/2;min-height:28px}body:not(.noside) #livetry{grid-column:1/-1;width:100%;min-height:96px;text-align:center}body:not(.noside) #livehint{grid-column:1/-1}}
-body.full .studio{inset:0;z-index:30;grid-template-rows:52px minmax(0,1fr) auto 0}body.full .sheet{display:contents}body.full #stepbox{display:none}
-body.full .tools{max-height:none}
 
-/* ===== B: the board is the window ===== */
-[data-ui=b] body[data-page=draw] header{position:fixed;inset:0 0 auto;height:76px;padding:0 16px;border:0;background:none;pointer-events:none}
-[data-ui=b] body[data-page=draw] header>*{height:52px;pointer-events:auto;width:max-content;padding:0 8px;border:1px solid var(--line);border-radius:14px;background:var(--paper);box-shadow:0 4px 18px #00000014}[data-ui=b] body[data-page=draw] #hstart{padding-inline-start:14px}[data-ui=b] body[data-page=draw] #hbar{justify-self:end}
-[data-ui=b] body[data-page=draw] #steps button[aria-current]::after{bottom:0}[data-ui=b] #hist{margin:0;padding-inline-end:6px;border-inline-end:1px solid var(--line)}[data-ui=b] #hbar #hist button{width:38px;padding:0!important}[data-ui=b] #letterbtn{margin:0}[data-ui=b] body:not([data-page=draw]) :is(#hist,#letterbtn){display:none}
-[data-ui=b] body.noside .studio{inset:0;background:var(--paper);grid-template:"cap" 76px "paper" minmax(0,1fr) "rail" 100px/minmax(0,1fr)!important}
-[data-ui=b] .cap{display:none}[data-ui=b] #stepbox{display:contents}[data-ui=b] :is(#strip,#allbtn,#side,#full){display:none}
-[data-ui=b] #stepbox:not(#x) :is(#prev,#next){position:absolute;z-index:5;top:30%;width:48px;height:48px;border:1px solid var(--line);border-radius:12px;background:var(--paper);box-shadow:0 4px 18px #00000014}[data-ui=b] #prev{inset-inline-start:16px}[data-ui=b] #next{inset-inline-end:16px}
-[data-ui=b] #tool{display:flex;flex-direction:row;justify-self:center;align-self:center;max-width:calc(100% - 24px);height:74px;padding:7px;gap:2px;border:1px solid var(--line);border-radius:16px;box-shadow:0 4px 18px #00000014;overflow:auto hidden}[data-ui=b] #tool button{min-width:64px;min-height:58px;padding-inline:6px;white-space:nowrap}[data-ui=b] #tool .cut{width:1px;height:auto;margin:8px 4px}
-[data-ui=b] body.fly .tools{width:320px;padding-top:0;inset-inline:auto}[data-ui=b] #tool button[aria-expanded]::before{display:none}
-[data-ui=b] #livebox{position:absolute;z-index:4;bottom:16px;inset-inline-end:16px;width:210px;min-height:74px;padding:6px 10px;border:1px solid var(--line);border-radius:14px;box-shadow:0 4px 18px #00000014}[data-ui=b] #livehint{font-size:12.5px;line-height:1.6}[data-ui=b] #livebig{width:32px}
-[data-ui=b] #tkeybar{left:76px}
-@media(min-width:901px) and (max-width:1240px){[data-ui=b] #tool button{min-width:54px;font-size:11.5px}[data-ui=b] #livebox{width:150px}[data-ui=b] #livebig{display:none}[data-ui=b] #hbar :is(#viewbtn,#filebtn) span,[data-ui=b] .brand{display:none}[data-ui=b] #steps button{padding-inline:12px}}
+/* ===== full screen: the board is the window and the tools float ===== */
+body.full[data-page=draw] header{position:fixed;inset:0 0 auto;height:76px;padding:0 16px;border:0;background:none;pointer-events:none}
+body.full[data-page=draw] header>*{height:52px;pointer-events:auto;width:max-content;padding:0 8px;border:1px solid var(--line);border-radius:14px;background:var(--paper);box-shadow:0 4px 18px #00000014}body.full[data-page=draw] #hstart{padding-inline-start:14px}body.full[data-page=draw] #hbar{justify-self:end}
+body.full[data-page=draw] #steps button[aria-current]::after{bottom:0}body.full #hist{margin:0;padding-inline-end:6px;border-inline-end:1px solid var(--line)}body.full #hbar #hist button{width:38px;padding:0!important}body.full #letterbtn{margin:0}
+body.full.noside .studio{inset:0;background:var(--paper);grid-template:"cap" 76px "paper" minmax(0,1fr) "rail" 100px/minmax(0,1fr)!important}
+body.full .cap{display:none}body.full #stepbox{display:contents}body.full :is(#strip,#allbtn,#side){display:none}body.full #hbar #win button{width:38px;padding:0!important}
+body.full #stepbox:not(#x) :is(#prev,#next){position:absolute;z-index:5;top:30%;width:48px;height:48px;border:1px solid var(--line);border-radius:12px;background:var(--paper);box-shadow:0 4px 18px #00000014}body.full #prev{inset-inline-start:16px}body.full #next{inset-inline-end:16px}
+body.full #tool{display:flex;flex-direction:row;justify-self:center;align-self:center;max-width:calc(100% - 24px);height:74px;padding:7px;gap:2px;border:1px solid var(--line);border-radius:16px;box-shadow:0 4px 18px #00000014;overflow:auto hidden}body.full #tool button{min-width:64px;min-height:58px;padding-inline:6px;white-space:nowrap}body.full #tool .cut{width:1px;height:auto;margin:8px 4px}
+body.full.fly .tools{width:320px;padding-top:0;inset-inline:auto}body.full #tool button[aria-expanded]::before{display:none}
+body.full #livebox{position:absolute;z-index:4;bottom:16px;inset-inline-end:16px;width:210px;min-height:74px;padding:6px 10px;border:1px solid var(--line);border-radius:14px;box-shadow:0 4px 18px #00000014}body.full #livehint{font-size:12.5px;line-height:1.6}body.full #livebig{width:32px}
+body.full #tkeybar{left:76px}
+@media(min-width:901px) and (max-width:1240px){body.full #tool button{min-width:54px;font-size:11.5px}body.full #livebox{width:150px}body.full #livebig{display:none}body.full #hbar :is(#viewbtn,#filebtn) span{display:none}body.full #steps button{padding-inline:12px}}
 
-/* ===== C: one letter at a time ===== */
+/* ===== simple: one letter at a time ===== */
 body.easy .studio{padding:22px 28px 0;background:var(--softer);column-gap:0;grid-template:"info paper paper live" minmax(0,1fr) "panel paper paper live" minmax(0,1fr) "prev tool hist next" 92px/minmax(200px,1fr) minmax(0,min(27vw,380px)) minmax(0,min(27vw,380px)) minmax(200px,1fr)}
 body.easy :is(.cap,#stepbox){display:contents}body.easy :is(#letterbtn,#win,#strip,#allbtn,#redo,#hud,#livecap,#livebig,#livegrip,#toolname,#letterrows){display:none}
 body.easy #paper{border:1px solid var(--line);border-radius:16px}
@@ -529,9 +507,9 @@ body.easy #make{display:none}
 /* ===== tablets held upright, and phones ===== */
 @media(max-width:900px){
   header{grid-template-columns:auto 1fr auto;padding:0 10px;gap:6px}#hstart{gap:0}.brand,#viewbtn,#filebtn{display:none}#steps{justify-content:center}#steps button{padding:0 12px;font-size:14px}header nav button{display:inline-flex}
-  body.noside .studio{background:var(--paper)}.cap{padding:0 14px}#full,#side{display:none}
+  body.noside .studio{background:var(--paper)}.cap{padding:0 14px}#side{display:none}
   body.noside .studio{grid-template:"cap" 48px "paper" minmax(0,1fr) "live" auto "panel" 56px "rail" 66px "strip" 72px/minmax(0,1fr)}
-  #tool,[data-ui=b] #tool{display:flex;flex-direction:row;gap:0;padding:4px 6px;border-top:1px solid var(--line);overflow:auto hidden}#tool button{flex:1 0 56px;min-height:56px;padding-inline:4px;font-size:12px;white-space:nowrap}#tool .cut{display:block!important;width:1px;height:auto;margin:10px 3px}
+  #tool,body.full #tool{display:flex;flex-direction:row;gap:0;padding:4px 6px;border-top:1px solid var(--line);overflow:auto hidden}#tool button{flex:1 0 56px;min-height:56px;padding-inline:4px;font-size:12px;white-space:nowrap}#tool .cut{display:block!important;width:1px;height:auto;margin:10px 3px}
   body.noside:not(.fly) .tools{display:block;padding:3px 14px;border-top:1px solid var(--line);overflow:hidden}body.noside:not(.fly) .tools>:not(#p-tool),body.noside:not(.fly) #p-tool>:not(.size,#brushes,#movehint){display:none}
   body.noside:not(.fly) #p-tool{display:flex;align-items:center;height:50px;gap:12px}body.noside:not(.fly) #p-tool .size{flex:1}body.noside:not(.fly) #movehint{max-height:44px;overflow:hidden;font-size:12.5px;line-height:1.75}
   body.noside:not(.fly) #brushes>*{display:none}body.noside:not(.fly) #brushes>[aria-pressed=true]{display:flex;width:auto;min-height:42px;padding:4px 10px;gap:8px}body.noside:not(.fly) #brushes>[aria-pressed=true] span{display:none}
@@ -541,22 +519,22 @@ body.easy #make{display:none}
   body[data-page=draw] #toasts{bottom:204px}
   .tabs{gap:18px}#bar button{flex:1 1 auto}#bar .count{flex-basis:100%}#tilehome #tiles:has(.lcard){grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
   body[data-page=try] #result{grid-template-columns:minmax(0,1fr)}#tryside{border:0;border-top:1px solid var(--line)}
-  /* B */
-  [data-ui=b] body[data-page=draw] header{grid-template-columns:auto 1fr auto;height:64px;padding:0 8px}[data-ui=b] body[data-page=draw] header>*{height:48px;padding:0 4px}[data-ui=b] body[data-page=draw] #hstart{display:none}[data-ui=b] body[data-page=draw] #steps{justify-self:start}[data-ui=b] body[data-page=draw] header{grid-template-columns:1fr auto}
-  [data-ui=b] body.noside .studio{grid-template:"top" 64px "cap" 48px "paper" minmax(0,1fr) "live" auto "rail" 88px/minmax(0,1fr)!important}[data-ui=b] .cap{display:flex}[data-ui=b] #hist{border:0;padding:0;margin-inline-start:auto}[data-ui=b] body:not(.fly) .tools{display:none!important}
-  [data-ui=b] #tool{justify-self:center;height:70px;padding:5px;border:1px solid var(--line)}[data-ui=b] #livebox{position:relative;inset:auto;width:auto;min-height:0;margin:0 12px;padding:2px 12px}[data-ui=b] #stepbox:not(#x) :is(#prev,#next){width:40px;height:44px}[data-ui=b] #prev{inset-inline-start:8px}[data-ui=b] #next{inset-inline-end:8px}[data-ui=b] #tkeybar{left:54px}[data-ui=b] body[data-page=draw] #toasts{bottom:104px}[data-ui=b] body.fly .tools{inset-inline:8px;width:auto;max-width:420px;margin-inline:auto}
-  /* C */
+  /* full screen */
+  body.full[data-page=draw] header{grid-template-columns:auto 1fr auto;height:64px;padding:0 8px}body.full[data-page=draw] header>*{height:48px;padding:0 4px}body.full[data-page=draw] #hstart{display:none}body.full[data-page=draw] #steps{justify-self:start}body.full[data-page=draw] header{grid-template-columns:1fr auto}
+  body.full.noside .studio{grid-template:"top" 64px "cap" 48px "paper" minmax(0,1fr) "live" auto "rail" 88px/minmax(0,1fr)!important}body.full .cap{display:flex}body.full #hist{border:0!important;padding:0!important;margin-inline-start:auto!important}body.full:not(.fly) .tools{display:none!important}
+  body.full #tool{justify-self:center;height:70px;padding:5px;border:1px solid var(--line)}body.full #livebox{position:relative;inset:auto;width:auto;min-height:0;margin:0 12px;padding:2px 12px}body.full #stepbox:not(#x) :is(#prev,#next){width:40px;height:44px}body.full #prev{inset-inline-start:8px}body.full #next{inset-inline-end:8px}body.full #tkeybar{left:54px}body.full[data-page=draw] #toasts{bottom:104px}body.full.fly .tools{inset-inline:8px;width:auto;max-width:420px;margin-inline:auto}
+  /* simple */
   body.easy .studio{padding:10px 14px 8px;grid-template:"info info" auto "paper paper" minmax(0,1fr) "live live" auto "panel panel" 48px "tool hist" 56px "prev next" 60px/1fr 1fr}
   body.easy #ginfo{padding:0 0 8px;display:grid;grid-template-columns:1fr auto;align-items:baseline}#ginfo h2{grid-row:1;font-size:24px!important}#ginfo #gsub{grid-column:1/-1;font-size:13px}body.easy .tools{padding:0}body.easy #livebox{padding:4px 0;gap:0}body.easy #livebox:not(.off) #livecap{display:none}body.easy #livetry{min-height:0;height:60px!important;overflow:hidden}body.easy #tool{border:0;justify-self:start}body.easy #tool button{flex:none;min-width:0}body.easy #hist{justify-self:end;margin:0}body.easy .steps{gap:0}
 }
-@media(min-width:600px) and (max-width:900px){.brand,[data-ui=b] body[data-page=draw] #hstart{display:flex}[data-ui=b] body[data-page=draw] header{grid-template-columns:auto 1fr auto}[data-ui=b] body[data-page=draw] #steps{justify-self:center}}
-@media(max-width:480px){header{padding:0 6px;gap:2px}#steps button{padding:0 8px;font-size:13px}#hbar .go{padding:0 12px;font-size:13px;margin-inline-start:2px}#hbar button:not(.go){padding:0 6px!important}#alltools{font-size:12.5px!important}#cform{font-size:13px!important}body.easy :is(#tool,#hist) button{padding:0 10px!important;gap:6px}#tilehome #tiles:has(.lcard){grid-template-columns:minmax(0,1fr)}[data-ui=b] body[data-page=draw] #steps button{padding:0 7px}[data-ui=b] #morebtn{width:36px}}
+@media(min-width:600px) and (max-width:900px){.brand,body.full[data-page=draw] #hstart{display:flex}body.full[data-page=draw] header{grid-template-columns:auto 1fr auto}body.full[data-page=draw] #steps{justify-self:center}}
+@media(max-width:480px){header{padding:0 6px;gap:2px}#steps button{padding:0 8px;font-size:13px}#hbar .go{padding:0 12px;font-size:13px;margin-inline-start:2px}#hbar button:not(.go){padding:0 6px!important}#alltools{font-size:12.5px!important}#cform{font-size:13px!important}body.easy :is(#tool,#hist) button{padding:0 10px!important;gap:6px}#tilehome #tiles:has(.lcard){grid-template-columns:minmax(0,1fr)}body.full[data-page=draw] #steps button{padding:0 7px}body.full #morebtn{width:36px}}
 </style>
-<script defer src="assets/app-00f97209fb.js"></script>
+<script defer src="assets/app-6fb1b2b52c.js"></script>
 </head>
 <body data-page="draw" data-pane="tool">
 <header>
-  <div id="hstart"><a class="brand" href="#draw" title="ارسم"><svg id="word" viewBox="-6 -128 536 250" role="img" aria-label="يدوي"><path class="w" d="M96.1 59.1Q67.3 59.1 47.3 48.9Q27.3 38.7 16.9 19.6Q6.4 0.4 6.4 -26.5Q6.4 -33.2 7.1 -40.3Q7.7 -47.5 9 -55.1L40.8 -48.7Q39.8 -42 39.3 -36.9Q38.8 -31.8 38.8 -27.2Q38.8 -2.9 52.2 7.9Q65.6 18.7 95.1 18.7Q112.6 18.7 123.7 15.7Q134.9 12.6 140.2 8Q145.5 3.4 145.5 -1.2Q145.5 -4 143.5 -6.7Q141.5 -9.4 137.8 -12Q134 -14.5 129.1 -17.2Q124.2 -19.9 118.4 -22.6Q110.4 -26.7 102.3 -31.2Q94.2 -35.6 87.4 -41.4Q80.7 -47.1 76.6 -54.5Q72.5 -62 72.5 -71.9Q72.5 -80.4 75.9 -88.8Q79.4 -97.2 86 -103.9Q92.7 -110.7 102.7 -114.7Q112.7 -118.7 125.9 -118.7Q138.9 -118.7 151.2 -114.7Q163.5 -110.6 175.8 -103.1L160.2 -72.5Q151.5 -77.3 142.9 -79.1Q134.4 -80.8 128 -80.8Q118.6 -80.8 112.9 -77.7Q107.3 -74.5 107.3 -69.7Q107.3 -67.2 108.9 -65.1Q110.5 -62.9 113.5 -60.8Q116.5 -58.7 120.8 -56.4Q125.1 -54.1 130.7 -51.2Q139.6 -46.6 148.3 -41.6Q157.1 -36.5 164.3 -30.6Q171.4 -24.7 175.8 -17.2Q180.2 -9.7 180.2 -0.2Q180.2 7.2 177.2 15.3Q174.2 23.4 167.8 31.2Q161.4 39 151.4 45.3Q141.5 51.6 127.7 55.4Q113.9 59.1 96.1 59.1Z M207.5 58.1V17.7H241.8Q256.1 17.7 261.4 13.7Q266.7 9.6 266.7 2.2V-98.5H301.5V2.2Q301.5 19.4 294.1 32Q286.8 44.6 273.4 51.3Q259.9 58.1 241.8 58.1ZM257.6 0Q239.6 0 226.4 -7.4Q213.1 -14.7 205.9 -27.1Q198.6 -39.4 198.6 -54.2Q198.6 -66.2 203.2 -76.2Q207.7 -86.3 215.9 -93.8Q224 -101.3 234.7 -105.4Q245.5 -109.6 257.7 -109.6Q269.7 -109.6 281.2 -106.1Q292.6 -102.5 301.5 -98.5L287.4 -62.7Q270.6 -72.8 257.7 -72.8Q250.3 -72.8 244.8 -70.1Q239.4 -67.3 236.4 -62.9Q233.3 -58.6 233.3 -54Q233.3 -49.8 236.1 -45.8Q238.8 -41.9 244.2 -39.3Q249.6 -36.8 257.6 -36.8H290.5V0Z M404.3 0V-40.4H442.7V0ZM442.7 0V-40.4Q444.4 -40.4 445.6 -34.9Q446.7 -29.4 446.7 -20.5Q446.7 -11.1 445.6 -5.6Q444.4 0 442.7 0ZM393.1 0Q392.9 -21.2 385.9 -37.6Q378.9 -54.1 365.4 -65.1Q351.9 -76.1 332.6 -80.9L340 -118.4Q366.9 -112.2 386.5 -95.8Q406.1 -79.3 416.8 -54.9Q427.6 -30.4 427.8 0ZM318.4 0V-40.4H415.1V0Z M473.8 -105.1H508.5V0H442.8V-40.4H473.8ZM442.8 0Q441.1 0 439.9 -5.6Q438.8 -11.1 438.8 -20.5Q438.8 -29.5 439.9 -34.9Q441.1 -40.4 442.8 -40.4Z"/><path class="d" d="M79.0 73.0l19 19-19 19-19-19zM113.7 73.0l19 19-19 19-19-19zM461.9 14.0l19 19-19 19-19-19zM496.7 14.0l19 19-19 19-19-19z"/></svg></a><div id="uisw" role="group" aria-label="شكل الواجهة، للتجربة"><button data-ui="a" title="مساحة عمل">A</button><button data-ui="b" title="لوحة كاملة">B</button><button data-ui="c" title="خطوة بخطوة">C</button></div></div>
+  <div id="hstart"><a class="brand" href="#draw" title="ارسم"><svg id="word" viewBox="-6 -128 536 250" role="img" aria-label="يدوي"><path class="w" d="M96.1 59.1Q67.3 59.1 47.3 48.9Q27.3 38.7 16.9 19.6Q6.4 0.4 6.4 -26.5Q6.4 -33.2 7.1 -40.3Q7.7 -47.5 9 -55.1L40.8 -48.7Q39.8 -42 39.3 -36.9Q38.8 -31.8 38.8 -27.2Q38.8 -2.9 52.2 7.9Q65.6 18.7 95.1 18.7Q112.6 18.7 123.7 15.7Q134.9 12.6 140.2 8Q145.5 3.4 145.5 -1.2Q145.5 -4 143.5 -6.7Q141.5 -9.4 137.8 -12Q134 -14.5 129.1 -17.2Q124.2 -19.9 118.4 -22.6Q110.4 -26.7 102.3 -31.2Q94.2 -35.6 87.4 -41.4Q80.7 -47.1 76.6 -54.5Q72.5 -62 72.5 -71.9Q72.5 -80.4 75.9 -88.8Q79.4 -97.2 86 -103.9Q92.7 -110.7 102.7 -114.7Q112.7 -118.7 125.9 -118.7Q138.9 -118.7 151.2 -114.7Q163.5 -110.6 175.8 -103.1L160.2 -72.5Q151.5 -77.3 142.9 -79.1Q134.4 -80.8 128 -80.8Q118.6 -80.8 112.9 -77.7Q107.3 -74.5 107.3 -69.7Q107.3 -67.2 108.9 -65.1Q110.5 -62.9 113.5 -60.8Q116.5 -58.7 120.8 -56.4Q125.1 -54.1 130.7 -51.2Q139.6 -46.6 148.3 -41.6Q157.1 -36.5 164.3 -30.6Q171.4 -24.7 175.8 -17.2Q180.2 -9.7 180.2 -0.2Q180.2 7.2 177.2 15.3Q174.2 23.4 167.8 31.2Q161.4 39 151.4 45.3Q141.5 51.6 127.7 55.4Q113.9 59.1 96.1 59.1Z M207.5 58.1V17.7H241.8Q256.1 17.7 261.4 13.7Q266.7 9.6 266.7 2.2V-98.5H301.5V2.2Q301.5 19.4 294.1 32Q286.8 44.6 273.4 51.3Q259.9 58.1 241.8 58.1ZM257.6 0Q239.6 0 226.4 -7.4Q213.1 -14.7 205.9 -27.1Q198.6 -39.4 198.6 -54.2Q198.6 -66.2 203.2 -76.2Q207.7 -86.3 215.9 -93.8Q224 -101.3 234.7 -105.4Q245.5 -109.6 257.7 -109.6Q269.7 -109.6 281.2 -106.1Q292.6 -102.5 301.5 -98.5L287.4 -62.7Q270.6 -72.8 257.7 -72.8Q250.3 -72.8 244.8 -70.1Q239.4 -67.3 236.4 -62.9Q233.3 -58.6 233.3 -54Q233.3 -49.8 236.1 -45.8Q238.8 -41.9 244.2 -39.3Q249.6 -36.8 257.6 -36.8H290.5V0Z M404.3 0V-40.4H442.7V0ZM442.7 0V-40.4Q444.4 -40.4 445.6 -34.9Q446.7 -29.4 446.7 -20.5Q446.7 -11.1 445.6 -5.6Q444.4 0 442.7 0ZM393.1 0Q392.9 -21.2 385.9 -37.6Q378.9 -54.1 365.4 -65.1Q351.9 -76.1 332.6 -80.9L340 -118.4Q366.9 -112.2 386.5 -95.8Q406.1 -79.3 416.8 -54.9Q427.6 -30.4 427.8 0ZM318.4 0V-40.4H415.1V0Z M473.8 -105.1H508.5V0H442.8V-40.4H473.8ZM442.8 0Q441.1 0 439.9 -5.6Q438.8 -11.1 438.8 -20.5Q438.8 -29.5 439.9 -34.9Q441.1 -40.4 442.8 -40.4Z"/><path class="d" d="M79.0 73.0l19 19-19 19-19-19zM113.7 73.0l19 19-19 19-19-19zM461.9 14.0l19 19-19 19-19-19zM496.7 14.0l19 19-19 19-19-19z"/></svg></a></div>
   <nav id="steps" aria-label="الشاشات"><button data-v="draw">ارسم</button><button data-v="letters">الحروف</button><button data-v="try">جرّب ونزّل</button></nav>
   <div id="hbar"><button id="alltools" aria-pressed="false">كل الأدوات</button><button id="filebtn" class="sq wide" popovertarget="filemenu" title="احفظ رسوماتك أو استعدها أو احذفها"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.500 7a2 2 0 0 1 2-2h4l2 2.500h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg><span>ملف</span></button><button id="viewbtn" class="sq wide" popovertarget="viewmenu" title="ما يظهر على اللوحة"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z M12 9.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5z"/></svg><span>عرض</span></button><button id="morebtn" class="sq" popovertarget="moremenu" title="المزيد" aria-label="المزيد"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></button><button id="make" class="go" disabled>أنشئ الخط</button></div>
 </header>
@@ -689,7 +667,7 @@ body.easy #make{display:none}
 </section>
 </main>
 
-<footer><a href="https://t.me/rakan_world" target="_blank" rel="noopener">صنع بحب بواسطة راكان وكلود <svg viewBox="0 0 24 24" role="img" aria-label="قلب"><path d="M12 21C5 15.500 2 12 2 8a5.200 5.200 0 0 1 10-2 5.200 5.200 0 0 1 10 2c0 4-3 7.500-10 13z"/></svg></a><p><span>نسخة</span> 26/12/2026, 15:37</p></footer>
+<footer><a href="https://t.me/rakan_world" target="_blank" rel="noopener">صنع بحب بواسطة راكان وكلود <svg viewBox="0 0 24 24" role="img" aria-label="قلب"><path d="M12 21C5 15.500 2 12 2 8a5.200 5.200 0 0 1 10-2 5.200 5.200 0 0 1 10 2c0 4-3 7.500-10 13z"/></svg></a><p><span>نسخة</span> 26/12/2026, 16:21</p></footer>
 <div class="menu" id="lettermenu" popover></div><div class="menu" id="viewmenu" popover><button id="findbtn" type="button">بحث في المحارف <kbd>Shift F</kbd></button><hr><label class="chk"><input id="liveon" type="checkbox"> معاينة حية</label><fieldset id="viewbox"><legend>على اللوحة</legend><label class="chk" title="كل قطعة بلون شفاف مختلف، فترى أين تتداخل. الألوان للوحة فقط ولا تدخل في الخط."><input id="tint" type="checkbox"> لون لكل قطعة</label><label class="chk" title="رقما بداية الخط ونهايته"><input id="nums" type="checkbox"> الأرقام</label><label class="chk" title="النقاط الحمراء المساعدة على شكل الحرف"><input id="dots" type="checkbox"> النقاط</label><label class="chk" title="ما ترسمه أو تحرّكه قريبًا من خط السطر يستقر حبره عليه تمامًا، Shift+B. لا يعمل في الأشكال المتصلة، لأن وصلاتها على الخط الأزرق."><input id="base" type="checkbox"> الالتصاق بخط السطر</label><label class="chk" title="اسحب العلامة أعلى كل خط: في الجهة الحرة تغيّر المسافة بجانب الحرف، وفي الجهة المتصلة تحدد أين تنتهي الوصلة"><input id="edges" type="checkbox"> خطّا الجانبين</label><label class="chk" title="اختياري: اسحب العلامة لتحدد أين تقع الحركات فوق الحرف وتحته. تتحرك معها نقاط تلك الجهة، وكل الحروف التي لها الهيكل نفسه. وفي خانة الحركة نفسها تحدد النقطة التي تلتقي بالحرف"><input id="anchors" type="checkbox"> مواضع الحركات</label><label class="chk" title="ظل خلف رسمك للحروف التي رسمتها ولها الهيكل نفسه في هذا الموضع، لتقارن بها. للوحة فقط ولا يدخل في الخط."><input id="mates" type="checkbox"> الحروف المشتركة</label><label class="chk" title="موضع المؤشر أو القطعة بوحدات الخط أثناء الرسم والتحريك. الصفر عند خط السطر في منتصف اللوحة."><input id="coords" type="checkbox"> الإحداثيات</label><label class="chk" title="إذا اقتربت نقطة من محاذاة نقطة أخرى التصقت بها وظهر سهم بالمسافة بينهما، وتظهر أطوال المقابض وزوايا الأركان."><input id="guides" type="checkbox"> المحاذاة والقياسات</label><label class="chk" title="أزرار Shift وAlt وCtrl على حافة اللوحة عند العمل باللمس أو القلم. اضغط الزر وارسم باليد الأخرى، أو المسه مرة ليبقى مضغوطًا."><input id="tkeys" type="checkbox"> مفاتيح اللمس</label><button id="edgereset" class="link" hidden>أرجع جانبي هذا الحرف ومواضع حركاته تلقائية</button></fieldset><hr><div id="upmbox" title="عدد الوحدات في ارتفاع الخط، من 500 إلى 4096. الرسم لا يتغير، بل تتغير الأرقام على اللوحة وفي ملف الخط."><label for="upm">وحدات الخط <small>UPM</small></label><input id="upm" inputmode="numeric" autocomplete="off" dir="ltr"><button type="button">1000</button><button type="button">2048</button></div></div><div class="menu" id="filemenu" popover><button id="get"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14"/></svg><span>نزّل ورقة الرسم PDF</span></button><label for="file" title="الرفع يقبل PDF مرسومًا عليه، أو مسحًا ضوئيًا، أو صور الصفحات بالجوال. ويمكنك إفلات الملفات في أي مكان هنا."><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V5M7.500 9L12 4.500 16.500 9M5 20h14"/></svg><span>ارفع الورقة بعد الرسم</span><input id="file" type="file" accept="application/pdf,image/*" multiple></label><hr><button id="backup" title="احفظ كل رسوماتك في ملف واحد"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11 M7.500 10.500L12 15l4.500-4.500 M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg><span>احفظ نسخة</span></button><label for="restore" title="افتح نسخة محفوظة وأكمل منها"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.500V6a2 2 0 0 1 2-2h4l2 2.500h6a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z M12 17v-6 M9.500 13L12 10.500 14.500 13"/></svg><span>استعد نسخة</span><input id="restore" type="file"></label><label for="fontin" title="يفتح خط TTF أو OTF لتعدّل حروفه بأدوات الموقع، ويبقى كل ما فيه من تراكيب وقواعد كما هو"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19L10.500 5h3L19 19 M7.500 13.500h9"/></svg><span>افتح خطًا جاهزًا</span><input id="fontin" type="file" accept=".ttf,.otf,font/ttf,font/otf"></label><label id="svgpick" for="svgin" title="اختر ملف SVG لحرف رسمته في برنامج آخر، فيسقط مكان الحرف النموذجي"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4 M8 8l4-4 4 4 M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg><span>استيراد SVG لهذا الحرف</span><input id="svgin" type="file" accept=".svg,image/svg+xml"></label><label id="svgmany" for="svgmore" title="اختر عدة ملفات SVG، ويذهب كل ملف إلى حرفه بحسب اسمه: ب.svg، ب-أول.svg، 064E.svg"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4 M8 8l4-4 4 4 M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg><span>استيراد SVG لعدة حروف</span><input id="svgmore" type="file" accept=".svg,image/svg+xml" multiple></label><div id="fontbox" hidden><p>مفتوح الآن: <b id="fontname"></b></p><button id="fontdrop">أغلق الخط</button></div><hr><button id="wipe">حذف كل الرسومات</button></div><div class="menu" id="moremenu" popover><button data-menu="filemenu"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.500 7a2 2 0 0 1 2-2h4l2 2.500h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg><span>ملف</span></button><button data-menu="viewmenu"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z M12 9.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5z"/></svg><span>عرض</span></button><button id="theme" aria-pressed="false" aria-label="الوضع الليلي"><svg class="ic moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z"/></svg><svg class="ic sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7.500a4.500 4.500 0 1 0 0 9 4.500 4.500 0 0 0 0-9zM12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M18.700 5.300l-1.400 1.400M6.700 17.300l-1.400 1.400"/></svg><span>الوضع الليلي</span></button><button id="lang"></button><button id="helpbtn"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.700.300-1 .800-1 1.500v.200 M12 16.800h.01"/></svg><span>طريقة العمل</span></button></div>
 <div id="toasts"><div id="cheer" role="status" hidden></div><div id="status" role="status" hidden><span></span><button class="shut" title="إغلاق" aria-label="إغلاق"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button><progress max="1" value="0"></progress></div><div id="backmsg" role="status" hidden><span id="backtext"></span><button id="backundo">تراجع</button><button class="shut" title="إغلاق" aria-label="إغلاق"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div id="note" role="status" hidden><span id="notetext"></span><button id="unfill">تراجع</button><button class="shut" title="إغلاق" aria-label="إغلاق"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>
 
