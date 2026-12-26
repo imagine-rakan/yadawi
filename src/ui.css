@@ -44,7 +44,7 @@ body.fly #ownbar:not([hidden]){display:flex}
 #livebox{padding:12px 16px 14px;border:0;background:var(--paper)}#livebox.off{display:none}#livetry{background:none;padding:0;border-radius:6px}
 .menu [for=file]{position:relative}.menu kbd{margin-inline-start:auto}.menu hr{margin:4px 0}
 #moremenu #theme,#moremenu #lang{width:100%;padding:4px 10px;border-radius:8px;font-size:15px;font-weight:500;justify-content:flex-start}
-@media(min-width:901px){#moremenu [data-menu]{display:none}}
+@media(min-width:901px) and (min-height:501px){#moremenu [data-menu]{display:none}}
 #toasts{position:fixed;inset:auto 0 24px;z-index:60;margin:auto;width:min(560px,calc(100vw - 24px))}body[data-page=draw] #toasts{bottom:100px}#toasts>div{box-shadow:0 8px 28px #0003}#cheer{justify-self:center;font-weight:500}#status{padding:8px 14px;margin:0}#status progress{flex:1 1 100%}
 /* the strip of letters */
 #stepbox{display:flex;align-items:center;gap:8px;margin:0;padding:0 16px;background:var(--paper)}#stepbox :is(button,#next){background:none;color:var(--text);min-height:44px}#stepbox>:is(button,#next):hover{background:var(--soft)}#stepbox #prev,#stepbox #next{flex:none;width:40px;padding:0}#prev span,#next span{display:none}#allbtn{flex:none;gap:8px;padding:0 12px;font-size:14px;color:var(--mute)!important}#allbtn .ic{width:19px;height:19px;transform:none!important}
@@ -70,7 +70,7 @@ body[data-page=try] #result[hidden]+#tryempty{display:grid;place-content:center;
 .studio{grid-template:"rail cap panel" 52px "rail paper panel" minmax(0,1fr) "rail paper live" auto "strip strip strip" 80px/72px minmax(0,1fr) 288px;column-gap:1px}
 #stepbox,#livebox{border-top:1px solid var(--line)}
 body.noside .studio{grid-template:"rail cap" 52px "rail paper" minmax(0,1fr) "rail live" auto "strip strip" 80px/72px minmax(0,1fr)}
-@media(min-width:901px){body:not(.noside):not(.easy) #tool [data-p],body:not(.noside):not(.easy) #tool .cut{display:none}body:not(.noside):not(.easy) #livebox{display:grid;grid-template-columns:1fr auto;gap:2px}body:not(.noside):not(.easy) #livebox.off{display:none}body:not(.noside) #livecap{display:block;font-size:13px;font-weight:600}body:not(.noside):not(.easy) #livebig{grid-area:1/2;min-height:28px}body:not(.noside) #livetry{grid-column:1/-1;width:100%;min-height:96px;text-align:center}body:not(.noside) #livehint{grid-column:1/-1}}
+@media(min-width:901px) and (min-height:501px){body:not(.noside):not(.easy) #tool [data-p],body:not(.noside):not(.easy) #tool .cut{display:none}body:not(.noside):not(.easy) #livebox{display:grid;grid-template-columns:1fr auto;gap:2px}body:not(.noside):not(.easy) #livebox.off{display:none}body:not(.noside) #livecap{display:block;font-size:13px;font-weight:600}body:not(.noside):not(.easy) #livebig{grid-area:1/2;min-height:28px}body:not(.noside) #livetry{grid-column:1/-1;width:100%;min-height:96px;text-align:center}body:not(.noside) #livehint{grid-column:1/-1}}
 
 /* ===== full screen: the board is the window and the tools float ===== */
 body.full[data-page=draw] header{position:fixed;inset:0 0 auto;height:76px;padding:0 16px;border:0;background:none;pointer-events:none}
@@ -83,7 +83,7 @@ body.full #tool{display:flex;flex-direction:row;justify-self:center;align-self:c
 body.full.fly .tools{width:320px;padding-top:0;inset-inline:auto}body.full #tool button[aria-expanded]::before{display:none}
 body.full #livebox{position:absolute;z-index:4;bottom:16px;inset-inline-end:16px;width:210px;min-height:74px;padding:6px 10px;border:1px solid var(--line);border-radius:14px;box-shadow:0 4px 18px #00000014}body.full #livehint{font-size:12.5px;line-height:1.6}body.full #livebig{width:32px}
 body.full #tkeybar{left:76px}
-@media(min-width:901px) and (max-width:1240px){body.full #tool button{min-width:54px;font-size:11.5px}body.full #livebox{width:150px}body.full #livebig{display:none}body.full #hbar :is(#viewbtn,#filebtn) span{display:none}body.full #steps button{padding-inline:12px}}
+@media(min-width:901px) and (max-width:1240px) and (min-height:501px){body.full #tool button{min-width:54px;font-size:11.5px}body.full #livebox{width:150px}body.full #livebig{display:none}body.full #hbar :is(#viewbtn,#filebtn) span{display:none}body.full #steps button{padding-inline:12px}}
 
 /* ===== simple: one letter at a time ===== */
 body.easy .studio{padding:22px 28px 0;background:var(--softer);column-gap:0;grid-template:"info paper paper live" minmax(0,1fr) "panel paper paper live" minmax(0,1fr) "prev tool hist next" 92px/minmax(200px,1fr) minmax(0,min(27vw,380px)) minmax(0,min(27vw,380px)) minmax(200px,1fr)}
@@ -98,7 +98,7 @@ body.easy #stepbox:not(#x) :is(#prev,#next){width:auto;min-height:48px;padding:0
 body.easy #make{display:none}
 
 /* ===== tablets held upright, and phones ===== */
-@media(max-width:900px){
+@media(max-width:900px),(max-height:500px){
   header{grid-template-columns:auto 1fr auto;padding:0 10px;gap:6px}#hstart{gap:0}.brand,#viewbtn,#filebtn{display:none}#steps{justify-content:center}#steps button{padding:0 12px;font-size:14px}header nav button{display:inline-flex}
   body.noside .studio{background:var(--paper)}.cap{padding:0 14px}#side{display:none}
   body.noside .studio{grid-template:"cap" 48px "paper" minmax(0,1fr) "live" auto "panel" 56px "rail" 66px "strip" 72px/minmax(0,1fr)}
@@ -122,3 +122,45 @@ body.easy #make{display:none}
 }
 @media(min-width:600px) and (max-width:900px){.brand,body.full[data-page=draw] #hstart{display:flex}body.full[data-page=draw] header{grid-template-columns:auto 1fr auto}body.full[data-page=draw] #steps{justify-self:center}}
 @media(max-width:480px){header{padding:0 6px;gap:2px}#steps button{padding:0 8px;font-size:13px}#hbar .go{padding:0 12px;font-size:13px;margin-inline-start:2px}#hbar button:not(.go){padding:0 6px!important}#alltools{font-size:12.5px!important}#cform{font-size:13px!important}body.easy :is(#tool,#hist) button{padding:0 10px!important;gap:6px}#tilehome #tiles:has(.lcard){grid-template-columns:minmax(0,1fr)}body.full[data-page=draw] #steps button{padding:0 7px}body.full #morebtn{width:36px}}
+
+/* ===== phones: the board first, one row of settings and one of tools ===== */
+@media(max-width:599px) and (orientation:portrait),(max-height:500px) and (orientation:landscape){
+  :root{--h:48px}#win,#strip,#allbtn,#livebig,#livegrip{display:none!important}#stepbox{display:contents}
+  #livebox,body.easy #livebox{align-self:center;padding:0;border:0}#livetry{width:100%;text-align:center}
+  #stepbox:not(#x) :is(#prev,#next){align-self:center;justify-self:center}#prev{grid-area:prev}#next{grid-area:next}
+  body[data-page=draw] #toasts{bottom:128px}body.fly .tools{grid-area:1/1/-1/-1}
+}
+@media(max-width:345px) and (orientation:portrait){#steps button{padding:0 5px;font-size:12px}}
+@media(max-width:599px) and (orientation:portrait){
+  body.noside .studio{grid-template:"prev next cap cap" 46px "paper paper paper paper" minmax(0,1fr) "panel panel panel live" 52px "rail rail rail rail" 64px/42px 42px minmax(0,1fr) auto}
+  .cap{padding:0 6px 0 6px}#livetry{width:96px;height:46px!important;margin-inline:0 10px}body.noside:not(.fly) #p-tool:has(>#brushes:not([hidden])) .size{font-size:0}body.noside:not(.fly) .size output{font-size:15px}body.noside:not(.fly) #brushes>[aria-pressed=true]{padding:4px 6px;gap:4px}#livebox{border-top:1px solid var(--line);height:100%;align-self:stretch!important;display:grid;align-items:center}
+  #stepbox:not(#x) :is(#prev,#next){width:42px}#hist button{width:38px}
+  /* simple */
+  body.easy .studio{padding:0;background:var(--paper);grid-template:"info info info info" 42px "paper paper paper paper" minmax(0,1fr) "panel panel panel live" 52px "prev tool hist next" 64px/46px auto auto minmax(0,1fr)}
+  body.easy #ginfo{grid-template-columns:auto minmax(0,1fr) auto;align-items:center;align-self:center;gap:10px;padding:0 14px}#ginfo p{grid-row:1;font-size:13px;white-space:nowrap;margin:0}#ginfo h2{grid-column:1;font-size:20px!important;margin:0!important}#ginfo #gsub{grid-column:2;overflow:hidden;text-overflow:ellipsis}
+  body.easy #paper{border-width:1px 0;border-radius:0}body.easy .tools{padding:0 14px;align-self:center}body.easy #livebox{border:0}
+  body.easy :is(#tool,#hist) button{flex-direction:column;justify-content:center;gap:2px;width:50px;min-height:52px;padding:0!important;font-size:11.5px}body.easy #hist{gap:0}
+  body.easy #stepbox:not(#x) #prev{width:44px;padding:0}body.easy #prev span{display:none}body.easy #stepbox:not(#x) #next{justify-self:end;margin-inline-end:10px;padding:0 14px}
+}
+/* held sideways: the tools on one side, the rest on the other, and the board from top to bottom */
+@media(max-height:500px) and (orientation:landscape){
+  :root{--h:44px}header{grid-template-columns:auto 1fr auto!important}#hstart{min-width:0}.brand{display:flex}#hstart:has(#letterbtn) .brand{display:none}#hstart #letterbtn{margin:0;min-width:0}#hbar #hist{margin:0}#hbar #hist button{width:38px;padding:0!important}#hbar .go{min-height:36px}#word{height:28px}
+  body.noside .cap{display:none}#paper{border-inline:1px solid var(--line)}body:is(.noside,.easy) .studio{padding:0;column-gap:0;background:var(--paper);grid-template:"rail paper live live" minmax(0,1fr) "rail paper panel panel" auto "rail paper prev next" 54px/68px minmax(0,1fr) 78px 78px}
+  #tool{flex-direction:column;gap:2px;padding:4px;border:0;overflow:hidden auto}#tool button{flex:none;width:100%;min-width:0;min-height:50px;font-size:11px;white-space:normal;line-height:1.25}#tool .cut{width:auto;height:1px;margin:4px 8px;flex:none}
+  #livebox,body.easy #livebox{align-self:stretch;height:100%;display:grid;align-items:center;padding:0 8px}#livetry{height:100%!important;max-height:120px}
+  body.noside:not(.fly) .tools{padding:8px 12px;border:0}body.noside:not(.fly) #p-tool{flex-direction:column;align-items:stretch;height:auto;gap:8px}
+  .studio #p-tool .size{display:grid;grid-template-columns:1fr auto;gap:4px}#p-tool .size input[type=range]{grid-column:1/-1;width:100%}
+  #stepbox:not(#x) :is(#prev,#next){width:100%;height:100%;border-radius:0}
+  body.fly .tools{inset-inline:76px auto;width:300px;margin:0}
+  body[data-page=draw] #toasts{bottom:12px}
+  /* simple */
+  body.easy .studio{grid-template:"tool paper info info" auto "tool paper live live" minmax(0,1fr) "hist paper panel panel" auto "hist paper prev next" 54px/68px minmax(0,1fr) 54px 106px}
+  body.easy :is(#tool,#hist){align-self:stretch;justify-self:stretch;margin:0}body.easy #tool{flex-direction:column}body.easy #paper{border-width:0 1px;border-radius:0}
+  body.easy #ginfo{grid-template-columns:auto 1fr;gap:0 8px;padding:8px 12px 0}#ginfo h2{font-size:20px!important;margin:0!important}#ginfo p{font-size:12px;text-align:end}#ginfo #gsub{display:none}
+  body.easy .tools{padding:8px 12px}body.easy #hist{display:flex;flex-direction:column;justify-content:flex-end;gap:2px;padding:4px}body.easy #tool{padding:4px}
+  body.easy :is(#tool,#hist) button{flex-direction:column;justify-content:center;gap:3px;width:100%;min-height:52px;flex:none;padding:0!important;font-size:11.5px}
+  body.easy #stepbox:not(#x) :is(#prev,#next){align-self:stretch;justify-self:stretch;padding:0;justify-content:center}body.easy #prev span{display:none}body.easy #stepbox:not(#x) #next{border-radius:8px;width:auto;height:auto;margin:5px}
+}
+@media(max-height:500px) and (max-width:640px) and (orientation:landscape){#hstart #cform{display:none}#steps button{padding:0 7px;font-size:13px}#hbar #hist button{width:34px}#hbar .go{padding:0 10px;font-size:13px}}
+/* the words under the simple icons */
+@media(max-width:599px) and (orientation:portrait),(max-height:500px) and (orientation:landscape){body.easy #hist button span{font-size:11.5px}}

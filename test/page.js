@@ -1,5 +1,5 @@
 // Runs inside the app, at the end of src/app.js, so it sees everything the app does.
-(async () => {
+if (window.name !== 'phone') (async () => {          // the phone test opens the page again inside itself
   const out = [], wait = ms => new Promise(r => setTimeout(r, ms)), L = (t, f = 'iso') => byId.get(`letter:${t}:${f}`), dot = DOTS.find(c => c.id === 'dots:1');
   addEventListener('error', e => out.push(['no page errors', e.message + ' ' + (e.error?.stack || '').split('\n').slice(0, 4).join(' | ')])); addEventListener('unhandledrejection', e => out.push(['no page errors', String(e.reason?.stack || e.reason)]));
   const line = (...p) => ({ m: 'pen', w: 7, p: p.flatMap(q => [...q, 1]) }), draw = (c, ...s) => { work.set(c.id, { strokes: s, redo: [], mask: null, simp: 0 }); touched(c.id); };
@@ -290,6 +290,15 @@
     draw(c, solid(box4(60, 2, 110, 60))); show(c); setTool('move'); picked.clear(); pickAll(); eq(await seen(), 'true,true', 'still one'); eq(at(), true, 'below a high one');
     picked.clear(); acts.mode = 'spot'; acts.at = [80, 80]; eq(await seen(), 'false,false', 'an empty place has its own two buttons'); acts.mode = null;
     setTool('edit'); sel.clear(); sel.add('0:0'); eq(await seen(), 'true,true', 'a single point'); const n = work.get(c.id).strokes[0].loops[0].nodes.length; $('pdel').click(); eq(work.get(c.id).strokes[0]?.loops?.[0].nodes.length < n, true, 'only the point goes'); sel.clear(); acts.touch = was; setTool('pen'); mode(__MODE__);
+  });
+  await test('a phone, upright and on its side: the board comes first and nothing falls outside', async () => {
+    const f = el('iframe', { name: 'phone' }); f.style.cssText = 'position:fixed;inset:0 auto auto 0;z-index:99;border:0'; document.body.append(f);
+    const size = async (w, h) => { f.style.width = w + 'px'; f.style.height = h + 'px'; await wait(250); }; await size(390, 664); f.src = '/?phone'; await new Promise(r => on(f, 'load', r, { once: true })); const d = () => f.contentDocument, q = i => d().getElementById(i); for (let i = 0; i < 80 && !d().body.dataset.page; i++) await wait(50); await wait(300);
+    const fine = (why, least) => { const W = f.clientWidth, H = f.clientHeight, p = q('paper').getBoundingClientRect(); eq(p.height / H > least, true, `${why}: the board has ${Math.round(100 * p.height / H)}%`); eq(q('ink').offsetHeight === Math.round(p.height) || Math.abs(q('ink').offsetHeight - p.height) < 1, true, why + ': the ink fills the board');
+      for (const i of ['prev', 'next', 'undo', 'clear', 'morebtn', 'livebox']) { const e = q(i), b = e.getBoundingClientRect(); if (b.width) eq(b.left > -1 && b.top > -1 && b.right < W + 1 && b.bottom < H + 1, true, `${why}: ${i}`); } };
+    const both = async t => { await size(390, 664); fine(t + ' upright', .6); await size(844, 340); fine(t + ' on its side', .8); };
+    const easy = d().body.classList.contains('easy'); await both(easy ? 'simple' : 'all'); q('alltools').click(); await both(easy ? 'all' : 'simple'); if (!easy) q('alltools').click();
+    await size(844, 340); d().querySelector('#tool [aria-pressed=true]').click(); await wait(200); const b = q('panel').getBoundingClientRect(); eq(b.top > 0 && b.bottom < 341 && b.left > 0 && b.right < 845 && b.height > 150, true, 'the settings of a tool stay in sight'); f.remove();
   });
   await fetch('/', { method: 'POST', body: JSON.stringify(out) });
 })();

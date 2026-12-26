@@ -205,7 +205,7 @@ footer svg{width:22px;height:22px;fill:#ff5a6e}
 .count u{display:block;height:100%;width:0;background:var(--blue)}
 .go{background:var(--blue);color:#fff;font-weight:600;min-height:52px;padding-inline:24px}
 .go:hover:enabled{background:var(--deep)}
-@media(max-width:900px){
+@media(max-width:900px),(max-height:500px){
   .intro{grid-template-columns:minmax(0,1fr);gap:12px}.intro #word{grid-column:1;grid-row:1;max-width:300px}
   .studio,body.noside .studio{grid-template-columns:minmax(0,1fr)}#paper{max-height:72svh}
   .tools{border:0;border-top:1px solid var(--line);max-height:none}
@@ -279,7 +279,7 @@ footer p{font-size:13px;color:var(--mute);margin-top:2px}
 #piecebar button[aria-pressed=true]{background:var(--sel);color:var(--selt)}
 #tool button.jnudge{animation:jnudge 1.2s 2}@keyframes jnudge{50%{background:var(--hover);color:var(--accent)}}
 .tools #joinraw.seg.kinds{grid-template-columns:repeat(2,minmax(0,1fr))}
-@media(min-width:901px){body.noside .studio{grid-template-columns:minmax(0,1fr) 72px}}body.noside .tools{display:none}#side[aria-pressed=true]{background:var(--blue);color:#fff}
+@media(min-width:901px) and (min-height:501px){body.noside .studio{grid-template-columns:minmax(0,1fr) 72px}}body.noside .tools{display:none}#side[aria-pressed=true]{background:var(--blue);color:#fff}
 .looks{display:grid;gap:6px;margin:8px 0}.lookrow{display:flex;align-items:center;gap:8px}.lookrow>span{flex:1;font-size:13px;color:var(--mute,inherit)}.tools .seg.look{grid-template-columns:repeat(3,40px);border-radius:12px;padding:3px}.tools .seg.look button{min-height:34px;padding:4px;justify-content:center}.looks[hidden]{display:none}
 /* the tools stand beside the board and stay there when the panel is hidden */
 #tool{display:flex;flex-direction:column;gap:2px;padding:10px 6px;border-inline-start:1px solid var(--line)}
@@ -309,8 +309,8 @@ footer p{font-size:13px;color:var(--mute);margin-top:2px}
 #livebox{position:relative}#toasts{position:absolute;inset:auto 8px 6px;z-index:6;display:grid;gap:6px}#toasts:not(:has(>:not([hidden]))){display:none}
 #toasts>div{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 14px;border-radius:12px;background:var(--note);color:var(--text);font-size:14px;line-height:1.6;box-shadow:0 6px 20px #00000033}#toasts span{flex:1 1 200px}#toasts button{min-height:44px;padding:4px 14px;font-size:14px;background:var(--paper)}
 @media(max-width:1240px){.move .wide{width:44px;padding:0!important}.move .wide span{display:none}.cap .move{gap:4px 8px}}
-@media(min-width:901px) and (max-width:1100px){.steps span{display:none}.steps button{padding-inline:10px}.cap{padding-inline:10px}.cap .move{gap:4px 2px}.move>div{gap:0}}
-@media(max-width:900px){#tool{display:grid;grid-template-columns:repeat(7,minmax(0,1fr)) 1px repeat(3,minmax(0,1.15fr));gap:2px;padding:6px 8px;border:0;border-top:1px solid var(--line)}#tool button{min-height:54px}}
+@media(min-width:901px) and (max-width:1100px) and (min-height:501px){.steps span{display:none}.steps button{padding-inline:10px}.cap{padding-inline:10px}.cap .move{gap:4px 2px}.move>div{gap:0}}
+@media(max-width:900px),(max-height:500px){#tool{display:grid;grid-template-columns:repeat(7,minmax(0,1fr)) 1px repeat(3,minmax(0,1.15fr));gap:2px;padding:6px 8px;border:0;border-top:1px solid var(--line)}#tool button{min-height:54px}}
 .cap{flex-wrap:wrap;container-type:inline-size}#align{flex:none}
 @container (max-width:1050px){.cap .move{gap:4px 6px}.move>div{gap:0}.move .sq,.move .wide{width:38px;padding:0!important}.move .wide span{display:none}}
 @container (max-width:940px){.cap .steps{margin:0}.steps span{display:none}.steps button{padding-inline:8px}#align button{width:22px}#align button:nth-child(3n+4){margin-left:7px}#align button:nth-child(3n+4)::before{left:-4px}.cap .move{gap:4px 2px}.move .sq,.move .wide{width:36px}}
@@ -327,7 +327,7 @@ footer p{font-size:13px;color:var(--mute);margin-top:2px}
 .menu{overflow-y:auto;overscroll-behavior:contain}#lettermenu p{padding:2px 6px 6px;font-size:13px;color:var(--mute)}#lettermenu div+p{margin-top:12px}#lettermenu>div{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 #lettermenu .lt{flex-direction:column;justify-content:center;gap:2px;padding:4px 2px 6px;border:1.5px solid var(--line);border-radius:10px}#lettermenu .lt canvas{width:100%;height:auto;max-height:66px;object-fit:contain}#lettermenu .lt span{font-size:12.5px;line-height:1.4;color:var(--text);text-align:center}
 #lettermenu .lt.has{background:var(--has);border-color:var(--hasb)}#lettermenu .lt.wait{background:var(--paper);border:1.5px dashed #c98a00}#lettermenu .lt:hover{background:var(--soft)}#lettermenu .lt[aria-current]{outline:2px solid var(--accent);outline-offset:1px}
-@media(min-width:901px) and (max-width:1100px){body:not(.noside) #letterbtn{display:grid;grid-template-columns:auto auto;justify-content:start;gap:0 8px;padding-block:0}body:not(.noside) #letterbtn b{font-size:17px;line-height:1.35}body:not(.noside) #letterbtn span{grid-row:2;font-size:12.5px;line-height:1.3}body:not(.noside) #letterbtn i{grid-area:1/2/3;align-self:center}}
+@media(min-width:901px) and (max-width:1100px) and (min-height:501px){body:not(.noside) #letterbtn{display:grid;grid-template-columns:auto auto;justify-content:start;gap:0 8px;padding-block:0}body:not(.noside) #letterbtn b{font-size:17px;line-height:1.35}body:not(.noside) #letterbtn span{grid-row:2;font-size:12.5px;line-height:1.3}body:not(.noside) #letterbtn i{grid-area:1/2/3;align-self:center}}
 /* coordinates: the chip on the board and the number fields */
 #hud{position:absolute;right:10px;bottom:10px;z-index:2;display:flex;gap:12px;padding:4px 12px;border-radius:99px;background:var(--sel);color:var(--selt);font-size:13px;line-height:1.7;font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none}#hud span{min-width:44px}#hud b{font-weight:600;opacity:.65;margin-right:5px}
 #numbox{display:grid;gap:8px;background:var(--soft);border-radius:12px;padding:10px 12px}#numbox p{font-size:13px;color:var(--mute)}.numrow{display:flex;align-items:center;gap:10px}.nums{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:6px 8px}
@@ -336,13 +336,13 @@ footer p{font-size:13px;color:var(--mute);margin-top:2px}
 #numbox #nlock{flex:none;width:32px;min-height:60px;padding:0;background:none;color:var(--mute)}#numbox #nlock[aria-pressed=true]{background:var(--sel);color:var(--selt)}
 .numstep{display:flex;align-items:center;justify-content:space-between;gap:8px}.numstep label{white-space:nowrap}#numbox #nstep{flex:none;width:50px}.numstep label{flex:none}.numstep>div{display:flex;gap:3px}.numstep button{width:34px;min-height:36px;padding:0;background:var(--paper)}.numstep .ic{width:18px;height:18px}
 @media(pointer:coarse){#numbox input,.numstep button{min-height:44px}#numbox input{font-size:16px}#ref{grid-template-columns:repeat(3,28px)}#ref button{min-height:28px}}
-@media(min-width:901px){#numbox{padding-inline:10px}.numrow{gap:6px}.nums{gap:6px}#numbox label{gap:4px}#numbox .nums input{padding:2px 1px;font-size:13px;letter-spacing:-.2px}#numbox #nlock{width:26px}#numbox #nlock .ic{width:16px;height:16px}}
-@media(min-width:901px) and (pointer:fine){#ref{grid-template-columns:repeat(3,22px)}}
+@media(min-width:901px) and (min-height:501px){#numbox{padding-inline:10px}.numrow{gap:6px}.nums{gap:6px}#numbox label{gap:4px}#numbox .nums input{padding:2px 1px;font-size:13px;letter-spacing:-.2px}#numbox #nlock{width:26px}#numbox #nlock .ic{width:16px;height:16px}}
+@media(min-width:901px) and (pointer:fine) and (min-height:501px){#ref{grid-template-columns:repeat(3,22px)}}
 /* the live preview, made taller by its edge or its button */
 #livebig{flex:none;width:44px;min-height:44px;padding:0;background:none}#livebig:hover{background:var(--soft)}#livebig[aria-pressed=true] .ic{transform:rotate(180deg)}#livebox.big{align-items:flex-start;padding-top:10px}
 #livegrip{position:absolute;inset:-9px 0 auto;height:18px;z-index:4;cursor:ns-resize;touch-action:none}#livegrip::after{content:"";position:absolute;left:50%;top:6px;width:44px;height:5px;margin-left:-22px;border-radius:9px;background:var(--mute);opacity:.6}#livegrip:hover::after{opacity:1;background:var(--accent)}
-@media(min-width:901px){body:not(.full) #paper{max-height:max(220px,calc(100svh - 236px - var(--livex,0px)))}}
-@media(max-width:900px){body:not(.full) #livegrip{inset:auto 0 -9px}}
+@media(min-width:901px) and (min-height:501px){body:not(.full) #paper{max-height:max(220px,calc(100svh - 236px - var(--livex,0px)))}}
+@media(max-width:900px),(max-height:500px){body:not(.full) #livegrip{inset:auto 0 -9px}}
 @media(max-width:620px){#livebox.big{flex-wrap:wrap}#livebox.big .chk{flex:1}#livebox.big #livetry{order:3;flex:1 0 100%}}
 /* with the panel hidden, a tool's settings float beside it */
 .studio{position:relative}#tool button{position:relative;-webkit-touch-callout:none}
@@ -352,14 +352,14 @@ body.fly .tools{display:flex;position:absolute;z-index:7;inset-inline-end:82px;w
 #flyhead{position:sticky;top:0;z-index:3;flex:none;display:flex;align-items:center;gap:4px;margin:0 -14px;padding:8px 8px 6px;padding-inline-start:14px;background:var(--paper);border-bottom:1px solid var(--line)}#flyhead b{flex:1;font-size:16px;margin-inline-start:6px}#flyicon{display:inline-flex;color:var(--accent)}#flyhead button{width:40px;min-height:40px;padding:0;background:none;color:var(--mute)}#flyhead button:hover{background:var(--soft)}#flyhead button[aria-pressed=true]{background:var(--sel);color:var(--selt)}
 #tool button[aria-expanded]::before{content:"";position:absolute;z-index:8;inset-inline-start:-23px;top:50%;width:13px;height:13px;margin-top:-7px;background:var(--paper);border:1px solid var(--line);border-width:0 0 1px 1px;transform:rotate(45deg);pointer-events:none}html[dir=ltr] #tool button[aria-expanded]::before{transform:rotate(225deg)}
 .tools.pop{animation:pop .2s cubic-bezier(.2,.9,.3,1.15)}@keyframes pop{from{opacity:0;transform:scale(.86)}}
-@media(max-width:900px){body.fly .tools{inset-inline:8px;width:auto;max-width:420px;margin-inline:auto}#tool button[aria-expanded]::before{inset-inline-start:50%;top:-23px;margin:0;margin-inline-start:-7px;transform:rotate(-45deg)}html[dir=ltr] #tool button[aria-expanded]::before{transform:rotate(-45deg)}}
+@media(max-width:900px),(max-height:500px){body.fly .tools{inset-inline:8px;width:auto;max-width:420px;margin-inline:auto}#tool button[aria-expanded]::before{inset-inline-start:50%;top:-23px;margin:0;margin-inline-start:-7px;transform:rotate(-45deg)}html[dir=ltr] #tool button[aria-expanded]::before{transform:rotate(-45deg)}}
 .tools>#flyhead{max-width:none}
 #quick{position:absolute;left:12px;bottom:10px;z-index:4;display:none;align-items:center;gap:6px;padding:4px;border-radius:14px;background:var(--card,var(--soft));box-shadow:0 4px 18px #0003}
 body.noside #quick:not([hidden]){display:flex}#quicklook{display:flex;gap:6px}#quicklook[hidden]{display:none}#quick .seg{display:flex;padding:0;background:none;gap:2px;width:auto}#quick .seg+.seg{border-inline-start:1px solid var(--line,#8884);padding-inline-start:6px;border-radius:0}
 #quick button{width:40px;min-height:40px;padding:0;border-radius:10px;justify-content:center;background:none;color:inherit}#quick button[aria-pressed=true]{background:var(--sel);color:var(--selt)}#quick>button{background:var(--soft)}
-@media(max-width:900px){#quick:not([hidden]){display:flex}}
+@media(max-width:900px),(max-height:500px){#quick:not([hidden]){display:flex}}
 body.noside #paper:has(#quick:not([hidden])) #zoom{bottom:68px}
-@media(max-width:900px){#paper:has(#quick:not([hidden])) #zoom{bottom:68px}}
+@media(max-width:900px),(max-height:500px){#paper:has(#quick:not([hidden])) #zoom{bottom:68px}}
 @media(max-width:560px){#quick{left:50%;transform:translateX(-50%);bottom:4px;gap:2px}#paper:has(#quick:not([hidden])) #hud{bottom:60px}#quick button{width:36px}#paper:has(#quick:not([hidden])) #zoom{bottom:60px}}
 /* the line being drawn, on a layer of its own */
 #wet{position:absolute;inset:0;pointer-events:none;will-change:opacity}#wet canvas{width:100%;height:100%}
@@ -383,7 +383,7 @@ body.noside #paper:has(#quick:not([hidden])) #zoom{bottom:68px}
 body:not([data-pane=tool]) #tool [data-t][aria-pressed=true]{background:none;color:var(--text);box-shadow:inset 0 0 0 1.5px var(--line)}
 #tool [data-p].new:not([aria-pressed=true])::after,body.noside #tool [data-p].new:not([aria-pressed=true])::after{content:"";position:absolute;top:7px;bottom:auto;inset-inline-end:8px;width:9px;height:9px;background:var(--sun);border:1px solid #c98a00;transform:rotate(45deg);opacity:1}
 .ph{margin:0;font-size:16px}
-@media(max-width:900px){#tool .cut{height:auto;width:1px;margin:8px 0}}
+@media(max-width:900px),(max-height:500px){#tool .cut{height:auto;width:1px;margin:8px 0}}
 @media(max-width:560px){#tool{padding-inline:4px;grid-template-columns:repeat(5,minmax(0,1fr))}#tool .cut{display:none}#tool button{font-size:12px;padding-inline:0;min-height:48px}}
 /* finding glyphs */
 #finder{position:fixed;inset:12px auto 12px 12px;margin:0;width:min(440px,calc(100vw - 24px));height:auto;max-height:none;padding:14px 16px;border:1px solid var(--line);border-radius:16px;background:var(--paper);color:var(--text);box-shadow:0 18px 50px #0000004d;z-index:40;display:flex;flex-direction:column;gap:10px;overflow:hidden}#finder[hidden]{display:none}
@@ -451,7 +451,7 @@ body.fly #ownbar:not([hidden]){display:flex}
 #livebox{padding:12px 16px 14px;border:0;background:var(--paper)}#livebox.off{display:none}#livetry{background:none;padding:0;border-radius:6px}
 .menu [for=file]{position:relative}.menu kbd{margin-inline-start:auto}.menu hr{margin:4px 0}
 #moremenu #theme,#moremenu #lang{width:100%;padding:4px 10px;border-radius:8px;font-size:15px;font-weight:500;justify-content:flex-start}
-@media(min-width:901px){#moremenu [data-menu]{display:none}}
+@media(min-width:901px) and (min-height:501px){#moremenu [data-menu]{display:none}}
 #toasts{position:fixed;inset:auto 0 24px;z-index:60;margin:auto;width:min(560px,calc(100vw - 24px))}body[data-page=draw] #toasts{bottom:100px}#toasts>div{box-shadow:0 8px 28px #0003}#cheer{justify-self:center;font-weight:500}#status{padding:8px 14px;margin:0}#status progress{flex:1 1 100%}
 /* the strip of letters */
 #stepbox{display:flex;align-items:center;gap:8px;margin:0;padding:0 16px;background:var(--paper)}#stepbox :is(button,#next){background:none;color:var(--text);min-height:44px}#stepbox>:is(button,#next):hover{background:var(--soft)}#stepbox #prev,#stepbox #next{flex:none;width:40px;padding:0}#prev span,#next span{display:none}#allbtn{flex:none;gap:8px;padding:0 12px;font-size:14px;color:var(--mute)!important}#allbtn .ic{width:19px;height:19px;transform:none!important}
@@ -477,7 +477,7 @@ body[data-page=try] #result[hidden]+#tryempty{display:grid;place-content:center;
 .studio{grid-template:"rail cap panel" 52px "rail paper panel" minmax(0,1fr) "rail paper live" auto "strip strip strip" 80px/72px minmax(0,1fr) 288px;column-gap:1px}
 #stepbox,#livebox{border-top:1px solid var(--line)}
 body.noside .studio{grid-template:"rail cap" 52px "rail paper" minmax(0,1fr) "rail live" auto "strip strip" 80px/72px minmax(0,1fr)}
-@media(min-width:901px){body:not(.noside):not(.easy) #tool [data-p],body:not(.noside):not(.easy) #tool .cut{display:none}body:not(.noside):not(.easy) #livebox{display:grid;grid-template-columns:1fr auto;gap:2px}body:not(.noside):not(.easy) #livebox.off{display:none}body:not(.noside) #livecap{display:block;font-size:13px;font-weight:600}body:not(.noside):not(.easy) #livebig{grid-area:1/2;min-height:28px}body:not(.noside) #livetry{grid-column:1/-1;width:100%;min-height:96px;text-align:center}body:not(.noside) #livehint{grid-column:1/-1}}
+@media(min-width:901px) and (min-height:501px){body:not(.noside):not(.easy) #tool [data-p],body:not(.noside):not(.easy) #tool .cut{display:none}body:not(.noside):not(.easy) #livebox{display:grid;grid-template-columns:1fr auto;gap:2px}body:not(.noside):not(.easy) #livebox.off{display:none}body:not(.noside) #livecap{display:block;font-size:13px;font-weight:600}body:not(.noside):not(.easy) #livebig{grid-area:1/2;min-height:28px}body:not(.noside) #livetry{grid-column:1/-1;width:100%;min-height:96px;text-align:center}body:not(.noside) #livehint{grid-column:1/-1}}
 
 /* ===== full screen: the board is the window and the tools float ===== */
 body.full[data-page=draw] header{position:fixed;inset:0 0 auto;height:76px;padding:0 16px;border:0;background:none;pointer-events:none}
@@ -490,7 +490,7 @@ body.full #tool{display:flex;flex-direction:row;justify-self:center;align-self:c
 body.full.fly .tools{width:320px;padding-top:0;inset-inline:auto}body.full #tool button[aria-expanded]::before{display:none}
 body.full #livebox{position:absolute;z-index:4;bottom:16px;inset-inline-end:16px;width:210px;min-height:74px;padding:6px 10px;border:1px solid var(--line);border-radius:14px;box-shadow:0 4px 18px #00000014}body.full #livehint{font-size:12.5px;line-height:1.6}body.full #livebig{width:32px}
 body.full #tkeybar{left:76px}
-@media(min-width:901px) and (max-width:1240px){body.full #tool button{min-width:54px;font-size:11.5px}body.full #livebox{width:150px}body.full #livebig{display:none}body.full #hbar :is(#viewbtn,#filebtn) span{display:none}body.full #steps button{padding-inline:12px}}
+@media(min-width:901px) and (max-width:1240px) and (min-height:501px){body.full #tool button{min-width:54px;font-size:11.5px}body.full #livebox{width:150px}body.full #livebig{display:none}body.full #hbar :is(#viewbtn,#filebtn) span{display:none}body.full #steps button{padding-inline:12px}}
 
 /* ===== simple: one letter at a time ===== */
 body.easy .studio{padding:22px 28px 0;background:var(--softer);column-gap:0;grid-template:"info paper paper live" minmax(0,1fr) "panel paper paper live" minmax(0,1fr) "prev tool hist next" 92px/minmax(200px,1fr) minmax(0,min(27vw,380px)) minmax(0,min(27vw,380px)) minmax(200px,1fr)}
@@ -505,7 +505,7 @@ body.easy #stepbox:not(#x) :is(#prev,#next){width:auto;min-height:48px;padding:0
 body.easy #make{display:none}
 
 /* ===== tablets held upright, and phones ===== */
-@media(max-width:900px){
+@media(max-width:900px),(max-height:500px){
   header{grid-template-columns:auto 1fr auto;padding:0 10px;gap:6px}#hstart{gap:0}.brand,#viewbtn,#filebtn{display:none}#steps{justify-content:center}#steps button{padding:0 12px;font-size:14px}header nav button{display:inline-flex}
   body.noside .studio{background:var(--paper)}.cap{padding:0 14px}#side{display:none}
   body.noside .studio{grid-template:"cap" 48px "paper" minmax(0,1fr) "live" auto "panel" 56px "rail" 66px "strip" 72px/minmax(0,1fr)}
@@ -529,8 +529,50 @@ body.easy #make{display:none}
 }
 @media(min-width:600px) and (max-width:900px){.brand,body.full[data-page=draw] #hstart{display:flex}body.full[data-page=draw] header{grid-template-columns:auto 1fr auto}body.full[data-page=draw] #steps{justify-self:center}}
 @media(max-width:480px){header{padding:0 6px;gap:2px}#steps button{padding:0 8px;font-size:13px}#hbar .go{padding:0 12px;font-size:13px;margin-inline-start:2px}#hbar button:not(.go){padding:0 6px!important}#alltools{font-size:12.5px!important}#cform{font-size:13px!important}body.easy :is(#tool,#hist) button{padding:0 10px!important;gap:6px}#tilehome #tiles:has(.lcard){grid-template-columns:minmax(0,1fr)}body.full[data-page=draw] #steps button{padding:0 7px}body.full #morebtn{width:36px}}
+
+/* ===== phones: the board first, one row of settings and one of tools ===== */
+@media(max-width:599px) and (orientation:portrait),(max-height:500px) and (orientation:landscape){
+  :root{--h:48px}#win,#strip,#allbtn,#livebig,#livegrip{display:none!important}#stepbox{display:contents}
+  #livebox,body.easy #livebox{align-self:center;padding:0;border:0}#livetry{width:100%;text-align:center}
+  #stepbox:not(#x) :is(#prev,#next){align-self:center;justify-self:center}#prev{grid-area:prev}#next{grid-area:next}
+  body[data-page=draw] #toasts{bottom:128px}body.fly .tools{grid-area:1/1/-1/-1}
+}
+@media(max-width:345px) and (orientation:portrait){#steps button{padding:0 5px;font-size:12px}}
+@media(max-width:599px) and (orientation:portrait){
+  body.noside .studio{grid-template:"prev next cap cap" 46px "paper paper paper paper" minmax(0,1fr) "panel panel panel live" 52px "rail rail rail rail" 64px/42px 42px minmax(0,1fr) auto}
+  .cap{padding:0 6px 0 6px}#livetry{width:96px;height:46px!important;margin-inline:0 10px}body.noside:not(.fly) #p-tool:has(>#brushes:not([hidden])) .size{font-size:0}body.noside:not(.fly) .size output{font-size:15px}body.noside:not(.fly) #brushes>[aria-pressed=true]{padding:4px 6px;gap:4px}#livebox{border-top:1px solid var(--line);height:100%;align-self:stretch!important;display:grid;align-items:center}
+  #stepbox:not(#x) :is(#prev,#next){width:42px}#hist button{width:38px}
+  /* simple */
+  body.easy .studio{padding:0;background:var(--paper);grid-template:"info info info info" 42px "paper paper paper paper" minmax(0,1fr) "panel panel panel live" 52px "prev tool hist next" 64px/46px auto auto minmax(0,1fr)}
+  body.easy #ginfo{grid-template-columns:auto minmax(0,1fr) auto;align-items:center;align-self:center;gap:10px;padding:0 14px}#ginfo p{grid-row:1;font-size:13px;white-space:nowrap;margin:0}#ginfo h2{grid-column:1;font-size:20px!important;margin:0!important}#ginfo #gsub{grid-column:2;overflow:hidden;text-overflow:ellipsis}
+  body.easy #paper{border-width:1px 0;border-radius:0}body.easy .tools{padding:0 14px;align-self:center}body.easy #livebox{border:0}
+  body.easy :is(#tool,#hist) button{flex-direction:column;justify-content:center;gap:2px;width:50px;min-height:52px;padding:0!important;font-size:11.5px}body.easy #hist{gap:0}
+  body.easy #stepbox:not(#x) #prev{width:44px;padding:0}body.easy #prev span{display:none}body.easy #stepbox:not(#x) #next{justify-self:end;margin-inline-end:10px;padding:0 14px}
+}
+/* held sideways: the tools on one side, the rest on the other, and the board from top to bottom */
+@media(max-height:500px) and (orientation:landscape){
+  :root{--h:44px}header{grid-template-columns:auto 1fr auto!important}#hstart{min-width:0}.brand{display:flex}#hstart:has(#letterbtn) .brand{display:none}#hstart #letterbtn{margin:0;min-width:0}#hbar #hist{margin:0}#hbar #hist button{width:38px;padding:0!important}#hbar .go{min-height:36px}#word{height:28px}
+  body.noside .cap{display:none}#paper{border-inline:1px solid var(--line)}body:is(.noside,.easy) .studio{padding:0;column-gap:0;background:var(--paper);grid-template:"rail paper live live" minmax(0,1fr) "rail paper panel panel" auto "rail paper prev next" 54px/68px minmax(0,1fr) 78px 78px}
+  #tool{flex-direction:column;gap:2px;padding:4px;border:0;overflow:hidden auto}#tool button{flex:none;width:100%;min-width:0;min-height:50px;font-size:11px;white-space:normal;line-height:1.25}#tool .cut{width:auto;height:1px;margin:4px 8px;flex:none}
+  #livebox,body.easy #livebox{align-self:stretch;height:100%;display:grid;align-items:center;padding:0 8px}#livetry{height:100%!important;max-height:120px}
+  body.noside:not(.fly) .tools{padding:8px 12px;border:0}body.noside:not(.fly) #p-tool{flex-direction:column;align-items:stretch;height:auto;gap:8px}
+  .studio #p-tool .size{display:grid;grid-template-columns:1fr auto;gap:4px}#p-tool .size input[type=range]{grid-column:1/-1;width:100%}
+  #stepbox:not(#x) :is(#prev,#next){width:100%;height:100%;border-radius:0}
+  body.fly .tools{inset-inline:76px auto;width:300px;margin:0}
+  body[data-page=draw] #toasts{bottom:12px}
+  /* simple */
+  body.easy .studio{grid-template:"tool paper info info" auto "tool paper live live" minmax(0,1fr) "hist paper panel panel" auto "hist paper prev next" 54px/68px minmax(0,1fr) 54px 106px}
+  body.easy :is(#tool,#hist){align-self:stretch;justify-self:stretch;margin:0}body.easy #tool{flex-direction:column}body.easy #paper{border-width:0 1px;border-radius:0}
+  body.easy #ginfo{grid-template-columns:auto 1fr;gap:0 8px;padding:8px 12px 0}#ginfo h2{font-size:20px!important;margin:0!important}#ginfo p{font-size:12px;text-align:end}#ginfo #gsub{display:none}
+  body.easy .tools{padding:8px 12px}body.easy #hist{display:flex;flex-direction:column;justify-content:flex-end;gap:2px;padding:4px}body.easy #tool{padding:4px}
+  body.easy :is(#tool,#hist) button{flex-direction:column;justify-content:center;gap:3px;width:100%;min-height:52px;flex:none;padding:0!important;font-size:11.5px}
+  body.easy #stepbox:not(#x) :is(#prev,#next){align-self:stretch;justify-self:stretch;padding:0;justify-content:center}body.easy #prev span{display:none}body.easy #stepbox:not(#x) #next{border-radius:8px;width:auto;height:auto;margin:5px}
+}
+@media(max-height:500px) and (max-width:640px) and (orientation:landscape){#hstart #cform{display:none}#steps button{padding:0 7px;font-size:13px}#hbar #hist button{width:34px}#hbar .go{padding:0 10px;font-size:13px}}
+/* the words under the simple icons */
+@media(max-width:599px) and (orientation:portrait),(max-height:500px) and (orientation:landscape){body.easy #hist button span{font-size:11.5px}}
 </style>
-<script defer src="assets/app-8a0be1f720.js"></script>
+<script defer src="assets/app-9fe8c14d8a.js"></script>
 </head>
 <body data-page="draw" data-pane="tool">
 <header>
@@ -667,7 +709,7 @@ body.easy #make{display:none}
 </section>
 </main>
 
-<footer><a href="https://t.me/rakan_world" target="_blank" rel="noopener">صنع بحب بواسطة راكان وكلود <svg viewBox="0 0 24 24" role="img" aria-label="قلب"><path d="M12 21C5 15.500 2 12 2 8a5.200 5.200 0 0 1 10-2 5.200 5.200 0 0 1 10 2c0 4-3 7.500-10 13z"/></svg></a><p><span>نسخة</span> 26/12/2026, 16:42</p></footer>
+<footer><a href="https://t.me/rakan_world" target="_blank" rel="noopener">صنع بحب بواسطة راكان وكلود <svg viewBox="0 0 24 24" role="img" aria-label="قلب"><path d="M12 21C5 15.500 2 12 2 8a5.200 5.200 0 0 1 10-2 5.200 5.200 0 0 1 10 2c0 4-3 7.500-10 13z"/></svg></a><p><span>نسخة</span> 26/12/2026, 16:56</p></footer>
 <div class="menu" id="lettermenu" popover></div><div class="menu" id="viewmenu" popover><button id="findbtn" type="button">بحث في المحارف <kbd>Shift F</kbd></button><hr><label class="chk"><input id="liveon" type="checkbox"> معاينة حية</label><fieldset id="viewbox"><legend>على اللوحة</legend><label class="chk" title="كل قطعة بلون شفاف مختلف، فترى أين تتداخل. الألوان للوحة فقط ولا تدخل في الخط."><input id="tint" type="checkbox"> لون لكل قطعة</label><label class="chk" title="رقما بداية الخط ونهايته"><input id="nums" type="checkbox"> الأرقام</label><label class="chk" title="النقاط الحمراء المساعدة على شكل الحرف"><input id="dots" type="checkbox"> النقاط</label><label class="chk" title="ما ترسمه أو تحرّكه قريبًا من خط السطر يستقر حبره عليه تمامًا، Shift+B. لا يعمل في الأشكال المتصلة، لأن وصلاتها على الخط الأزرق."><input id="base" type="checkbox"> الالتصاق بخط السطر</label><label class="chk" title="اسحب العلامة أعلى كل خط: في الجهة الحرة تغيّر المسافة بجانب الحرف، وفي الجهة المتصلة تحدد أين تنتهي الوصلة"><input id="edges" type="checkbox"> خطّا الجانبين</label><label class="chk" title="اختياري: اسحب العلامة لتحدد أين تقع الحركات فوق الحرف وتحته. تتحرك معها نقاط تلك الجهة، وكل الحروف التي لها الهيكل نفسه. وفي خانة الحركة نفسها تحدد النقطة التي تلتقي بالحرف"><input id="anchors" type="checkbox"> مواضع الحركات</label><label class="chk" title="ظل خلف رسمك للحروف التي رسمتها ولها الهيكل نفسه في هذا الموضع، لتقارن بها. للوحة فقط ولا يدخل في الخط."><input id="mates" type="checkbox"> الحروف المشتركة</label><label class="chk" title="موضع المؤشر أو القطعة بوحدات الخط أثناء الرسم والتحريك. الصفر عند خط السطر في منتصف اللوحة."><input id="coords" type="checkbox"> الإحداثيات</label><label class="chk" title="إذا اقتربت نقطة من محاذاة نقطة أخرى التصقت بها وظهر سهم بالمسافة بينهما، وتظهر أطوال المقابض وزوايا الأركان."><input id="guides" type="checkbox"> المحاذاة والقياسات</label><label class="chk" title="أزرار Shift وAlt وCtrl على حافة اللوحة عند العمل باللمس أو القلم. اضغط الزر وارسم باليد الأخرى، أو المسه مرة ليبقى مضغوطًا."><input id="tkeys" type="checkbox"> مفاتيح اللمس</label><button id="edgereset" class="link" hidden>أرجع جانبي هذا الحرف ومواضع حركاته تلقائية</button></fieldset><hr><div id="upmbox" title="عدد الوحدات في ارتفاع الخط، من 500 إلى 4096. الرسم لا يتغير، بل تتغير الأرقام على اللوحة وفي ملف الخط."><label for="upm">وحدات الخط <small>UPM</small></label><input id="upm" inputmode="numeric" autocomplete="off" dir="ltr"><button type="button">1000</button><button type="button">2048</button></div></div><div class="menu" id="filemenu" popover><button id="get"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14"/></svg><span>نزّل ورقة الرسم PDF</span></button><label for="file" title="الرفع يقبل PDF مرسومًا عليه، أو مسحًا ضوئيًا، أو صور الصفحات بالجوال. ويمكنك إفلات الملفات في أي مكان هنا."><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V5M7.500 9L12 4.500 16.500 9M5 20h14"/></svg><span>ارفع الورقة بعد الرسم</span><input id="file" type="file" accept="application/pdf,image/*" multiple></label><hr><button id="backup" title="احفظ كل رسوماتك في ملف واحد"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11 M7.500 10.500L12 15l4.500-4.500 M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg><span>احفظ نسخة</span></button><label for="restore" title="افتح نسخة محفوظة وأكمل منها"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.500V6a2 2 0 0 1 2-2h4l2 2.500h6a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z M12 17v-6 M9.500 13L12 10.500 14.500 13"/></svg><span>استعد نسخة</span><input id="restore" type="file"></label><label for="fontin" title="يفتح خط TTF أو OTF لتعدّل حروفه بأدوات الموقع، ويبقى كل ما فيه من تراكيب وقواعد كما هو"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19L10.500 5h3L19 19 M7.500 13.500h9"/></svg><span>افتح خطًا جاهزًا</span><input id="fontin" type="file" accept=".ttf,.otf,font/ttf,font/otf"></label><label id="svgpick" for="svgin" title="اختر ملف SVG لحرف رسمته في برنامج آخر، فيسقط مكان الحرف النموذجي"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4 M8 8l4-4 4 4 M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg><span>استيراد SVG لهذا الحرف</span><input id="svgin" type="file" accept=".svg,image/svg+xml"></label><label id="svgmany" for="svgmore" title="اختر عدة ملفات SVG، ويذهب كل ملف إلى حرفه بحسب اسمه: ب.svg، ب-أول.svg، 064E.svg"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4 M8 8l4-4 4 4 M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg><span>استيراد SVG لعدة حروف</span><input id="svgmore" type="file" accept=".svg,image/svg+xml" multiple></label><div id="fontbox" hidden><p>مفتوح الآن: <b id="fontname"></b></p><button id="fontdrop">أغلق الخط</button></div><hr><button id="wipe">حذف كل الرسومات</button></div><div class="menu" id="moremenu" popover><button data-menu="filemenu"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.500 7a2 2 0 0 1 2-2h4l2 2.500h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg><span>ملف</span></button><button data-menu="viewmenu"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z M12 9.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5z"/></svg><span>عرض</span></button><button id="theme" aria-pressed="false" aria-label="الوضع الليلي"><svg class="ic moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z"/></svg><svg class="ic sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7.500a4.500 4.500 0 1 0 0 9 4.500 4.500 0 0 0 0-9zM12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M18.700 5.300l-1.400 1.400M6.700 17.300l-1.400 1.400"/></svg><span>الوضع الليلي</span></button><button id="lang"></button><button id="helpbtn"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.700.300-1 .800-1 1.500v.200 M12 16.800h.01"/></svg><span>طريقة العمل</span></button></div>
 <div id="toasts"><div id="cheer" role="status" hidden></div><div id="status" role="status" hidden><span></span><button class="shut" title="إغلاق" aria-label="إغلاق"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button><progress max="1" value="0"></progress></div><div id="backmsg" role="status" hidden><span id="backtext"></span><button id="backundo">تراجع</button><button class="shut" title="إغلاق" aria-label="إغلاق"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div id="note" role="status" hidden><span id="notetext"></span><button id="unfill">تراجع</button><button class="shut" title="إغلاق" aria-label="إغلاق"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>
 
