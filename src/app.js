@@ -2048,30 +2048,31 @@ function steady(a, end) {
   const d = Math.hypot(a[0] - o.raw[0], a[1] - o.raw[1]), far = Math.hypot(a[0] - o.at[0], a[1] - o.at[1]); o.raw = a;
   return far <= R ? [] : [pull((far - R) / far * (1 - Math.exp(-d / L)))];
 }
-// Tilt reaches a page in different ways. Safari may leave it out of some pointer events and give it only in touch events,
-// so each source is tried and an event that claims the pen is exactly upright is not believed while another says otherwise.
+// Tilt reaches a page in different ways. Safari may leave it out of some pointer events and give it only in touch events, so each source of the same
+// moment is read, and one that claims the pen is nearly upright is not believed while another says it leans. A reading from before is never used: Safari
+// says nothing of a pen held above the glass, and the last lean would look like a tip that is stuck.
 let hand = null, parent = null;                             // last tilt seen in a touch event; the event that holds the coalesced ones
 function lean(e) {                                          // how far the pen stands up, where it points and how it is rolled, in radians
-  const roll = (e.twist || parent?.twist || 0) * Math.PI / 180;
-  for (const q of [e, parent]) {
-    if (!q) continue; if (q.tiltX || q.tiltY) { const x = Math.tan(q.tiltX * Math.PI / 180), y = Math.tan(q.tiltY * Math.PI / 180); return { up: Math.atan(1 / Math.hypot(x, y)), to: Math.atan2(y, x), roll }; }
-    if (q.altitudeAngle > 0 && q.altitudeAngle < 1.55) return { up: q.altitudeAngle, to: q.azimuthAngle || 0, roll };
+  const now = e.timeStamp ?? performance.now(), l = [], fresh = parent && parent !== e && Math.abs(parent.timeStamp - now) < 120, roll = (e.twist || (fresh && parent.twist) || 0) * Math.PI / 180;
+  for (const q of fresh ? [e, parent] : [e]) {
+    if (q.altitudeAngle > 0 && q.altitudeAngle < 1.55) l.push({ up: q.altitudeAngle, to: q.azimuthAngle || 0 });
+    if (q.tiltX || q.tiltY) { const x = Math.tan(q.tiltX * Math.PI / 180), y = Math.tan(q.tiltY * Math.PI / 180); l.push({ up: Math.atan(1 / Math.hypot(x, y)), to: Math.atan2(y, x) }); }
   }
-  return hand ? { ...hand, roll } : { up: Math.PI / 2, to: 0, roll };
+  if (hand && Math.abs(hand.t - now) < 120) l.push(hand); const a = l.reduce((a, b) => b.up < a.up - .1 ? b : a, l[0] || { up: Math.PI / 2, to: 0 }); return { up: a.up, to: a.to, roll };
 }
 for (const t of ['touchstart', 'touchmove']) on($('ink'), t, e => {
-  for (const q of e.touches) if (q.touchType === 'stylus' || (q.altitudeAngle > 0 && q.altitudeAngle < 1.55)) { hand = { up: q.altitudeAngle, to: q.azimuthAngle || 0 }; sawPen(); tiltInfo(hand); }
+  for (const q of e.touches) if (q.touchType === 'stylus' || (q.altitudeAngle > 0 && q.altitudeAngle < 1.55)) { hand = { up: q.altitudeAngle, to: q.azimuthAngle || 0, t: e.timeStamp }; sawPen(); tiltInfo(hand); }
 }, { passive: true });
 let pens = 0, leaned = false;
 function sawPen() { pens++; if (pen.only == null) { pen.only = true; savePen(); panel(); say1(tr('رأيت قلمك! الإصبع الآن لا يرسم: ضغطة بإصبعين تتراجع، وضغطة مطولة على الخط تنسخه.', 'I see your pen! Fingers no longer draw: tap with two to undo, or hold one on a line to copy it.')); } }
 function tiltInfo(l) { if (l.up < 1.5) leaned = true; if ($('options').open) $('tiltv').textContent = leaned ? `${Math.round(90 - l.up * 180 / Math.PI)}°` : pens > 25 ? tr('قلمك لا يرسل الميلان', 'Your pen doesn’t report tilt') : ''; }
 on(document, 'pointermove', e => { if (e.pointerType === 'pen') { if (pen.only == null) sawPen(); pens++; if ($('options').open) tiltInfo(lean(e)); } }, { passive: true });
-const spread1 = l => 1.9 * Math.max(0, 1 - l.up / 1.05);      // starts once the pen leans about 30 degrees
+const spread1 = l => 2.2 * Math.max(0, 1 - l.up / 1.25);      // starts once the pen leans about 18 degrees
 const nibFor = l => pen.angle - Math.atan2(Math.sin(l.to + l.roll - Math.PI / 4), Math.cos(l.to + l.roll - Math.PI / 4)) * 180 / Math.PI;
 let tipAt = null; on($('ink'), 'pointermove', e => { tipAt = e; }, { passive: true }); on($('ink'), 'pointerleave', () => { tipAt = null; });
 function showTip(e) {                                       // the pen's own tip, drawn where it is and turned as it is held
-  if (live?.s && live.s.m !== 'erase') return;              // the ink itself shows where the pen is
   const t = $('tip'), rub = tool === 'erase', draws = rub || tool === 'pen' || tool === 'reed', l = !rub && pen.tilt && e.pointerType === 'pen' && (tool === 'reed' || !BRUSHES.includes(pen.brush)) ? lean(e) : null, tilted = l && l.up < 1.5; t.classList.toggle('rub', rub); if (!draws || (e.pointerType === 'touch' && !(rub && live))) { t.hidden = true; return; }
+  if (live?.s && !rub && !tilted) { t.hidden = true; return; }      // the ink itself shows where the pen is; only the way it leans is worth showing over it
   const b = $('paper').getBoundingClientRect(), k = cssPt(), w = +$('size').value * k, reed = tool === 'reed', a = reed ? (tilted ? nibFor(l) : pen.angle) : tilted ? -l.to * 180 / Math.PI : 0, long = reed ? w : w * (1 + (tilted ? spread1(l) : 0));
   t.hidden = false; t.style.width = long + 'px'; t.style.height = (reed ? Math.max(3, w * pen.round / 100) : w) + 'px'; t.style.transform = `translate(${e.clientX - b.left - long / 2}px,${e.clientY - b.top - (reed ? Math.max(3, w * pen.round / 100) : w) / 2}px) rotate(${-a}deg)`;
   if (reed && tilted) nibInfo(Math.round((a % 180 + 180) % 180));
