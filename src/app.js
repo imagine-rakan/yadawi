@@ -610,7 +610,7 @@ on($('penonly'), 'change', () => { pen.only = $('penonly').checked; savePen(); }
 on($('mates'), 'change', () => { pen.mates = $('mates').checked; savePen(); repaint(); if (pen.mates && !drawnMates(cur).length) say1(siblings(cur).length ? tr('لم ترسم بعد حرفًا له هيكل هذا الحرف. ما إن ترسمه سيظهر ظله هنا.', 'You haven’t drawn a letter with this body yet. Once you do, its shadow shows here.') : tr('لا حروف لها هيكل هذا الحرف في هذا الموضع.', 'No other letter has this body in this position.')); });
 for (const k of ['tint', 'nums', 'dots', 'edges', 'anchors', 'coords', 'guides', 'tkeys', 'base']) on($(k), 'change', () => { pen[k] = $(k).checked; savePen(); repaint(); hudSoon(); actsSoon(); });
 on($('exact'), 'change', () => { pen.exact = $('exact').checked; savePen(); });
-on($('tilt'), 'change', () => { pen.tilt = $('tilt').checked; $('dial').hidden = true; nibInfo(); savePen(); });
+on($('tilt'), 'change', () => { pen.tilt = $('tilt').checked; nibInfo(); savePen(); });
 on($('steady'), 'input', () => { pen.steady = +$('steady').value; panel(); savePen(); });
 function simpInfo() {                                       // how much lighter the stroke got
   const w = work.get(cur.id), v = w?.simp || 0, all = []; (function walk(l) { for (const s of l) if (s.items) walk(s.items); else if (s.loops) walk(s.loops); else if (s.p && s.m !== 'erase') all.push(s); })(w?.strokes || []);
@@ -2074,7 +2074,7 @@ function showTip(e) {                                       // the pen's own tip
   const t = $('tip'), rub = tool === 'erase', draws = rub || tool === 'pen' || tool === 'reed', l = !rub && pen.tilt && e.pointerType === 'pen' && (tool === 'reed' || !BRUSHES.includes(pen.brush)) ? lean(e) : null, tilted = l && l.up < 1.5; t.classList.toggle('rub', rub); if (!draws || (e.pointerType === 'touch' && !(rub && live))) { t.hidden = true; return; }
   const b = $('paper').getBoundingClientRect(), k = cssPt(), w = +$('size').value * k, reed = tool === 'reed', a = reed ? (tilted ? nibFor(l) : pen.angle) : tilted ? -l.to * 180 / Math.PI : 0, long = reed ? w : w * (1 + (tilted ? spread1(l) : 0));
   t.hidden = false; t.style.width = long + 'px'; t.style.height = (reed ? Math.max(3, w * pen.round / 100) : w) + 'px'; t.style.transform = `translate(${e.clientX - b.left - long / 2}px,${e.clientY - b.top - (reed ? Math.max(3, w * pen.round / 100) : w) / 2}px) rotate(${-a}deg)`;
-  if (reed && tilted) nibInfo(Math.round((a % 180 + 180) % 180)); if (tilted) { $('dial').hidden = false; $('needle').style.transform = `rotate(${l.to * 180 / Math.PI}deg) scaleX(${Math.max(.15, 1 - l.up / (Math.PI / 2))})`; }
+  if (reed && tilted) nibInfo(Math.round((a % 180 + 180) % 180));
 }
 for (const t of ['pointermove', 'pointerdown', 'pointerover']) on($('ink'), t, showTip, { passive: true });
 on($('ink'), 'pointerleave', () => { $('tip').hidden = true; }); on($('ink'), 'pointerup', e => { if (e.pointerType !== 'mouse') $('tip').hidden = true; });

@@ -214,8 +214,8 @@ footer svg{width:22px;height:22px;fill:#ff5a6e}
 #more #tiltv{color:var(--accent);font-weight:600}
 #paper,#paper *{touch-action:none}
 #tip{position:absolute;left:0;top:0;border:1.5px solid var(--accent);background:#82adff40;border-radius:99px;pointer-events:none;z-index:2}
-#dial{position:absolute;left:12px;top:8px;width:46px;height:46px;border:2px solid var(--line);border-radius:50%;background:var(--paper);pointer-events:none;z-index:1}
-#needle{position:absolute;left:50%;top:50%;width:19px;height:4px;margin-top:-2px;background:var(--accent);border-radius:4px;transform-origin:0 50%}
+
+
 #ownbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px;background:var(--note);border-radius:12px;font-size:14px;line-height:1.6}
 #ownbar span{flex:1 1 100%;overflow-wrap:anywhere}#ownbar button{flex:1 1 auto;min-height:44px;padding:4px 10px;font-size:14px;background:var(--paper)}#ownbar #owndel{color:var(--danger)}
 #addown{display:grid;place-content:center;justify-items:center;gap:6px;min-height:110px;border-style:dashed;color:var(--accent);font-weight:600;font-size:15px}
