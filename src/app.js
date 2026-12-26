@@ -1996,9 +1996,9 @@ const small = matchMedia('(max-width:900px)'), isEasy = () => !pen.alltools;
 function layout() {
   const easy = isEasy(), full = !easy && !!pen.full && nowPage === 'draw', B = document.body.classList; flyShut(); B.toggle('easy', easy); B.toggle('full', full); B.toggle('noside', !easy && (full || small.matches || sideOff)); $('full').setAttribute('aria-pressed', full);
   if (easy && !['pen', 'reed', 'erase'].includes(tool)) setTool('pen'); if (paneNow !== 'tool' && (easy || noSide())) pane('tool');
-  $('alltools').setAttribute('aria-pressed', !easy); $('alltools').textContent = easy ? tr('كل الأدوات', 'All tools') : tr('أدوات أقل', 'Fewer tools');
+  $('alltools').setAttribute('aria-pressed', !easy); $('alltools').textContent = easy ? tr('كل الأدوات', 'All tools') : tr('الوضع البسيط', 'Simple mode');
   if (full && !small.matches) { $('hstart').append($('letterbtn')); $('hbar').prepend($('hist'), $('win')); } else { const cap = document.querySelector('.cap'); cap.prepend($('letterbtn')); cap.append($('hist'), $('win')); }
-  if (small.matches && !easy) $('moremenu').prepend($('alltools')); else $('filebtn').before($('alltools'));      // a phone has room in its bar for one of the two buttons
+  if (full || (small.matches && !easy)) $('moremenu').prepend($('alltools')); else $('filebtn').before($('alltools'));      // a phone and the full screen have no room for it in the bar
   $('side').setAttribute('aria-pressed', sideOff); $('side').title = $('side').ariaLabel = sideOff ? tr('أظهر القائمة (Tab)', 'Show the panel (Tab)') : tr('أخفِ القائمة لتتسع اللوحة (Tab)', 'Hide the panel for a bigger board (Tab)');
   seatTiles(); fit();
 }

@@ -11,7 +11,7 @@ header>*{display:flex;align-items:center;gap:4px;height:100%}#hbar{justify-conte
 #steps button[aria-current]{color:var(--text);font-weight:600}#steps button[aria-current]::after{content:"";position:absolute;inset:auto 8px -1px;height:2px;background:var(--accent)}
 #hbar button:not(.go){width:auto;min-height:40px;padding:0 10px!important;gap:8px;background:none;color:var(--mute);font-size:14px;white-space:nowrap}#hbar button:not(.go):hover:enabled{background:var(--soft);color:var(--text)}#hbar .ic{width:20px;height:20px}#morebtn .ic{stroke-width:3.2}
 #hbar .go,.go{min-height:40px;padding:0 20px;border-radius:8px;font-size:14px;margin-inline-start:6px;white-space:nowrap}.go:active{transform:none}
-body[data-page=try] #make{display:none}#hbar #alltools{background:var(--sel);color:var(--selt);font-weight:600;margin-inline-end:6px}#hbar #alltools:hover{background:var(--selh)!important;color:var(--selt)!important}body:not(.easy) #hbar #alltools{background:none;color:var(--mute);font-weight:500}body:not([data-page=draw]) #alltools,body.full #hbar #alltools{display:none}
+body[data-page=try] #make{display:none}#hbar #alltools{background:var(--sel);color:var(--selt);font-weight:600;margin-inline-end:6px}#hbar #alltools:hover{background:var(--selh)!important;color:var(--selt)!important}body:not(.easy) #hbar #alltools{background:none;color:var(--mute);font-weight:500}body:not([data-page=draw]) #alltools{display:none}
 /* screens */
 #draw{height:0;padding:0}#board,#result,#tryempty,#help,footer,.intro p{display:none}
 body[data-page=letters] #board,body[data-page=help] #help,body[data-page=help] footer{display:block}body[data-page=help] #help{display:grid}
