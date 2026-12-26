@@ -164,7 +164,7 @@
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="M10 10H90V90H10Z"/></svg>', b = L('ب'), a = L('ا');
     show(a); await importSvgFiles([new File([svg], 'b.svg', { type: 'image/svg+xml' })], b); eq(cur.id, b.id, 'opened the letter'); eq(has(b.id), true, 'drawn there'); eq(work.get(a.id).strokes.length, 1, 'the other letter is as it was');
     eq(work.get(b.id).strokes.some(s => s.m === 'shape'), true, 'a filled outline becomes a shape'); eq(isSvgFile(new File([''], 'x.SVG')) && !isSvgFile(new File([''], 'x.pdf')), true, 'only svg files');
-    const t = document.querySelector(`.tile[data-id="${CSS.escape(a.id)}"]`), r = t.getBoundingClientRect(); eq(plusHit({ clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }, t), false, 'the middle of a tile is not the +'); eq(plusHit({ clientX: r.right - 5, clientY: r.top + 5 }, t) || plusHit({ clientX: r.left + 5, clientY: r.top + 5 }, t), true, 'the corner is');
+    setPage('letters'); const t = document.querySelector(`.tile[data-id="${CSS.escape(a.id)}"]`), r = t.getBoundingClientRect(); eq(plusHit({ clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }, t), false, 'the middle of a tile is not the +'); eq(plusHit({ clientX: r.right - 5, clientY: r.top + 5 }, t) || plusHit({ clientX: r.left + 5, clientY: r.top + 5 }, t), true, 'the corner is'); setPage('draw');
   });
   await test('many SVG files each go to the letter their name says', async () => {
     const id = n => cellOfName(n)?.id, svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="M10 10H90V90H10Z"/></svg>';
@@ -272,6 +272,15 @@
     pull('pointercancel'); eq(look(c), was, 'cancelled'); eq(live, null, 'let go'); pull('pointerup', { pointerType: 'touch' }); eq(n(), 2, 'cut by a finger'); await wait(100); eq([keyBar.hidden, softBtn.Alt.hidden].join(), 'false,false', 'with keys to touch'); undo(); eq(look(c), was, 'and undone'); pull('pointerup', { shiftKey: true }); eq(n(), 2, 'cut'); eq(work.get(c.id).strokes.filter(s => s.loops).every(s => s.loops[0].nodes.filter(q => Math.abs(q[1] - 75) < .1).length >= 2), true, 'Shift: level'); eq(!!glyph(c), true, 'still a glyph'); undo(); eq(look(c), was, 'one step');
     send('pointerdown', 80, 50); send('pointerup', 80, 50); eq(work.get(c.id).strokes.find(s => s.loops).loops[0].nodes.length, 6, 'a press adds a point'); undo();
     show(L('س')); placeComp(c); const a = look(L('س')), r = carve(tidy(), [0, 75], [200, 76], 'ink'); eq([r.n, r.comp].join(), '0,true', 'a component is left alone'); eq(look(L('س')), a, 'as it was'); setTool('pen');
+  });
+  await test('the layouts: switching them and the screens keeps the drawing, the letter and a board one can draw on', async () => {
+    const c = L('ا'), k0 = ui, fine = m => eq([look(c), cur === c, $('ink').width > 50, scale > 0 && Number.isFinite(view.x + view.y), $('tiles').querySelectorAll('.tile').length > 50].join(), [was, true, true, true, true].join(), m);
+    draw(c, solid(box4(60, 50, 110, 100))); show(c); const was = look(c);
+    for (const k of ['a', 'b', 'c', 'a']) { setUi(k); for (const v of ['letters', 'help', 'draw']) { setPage(v); fine(k + ' ' + v); } }
+    setPage('letters'); $('tiles').querySelector(`[data-id="${CSS.escape(L('س').id)}"]`).click(); eq([nowPage, cur.id].join(), ['draw', L('س').id].join(), 'a tile opens its letter'); show(c);
+    setTool('pen'); setPage('letters'); document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE', key: 'e', bubbles: true })); eq(tool === 'erase', false, 'keys that draw rest on the other screens'); setPage('draw');
+    setTool('move'); picked.clear(); redraw(); await wait(60); eq(getComputedStyle($('selbar')).display, 'none', 'no bar with nothing chosen'); pickAll(); redraw(); for (let i = 0; i < 40 && !document.body.classList.contains('chosen'); i++) await wait(50); eq(getComputedStyle($('selbar')).display, 'flex', 'a bar for what is chosen'); picked.clear(); setTool('pen');
+    for (const b of document.querySelectorAll('#tool [data-t], #tool [data-p], #letterrows button')) { b.click(); } pane('tool'); setTool('pen'); fine('after every tool'); setUi(k0);
   });
   await fetch('/', { method: 'POST', body: JSON.stringify(out) });
 })();

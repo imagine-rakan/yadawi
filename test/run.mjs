@@ -7,11 +7,11 @@ const app = (await build({ entryPoints: ['src/app.js'], bundle: true, write: fal
 const types = { html: 'text/html', js: 'text/javascript', woff2: 'font/woff2', wasm: 'application/wasm' }; let told; const said = new Promise(r => { told = r; });
 const server = http.createServer((q, r) => {
   if (q.method === 'POST') { let t = ''; q.on('data', d => { t += d; }); q.on('end', () => { r.end(); told(JSON.parse(t)); }); return; }
-  const f = q.url === '/' ? 'index.html' : decodeURIComponent(q.url.slice(1).split('?')[0]), data = /^assets\/app-/.test(f) ? app : f === 'index.html' || /^assets\/[\w.-]+$/.test(f) && fs.existsSync(f) ? fs.readFileSync(f) : null;
+  const f = /^\/(\?|$)/.test(q.url) ? 'index.html' : decodeURIComponent(q.url.slice(1).split('?')[0]), data = /^assets\/app-/.test(f) ? app : f === 'index.html' || /^assets\/[\w.-]+$/.test(f) && fs.existsSync(f) ? fs.readFileSync(f) : null;
   r.writeHead(data ? 200 : 404, { 'content-type': types[f.split('.').pop()] || 'application/octet-stream' }); r.end(data || '');
 }).listen(0, '127.0.0.1');
 await new Promise(r => server.on('listening', r)); const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yadawi-test-'));
-const p = spawn(chrome, ['--headless=new', '--no-first-run', '--window-size=1400,900', `--user-data-dir=${dir}`, `http://127.0.0.1:${server.address().port}/`], { stdio: 'ignore' });
+const p = spawn(chrome, ['--headless=new', '--no-first-run', '--window-size=1400,900', `--user-data-dir=${dir}`, `http://127.0.0.1:${server.address().port}/?ui=${process.argv[3] || 'a'}`], { stdio: 'ignore' });
 const out = await Promise.race([said, new Promise(r => setTimeout(() => r([['the page answered within 90 seconds', 'no answer']]), 90000))]);
 const gone = new Promise(r => p.on('exit', r)); p.kill(); await gone; server.close(); try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch { /* Chrome still holds it */ }
 for (const [name, bad] of out) console.log(bad ? `FAIL  ${name}\n      ${bad}` : `ok    ${name}`); process.exit(out.some(o => o[1]) ? 1 : 0);

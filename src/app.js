@@ -114,7 +114,7 @@ const store = (() => {
   });
   const tx = async f => {
     const d = await open;
-    try { f(d.transaction('cells', 'readwrite').objectStore('cells')); } catch { $('saved').textContent = tr('هذا المتصفح لا يسمح بالحفظ التلقائي، فأنشئ خطك قبل إغلاق الصفحة.', 'This browser doesn’t allow automatic saving, so make your font before you close the page.'); }
+    try { f(d.transaction('cells', 'readwrite').objectStore('cells')); } catch { say1($('saved').textContent = tr('هذا المتصفح لا يسمح بالحفظ التلقائي، فأنشئ خطك قبل إغلاق الصفحة.', 'This browser doesn’t allow automatic saving, so make your font before you close the page.'), 10000); }
   };
   return {
     put: id => tx(s => {
@@ -591,7 +591,7 @@ function checkWidth(s) {
   const use = usualWidth(); if (!use || s.w === use || accepted.has(s.w) || long < s.w * 1.6) return warn(null);       // dots may have their own size
   warn({ s, use, id: cur.id });
 }
-function warn(o) { odd = o; $('warn').hidden = !o; if (o) $('warntext').textContent = tr(`رسمت هذا الخط بسمك ${o.s.w}، وبقية حروفك بسمك ${o.use}. اختلاف السمك يظهر في الخط النهائي.`, `This line is ${o.s.w} wide and the rest of your letters are ${o.use}. The difference will show in the font.`); }
+function warn(o) { const fresh = o && !odd; odd = o; $('warn').hidden = !o; if (o) $('warntext').textContent = tr(`رسمت هذا الخط بسمك ${o.s.w}، وبقية حروفك بسمك ${o.use}. اختلاف السمك يظهر في الخط النهائي.`, `This line is ${o.s.w} wide and the rest of your letters are ${o.use}. The difference will show in the font.`); if (fresh && noSide() && !document.body.classList.contains('fly')) say1($('warntext').textContent, 7000); }
 let inkSize = 7.5;                                          // the pens share one width; the eraser has its own
 const setSize = v => { $('size').value = v; const n = +$('size').value; $('sizev').textContent = n; if (tool === 'erase') { pen.rub = n; savePen(); } else inkSize = n; nibInfo(); };
 on($('same'), 'click', () => {
@@ -1523,7 +1523,7 @@ function alignDo(kind, k, f) {
   else { const w = work.get(cur.id); let t = w; it.forEach((q, n) => { const m = startMove(t, q.idx); m.go(...d[n]); t = m.t; }); commit(w, t); }
 }
 function alignBar() {                                      // runs as the board is repainted, so it counts and measures nothing
-  if (live) return; const n = tool === 'edit' ? sel.size : !some(cur.id) ? 0 : tool === 'move' && picked.size ? alignGroups(entries(work.get(cur.id))).length : 1; for (const b of $('align').children) b.disabled = n < alignLeast(b.dataset.d ? 'd' : 'a'); }
+  document.body.classList.toggle('chosen', !live && (tool === 'move' ? picked.size > 0 : tool === 'edit' && sel.size > 1)); if (live) return; const n = tool === 'edit' ? sel.size : !some(cur.id) ? 0 : tool === 'move' && picked.size ? alignGroups(entries(work.get(cur.id))).length : 1; for (const b of $('align').children) b.disabled = n < alignLeast(b.dataset.d ? 'd' : 'a'); }
 { const names = [[tr('محاذاة لليسار', 'Align left'), tr('توسيط أفقي', 'Align centres across'), tr('محاذاة لليمين', 'Align right')], [tr('محاذاة للأعلى', 'Align top'), tr('توسيط عمودي', 'Align centres down'), tr('محاذاة للأسفل', 'Align bottom')],
     [tr('توزيع الحواف العليا', 'Distribute tops'), tr('توزيع المراكز عموديًا', 'Distribute centres down'), tr('توزيع الحواف السفلى', 'Distribute bottoms')], [tr('توزيع الحواف اليسرى', 'Distribute lefts'), tr('توزيع المراكز أفقيًا', 'Distribute centres across'), tr('توزيع الحواف اليمنى', 'Distribute rights')]];
   [['a', 0], ['a', 1], ['d', 1], ['d', 0]].forEach(([kind, k], g) => [0, .5, 1].forEach((f, j) => {
@@ -1601,9 +1601,9 @@ async function importSvgSorted(files) {
   const done = new Set(), left = []; let bad = 0;
   for (const f of files) { const c = cellOfName(f.name); if (!c) { left.push(f.name); continue; } if (importSvg(await f.text(), c)) done.add(c.id); else bad++; }
   say1(tr(`استوردت ${done.size} من ${files.length}.`, `Imported ${done.size} of ${files.length}.`) + (left.length ? tr(` لم أتعرّف على الاسم: ${left.slice(0, 3).join(comma)}${left.length > 3 ? '…' : ''}.`, ` Name not recognised: ${left.slice(0, 3).join(', ')}${left.length > 3 ? '…' : ''}.`) : '') + (bad ? tr(` ${bad} بلا شكل صالح.`, ` ${bad} had no usable shape.`) : ''));
-  if (left.length || bad) { clearTimeout(cheerTimer); cheerTimer = setTimeout(() => { cheerTimer = 0; cheer(said); }, 10000); }
+  if (left.length || bad) say1($('cheer').textContent, 10000);
 }
-const plusHit = (e, t) => { const r = t.getBoundingClientRect(), x = getComputedStyle(t).direction === 'rtl' ? e.clientX - r.left : r.right - e.clientX; return x < 30 && e.clientY - r.top < 30; };      // the + is drawn in the tile's corner
+const plusHit = (e, t) => { const r = t.getBoundingClientRect(), x = getComputedStyle(t).direction === 'rtl' ? e.clientX - r.left : r.right - e.clientX; return x < 26 && e.clientY - r.top < 26; };      // the + is drawn in the tile's corner
 on($('svgpick'), 'click', () => { svgTarget = null; });
 const svgChosen = (e, sorted) => { const f = [...e.target.files].filter(isSvgFile), c = svgTarget; svgTarget = null; e.target.value = ''; $('filemenu').hidePopover?.(); if (!f.length) say1(tr('اختر ملف SVG.', 'Choose an SVG file.')); else if (sorted) importSvgSorted(f); else importSvgFiles(f, c); };
 on($('svgin'), 'change', e => svgChosen(e, false)); on($('svgmore'), 'change', e => svgChosen(e, true));
@@ -1987,12 +1987,46 @@ function show(c, focus) {
   if (c.k === 'dots' && cur.k !== 'dots') dotsFrom = cur; if (!wanted(c)) { pen.langs = [...pen.langs, c.langs[0]]; savePen(); }
   cur = c; $('cname').textContent = title(c); $('letterbtn').disabled = formsOf(c).length < 2 && !siblings(c).length;
   if (group !== sect(c)) { group = sect(c); tabs(); tiles(); } else document.querySelectorAll('.tile').forEach(t => t.setAttribute('aria-current', t.dataset.id === c.id));
-  fit(); edgeInfo(); liveText(); if (focus) document.querySelector('.studio').scrollIntoView({ block: 'start' });
+  fit(); edgeInfo(); liveText(); letterInfo(); if (focus) setPage('draw');
 }
-function sidePanel(hide, early) { document.body.classList.toggle('noside', hide); $('side').setAttribute('aria-pressed', hide); const t = hide ? tr('أظهر القائمة (Tab)', 'Show the panel (Tab)') : tr('أخفِ القائمة لتتسع اللوحة (Tab)', 'Hide the panel for a bigger board (Tab)'); $('side').title = t; $('side').setAttribute('aria-label', hide ? tr('إظهار القائمة', 'Show the panel') : tr('إخفاء القائمة', 'Hide the panel')); try { localStorage.setItem('khat-noside', hide ? '1' : ''); } catch { /* private mode */ } if (!early) { flyShut(); fit(); if (hide) say1(tr('اضغط مطولًا على أداة لترى خصائصها.', 'Press and hold a tool to see its settings.')); } }
-on($('side'), 'click', () => sidePanel(!document.body.classList.contains('noside')));
-if (localStorage.getItem('khat-noside')) sidePanel(true, true);      // the board is sized later, once it is ready
-function fullscreen(v) { document.body.classList.toggle('full', v); $('full').setAttribute('aria-pressed', v); fit(); }
+// ---------- the screens, and three layouts of the same page to choose from ----------
+// ui: a, a workspace with everything in its place; b, the whole window is the board and the tools float; c, one letter at a time with four tools, until all of them are asked for.
+// shortcut: the layouts are on trial; once one is chosen, #uisw, setUi and the styles of the other two go
+let ui = root.dataset.ui, nowPage = 'draw', sideOff = false; try { sideOff = !!localStorage.getItem('khat-noside'); } catch { /* storage is off */ }
+const small = matchMedia('(max-width:900px)'), isEasy = () => ui === 'c' && !pen.alltools;
+function layout() {
+  const easy = isEasy(), B = document.body.classList; flyShut(); B.toggle('easy', easy); B.toggle('noside', !easy && (ui === 'b' || small.matches || sideOff)); if (easy || ui === 'b') B.remove('full'); $('full').setAttribute('aria-pressed', B.contains('full'));
+  if (easy && !['pen', 'reed', 'erase'].includes(tool)) setTool('pen'); if (paneNow !== 'tool' && (easy || noSide())) pane('tool');
+  $('alltools').setAttribute('aria-pressed', !easy); $('alltools').textContent = easy ? tr('كل الأدوات', 'All tools') : tr('أدوات أقل', 'Fewer tools');
+  const top = ui === 'b' && !small.matches; if (top) { $('hstart').append($('letterbtn')); $('hbar').prepend($('hist')); } else { const cap = document.querySelector('.cap'); cap.prepend($('letterbtn')); $('win').before($('hist')); }
+  if (small.matches) $('moremenu').prepend($('uisw')); else document.querySelector('.brand').after($('uisw'));
+  $('side').setAttribute('aria-pressed', sideOff); $('side').title = $('side').ariaLabel = sideOff ? tr('أظهر القائمة (Tab)', 'Show the panel (Tab)') : tr('أخفِ القائمة لتتسع اللوحة (Tab)', 'Hide the panel for a bigger board (Tab)');
+  seatTiles(); fit();
+}
+function seatTiles() { const to = nowPage === 'draw' && ui !== 'b' && !isEasy() ? $('strip') : $('tilehome'); if ($('tiles').parentElement !== to) to.append($('tiles')); tileInSight(); }      // the same tiles are the strip under the board and the page of letters
+function tileInSight() {
+  const t = $('tiles').querySelector('[aria-current=true]'), s = $('strip'); if (!t || document.body.dataset.page === 'try') return;
+  if (nowPage === 'letters') t.scrollIntoView({ block: 'center', behavior: 'instant' }); else if (s.contains(t)) { const r = t.getBoundingClientRect(), b = s.getBoundingClientRect(); s.scrollBy({ left: r.left + r.width / 2 - b.left - b.width / 2 }); }
+}
+function setPage(v) {
+  if (picking && v !== 'letters') pickMode(false); if (nowPage !== v) flyShut(); nowPage = v; document.body.dataset.page = v; for (const b of $('steps').children) if (b.dataset.v === v) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  scrollTo({ top: 0, behavior: 'instant' }); seatTiles(); if (v === 'draw') fit(); if (v !== 'try') return;
+  const any = T.cells.some(ready); $('trytext').textContent = any ? tr('أجهّز خطك…', 'Getting your font ready…') : tr('ارسم حرفًا واحدًا على الأقل، ثم جرّب خطك هنا.', 'Draw at least one letter, then try your font here.'); $('trydraw').hidden = any; if (!$('result').hidden) grow(); else if (any) make(true).then(() => { if ($('result').hidden && !making) { $('trytext').textContent = tr('لم يكتمل الخط بعد. ارسم حرفًا واضحًا ثم جرّب مرة أخرى.', 'The font is not ready yet. Draw a clear letter, then try again.'); $('trydraw').hidden = false; } });
+}
+function setUi(k) { ui = root.dataset.ui = k; try { localStorage.setItem('khat-ui', k); const u = new URL(location.href); if (u.searchParams.has('ui')) { u.searchParams.delete('ui'); history.replaceState(null, '', u); } } catch { /* storage is off */ } for (const b of $('uisw').children) b.setAttribute('aria-pressed', b.dataset.ui === k); layout(); }
+function letterInfo() {                                     // what the one-letter-at-a-time layout says beside the board
+  const l = cur.k === 'dots' ? dotCells() : T.cells.filter(c => sect(c) === sect(cur) && wanted(c)); $('gnum').textContent = tr(`الشكل ${l.indexOf(cur) + 1} من ${l.length}`, `Glyph ${l.indexOf(cur) + 1} of ${l.length}`); $('gname').textContent = title(cur);
+  $('gsub').textContent = [sub(cur), tr('ارسم فوق الحرف الرمادي أو بطريقتك.', 'Draw over the grey letter, or your own way.')].filter(Boolean).join('. '); tileInSight();
+}
+function sidePanel(hide) { if (ui === 'b' || isEasy() || small.matches) return; sideOff = hide; try { localStorage.setItem('khat-noside', hide ? '1' : ''); } catch { /* private mode */ } layout(); if (hide) say1(tr('اضغط مطولًا على أداة لترى خصائصها.', 'Press and hold a tool to see its settings.')); }
+on($('side'), 'click', () => sidePanel(!sideOff));
+function fullscreen(v) { if (v && (ui === 'b' || isEasy() || nowPage !== 'draw')) return; document.body.classList.toggle('full', v); $('full').setAttribute('aria-pressed', v); fit(); }
+on($('ink'), 'keydown', () => $('ink').classList.remove('hand')); on($('steps'), 'click', e => { const v = e.target.closest('[data-v]')?.dataset.v; if (v) setPage(v); }); on(document.querySelector('.brand'), 'click', e => { e.preventDefault(); setPage('draw'); }); on($('allbtn'), 'click', () => setPage('letters')); on($('trydraw'), 'click', () => setPage('draw'));
+on($('uisw'), 'click', e => { const k = e.target.closest('[data-ui]')?.dataset.ui; if (k) setUi(k); }); on($('alltools'), 'click', () => { pen.alltools = !pen.alltools; savePen(); layout(); }); on(small, 'change', () => layout());
+on($('helpbtn'), 'click', () => { $('moremenu').hidePopover(); setPage('help'); }); for (const b of $('moremenu').querySelectorAll('[data-menu]')) on(b, 'click', () => { $('moremenu').hidePopover(); $(b.dataset.menu).showPopover(); });
+on($('letterrows'), 'click', e => { const k = e.target.closest('[data-pane]')?.dataset.pane; if (k) pane(k); }); on($('paneback'), 'click', () => pane('tool'));
+on($('bulkbtn'), 'click', () => { if (isEasy()) { pen.alltools = true; savePen(); layout(); } setPage('draw'); setTool('pen'); $('allbox').open = true; if (noSide()) flyOpen('pen'); $('allbox').scrollIntoView({ block: 'nearest' }); });      // their effect shows on the board before it is applied, so they live beside it
+for (const id of ['brushes', 'pathkind', 'strokekind']) on($(id), 'click', e => { const b = e.target.closest('[data-k]'); if (!b) return; const open = b.getAttribute('aria-pressed') === 'true' && !$(id).classList.contains('open'); $(id).classList.toggle('open', open); for (const k of $(id).children) k.setAttribute('aria-expanded', open); }, true);      // folded to the brush in hand; pressing it shows the others
 const step = d => { if (cur.k === 'dots') { const l = dotCells(); show(l[l.indexOf(cur) + d] || dotsFrom || T.cells[0]); return; } let i = T.cells.indexOf(cur) + d; while (T.cells[i] && !wanted(T.cells[i])) i += d; if (T.cells[i]) show(T.cells[i]); };
 function touched(id) { const t = document.querySelector(`.tile[data-id="${CSS.escape(id)}"]`); traced.delete(id); if (has(id)) stale.add(id); else { widths.delete(id); kept.delete(id); store.keep('#t:' + id, null); } store.put(id); if (t && byId.has(id)) thumb(t); feedSoon(id); measureSoon(); versions.set(id, (versions.get(id) || 0) + 1); freshSoon(); }
 const versions = new Map();                                 // how often each drawing changed
@@ -2153,7 +2187,7 @@ on($('ink'), 'pointerdown', e => {
   if (e.pointerType === 'touch' && fingers.size > 1) return;                        // part of a gesture
   if (live && live.touch && e.pointerType === 'pen') dropStroke();      // the palm landed first
   if (e.button || live || (pen.only && e.pointerType === 'touch')) return;
-  e.preventDefault(); $('ink').focus({ preventScroll: true }); try { $('ink').setPointerCapture(e.pointerId); } catch { /* synthetic event */ }
+  e.preventDefault(); $('ink').focus({ preventScroll: true }); $('ink').classList.add('hand'); try { $('ink').setPointerCapture(e.pointerId); } catch { /* synthetic event */ }
   const start = { id: e.pointerId, touch: e.pointerType === 'touch' }, near = (e.pointerType === 'touch' ? 22 : e.pointerType === 'pen' ? 14 : 8) / cssPt();
   const edge = edgeAt(pos(e), near); if (edge) { if (edge.grip) live = { ...start, from0: pos(e), prev: work.get(cur.id), jh: edge.grip }; else live = { ...start, from0: pos(e), edge, v: edge.get() }; return; }
   if (paneNow === 'join' || tool === 'move') {              // the two handles of a join
@@ -2275,7 +2309,7 @@ on(window, 'blur', () => setCtrl(false)); for (const t of ['pointerup', 'pointer
 function setTool(t) {
   if (t === 'reed') pickBrush('reed'); else if (t === 'pen' && pen.brush === 'reed') t = 'reed';
   if (t !== tool) keysUp();   pathHot = null; over = ''; if (t !== 'path') { endPath(false); laid = null; if (lentW && inkSize === lentW.now) inkSize = lentW.was; lentW = null; } tool = t; if (t !== 'edit' && t !== 'width') sel.clear(); if (t !== 'move') picked.clear(); const rub = t === 'erase'; $('size').min = rub ? 1 : 2; $('size').max = rub ? 40 : 16; $('size').value = rub ? pen.rub : inkSize; $('sizev').textContent = +$('size').value;
-  $('ink').style.cursor = hover.last = toolCursor(); $('tip').hidden = true; rubBar(); cutBar(); nibInfo(); for (const b of $('tool').querySelectorAll('[data-t]')) b.setAttribute('aria-pressed', b.dataset.t === toolNow()); pane('tool'); buttons(); if (fly) flyPlace();
+  $('ink').style.cursor = hover.last = toolCursor(); $('tip').hidden = true; rubBar(); cutBar(); nibInfo(); for (const b of $('tool').querySelectorAll('[data-t]')) b.setAttribute('aria-pressed', b.dataset.t === toolNow()); $('toolname').textContent = $('tool').querySelector(`[data-t=${toolNow()}]`).textContent.trim(); pane('tool'); buttons(); if (fly) flyPlace();
 }
 // With the side panel hidden, holding a tool, pressing it again or right-clicking it opens its settings beside it: the panel itself, floating and showing this tool alone
 let fly = false; const toolNow = () => tool === 'reed' ? 'pen' : tool, noSide = () => document.body.classList.contains('noside');
@@ -2285,9 +2319,9 @@ function flyOpen(t) {
 }
 function flyShut() { if (!fly) return; fly = false; document.body.classList.remove('fly'); $('flyhead').hidden = true; $('panel').removeAttribute('style'); $('panel').classList.remove('pop'); for (const b of $('tool').children) b.removeAttribute('aria-expanded'); if (paneNow !== 'tool') pane('tool'); }
 function flyPlace() {                                       // level with its tool, or above the row of tools on a narrow screen, and always in sight
-  const p = $('panel'), b = spotBtn(), r = b.getBoundingClientRect(), s = document.querySelector('.studio').getBoundingClientRect(), row = innerWidth <= 900, end = Math.min(s.bottom, innerHeight) - 8, top = Math.max(s.top, 0) + 8;
+  const p = $('panel'), b = spotBtn(), r = b.getBoundingClientRect(), s = document.querySelector('.studio').getBoundingClientRect(), row = small.matches || ui === 'b', end = Math.min(s.bottom, innerHeight) - 8, top = Math.max(s.top, 0) + 8;
   for (const q of $('tool').children) if (q === b) q.setAttribute('aria-expanded', 'true'); else q.removeAttribute('aria-expanded'); $('flyname').textContent = b.textContent.trim(); $('flyicon').replaceChildren(b.querySelector('svg').cloneNode(true)); $('flypin').setAttribute('aria-pressed', pen.flypin);
-  if (row) { const t = $('tool').getBoundingClientRect().top; p.style.maxHeight = Math.max(180, Math.min(innerHeight * .6, t - top - 10)) + 'px'; p.style.top = 'auto'; p.style.bottom = s.bottom - t + 10 + 'px'; p.style.transformOrigin = `${r.left + r.width / 2 - s.left - 8}px 100%`; return; }
+  if (row) { const t = $('tool').getBoundingClientRect().top; p.style.maxHeight = Math.max(180, Math.min(innerHeight * .6, t - top - 10)) + 'px'; p.style.top = 'auto'; p.style.bottom = s.bottom - t + 10 + 'px'; p.style.transformOrigin = `${r.left + r.width / 2 - s.left - 8}px 100%`; if (!small.matches) p.style.left = Math.max(16, Math.min(s.width - p.offsetWidth - 16, r.left + r.width / 2 - s.left - p.offsetWidth / 2)) + 'px'; return; }
   p.style.bottom = 'auto'; p.style.maxHeight = Math.max(200, end - top) + 'px'; const y = Math.max(top, Math.min(r.top - 10, end - p.offsetHeight)); p.style.top = y - s.top + 'px'; p.style.transformOrigin = `${document.dir === 'rtl' ? '0' : '100%'} ${r.top + r.height / 2 - y}px`;
 }
 {
@@ -2309,8 +2343,9 @@ for (const t of ['keydown', 'keyup']) on(document, t, e => {                    
 on(document, 'keydown', e => {
   if (/INPUT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'range' && !(e.target.type === 'checkbox' && (e.ctrlKey || e.metaKey))) return;
   const mod = e.ctrlKey || e.metaKey; if (draft && !live && tool === 'path') { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); endPath(false); return; } if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); unlay(); return; } }
+  if (nowPage !== 'draw' && !(e.shiftKey && e.code === 'KeyF') && !(mod && (e.code === 'KeyZ' || e.code === 'KeyY'))) return;
   const keyTool = { KeyB: 'pen', KeyQ: 'reed', KeyP: 'path', KeyE: 'erase', KeyV: 'move', KeyW: 'width', KeyJ: 'knife', KeyA: 'edit', KeyD: 'edit' }[e.code];      // by the key's place, so an Arabic keyboard works too
-  if (!mod && !e.altKey && !e.shiftKey && !live && keyTool) { e.preventDefault(); if (keyTool === 'reed' && tool === 'reed') pickBrush(otherBrush); setTool(keyTool === 'reed' && tool === 'reed' ? 'pen' : keyTool); return; }
+  if (!mod && !e.altKey && !e.shiftKey && !live && keyTool) { e.preventDefault(); if (isEasy() && !['pen', 'reed', 'erase'].includes(keyTool)) return; if (keyTool === 'reed' && tool === 'reed') pickBrush(otherBrush); setTool(keyTool === 'reed' && tool === 'reed' ? 'pen' : keyTool); return; }
   if (!mod && !e.altKey && e.shiftKey && !live && e.code === 'KeyB') { e.preventDefault(); $('base').click(); say1(pen.base ? tr('الالتصاق بخط السطر يعمل في الأشكال غير المتصلة.', 'Snap to baseline is on, for forms that do not join.') : tr('أوقفت الالتصاق بخط السطر.', 'Snap to baseline is off.')); return; }
   if (!mod && !e.altKey && !live && (e.code === 'BracketLeft' || e.code === 'BracketRight') && ['pen', 'reed', 'erase', 'path'].includes(tool)) {      // [ and ] make the brush thinner and thicker, Shift in bigger steps
     e.preventDefault(); const d = (e.code === 'BracketRight' ? 1 : -1) * (e.shiftKey ? 2 : .5); setSize(Math.max(2, Math.min(16, +$('size').value + d))); if (draft) redraw(); relay(); if (tipAt) showTip(tipAt);
@@ -2320,7 +2355,7 @@ on(document, 'keydown', e => {
   if (!mod && !e.altKey && e.shiftKey && !live && e.code === 'KeyF') { e.preventDefault(); if (finding()) $('fq').select(); else findOpen(); return; }
   if (!mod && !e.altKey && !e.shiftKey && !live && e.code === 'KeyF') { e.preventDefault(); fullscreen(!document.body.classList.contains('full')); return; }
   if (!mod && !e.altKey && !live && (e.key === 'PageUp' || e.key === 'PageDown')) { e.preventDefault(); step(e.key === 'PageUp' ? 1 : -1); return; }
-  if (!mod && !e.altKey && !e.shiftKey && !live && e.key === 'Tab' && (e.target === document.body || e.target === $('ink'))) { e.preventDefault(); sidePanel(!document.body.classList.contains('noside')); return; }
+  if (!mod && !e.altKey && !e.shiftKey && !live && e.key === 'Tab' && (e.target === document.body || e.target === $('ink'))) { e.preventDefault(); sidePanel(!sideOff); return; }
   if (e.key === 'Escape') { if (document.querySelector('.menu:popover-open')) return; if (sel.size || picked.size) { sel.clear(); picked.clear(); nodeBar(); pieceBar(); redraw(); } else fullscreen(false); }
   if (mod && e.code === 'KeyZ') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
   else if (mod && e.code === 'KeyY') { e.preventDefault(); redo(); }
@@ -2418,17 +2453,19 @@ function thumb(t) {
   t.classList.toggle('has', h); t.classList.toggle('wait', h && pending(c)); t.late = !t.near && t.classList.contains('tile'); if (t.late) return; if (c.k === 'dots') paintDots(g, c); else if (h) paintWhole(g, c, work.get(c.id)); else paintGuide(g, k, c, true);
 }
 const KINDS = ['letter', 'digit', 'sign', 'lig'];
+function cardCounts() { for (const c of $('tiles').querySelectorAll('.lcard')) { const l = [...c.lastChild.children], n = l.filter(t => ready(byId.get(t.dataset.id))).length; c.querySelector('small').textContent = tr(`${n} من ${l.length}`, `${n} of ${l.length}`); } }
 function tiles() {
   inSight.disconnect(); $('tiles').className = group === 'swash' || group === 'own' ? 'wide' : '';
   $('langs').hidden = group !== 'ext'; if (group === 'ext') {
     const l = T.cells.filter(c => sect(c) === 'ext' && wanted(c)); $('langs').replaceChildren(el('p', { textContent: l.length ? tr('تظهر هنا حروف اللغات التي اخترتها. وإن نسخت هيكل حرف عربي مثل «ب» فسيصل إلى أخواته هنا أيضًا.', 'The letters of the languages you chose appear here. Copying the body of an Arabic letter such as “ب” reaches its sisters here too.') : tr('اختر لغة أو أكثر لتظهر حروفها التي ليست في العربية.', 'Choose one or more languages to see the letters they add to Arabic.') }), el('div', {}, ...X.langs.map(([k, n]) => { const b = el('button', { textContent: named(n) }); b.setAttribute('aria-pressed', pen.langs.includes(k)); on(b, 'click', () => { pen.langs = pen.langs.includes(k) ? pen.langs.filter(q => q !== k) : [...pen.langs, k]; savePen(); tabs(); tiles(); count(); }); return b; })));
   }
-  $('tiles').replaceChildren(...(group === 'dots' ? dotCells() : T.cells.filter(c => sect(c) === group && wanted(c))).sort((a, b) => group === 'ext' ? KINDS.indexOf(a.k) - KINDS.indexOf(b.k) : 0).map(c => {
-    const w = c.w > 200 ? 440 : 240, t = el('button', { className: 'tile' }, el('canvas', { width: w, height: Math.round(w * T.h / c.w) }), [title(c), sub(c)].filter(Boolean).join(comma));
-    t.dataset.id = c.id; t.setAttribute('aria-current', c === cur); on(t, 'click', e => { if (!picking && plusHit(e, t)) { $('svgin').click(); svgTarget = c; return; } if (!picking && (e.ctrlKey || e.metaKey || e.shiftKey)) { picking = new Set(); tabs(); } if (!picking) show(c, true); else if (canDrop(c)) pickTile(c, e.shiftKey); }); thumb(t); inSight.observe(t); return t;
-  }));
+  const cards = ['letter', 'ext', 'swash'].includes(group), made = (group === 'dots' ? dotCells() : T.cells.filter(c => sect(c) === group && wanted(c))).sort((a, b) => group === 'ext' ? KINDS.indexOf(a.k) - KINDS.indexOf(b.k) : 0).map(c => {
+    const w = c.w > 200 ? 440 : 240, t = el('button', { className: 'tile' }, el('canvas', { width: w, height: Math.round(w * T.h / c.w) }), el('span', { textContent: cards ? sub(c).replace(' الكلمة', '') || title(c) : [title(c), sub(c)].filter(Boolean).join(comma) })); t.title = [title(c), sub(c)].filter(Boolean).join(comma); if (cards) t.setAttribute('aria-label', t.title);
+    t.dataset.id = c.id; t.setAttribute('aria-current', c === cur); on(t, 'click', e => { if (!picking && nowPage === 'letters' && e.detail && plusHit(e, t)) { $('svgin').click(); svgTarget = c; return; } if (!picking && (e.ctrlKey || e.metaKey || e.shiftKey)) { picking = new Set(); tabs(); } if (!picking) show(c, true); else if (canDrop(c)) pickTile(c, e.shiftKey); }); thumb(t); inSight.observe(t); return t;
+  }); const sets = []; if (cards) for (const t of made) { const c = byId.get(t.dataset.id), k = c.k + c.t; if (sets.at(-1)?.k !== k) sets.push({ k, name: title(c), l: [] }); sets.at(-1).l.push(t); }      // the forms of a letter on one card
+  $('tiles').replaceChildren(...(cards ? sets.map(o => el('div', { className: 'lcard' }, el('h3', {}, o.name, el('small')), el('div', {}, ...o.l))) : made)); cardCounts();
   if (group === 'own' && !picking) { const b = el('button', { id: 'addown', className: 'tile', innerHTML: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>' }, tr('أضف محرفًا', 'Add a glyph')); on(b, 'click', openOwn); $('tiles').append(b); }
-  pickBar();
+  pickBar(); tileInSight();
 }
 // ---------- glyphs of one's own ----------
 function openOwn() { const d = $('owndlg'); $('ownt').value = $('ownn').value = ''; $('ownerr').hidden = true; d.querySelector('[value=draw]').checked = true; ownKind(); d.showModal(); }
@@ -2489,19 +2526,15 @@ on($('pickdel'), 'click', () => {
 });
 for (const id of ['tiles', 'pickbar']) on($(id), 'keydown', e => { if (!picking) return; if (e.key === 'Escape') pickMode(false); else if (e.key === 'Delete' || e.key === 'Backspace') $('pickdel').click(); else return; e.preventDefault(); e.stopPropagation(); });      // these keys belong to the list now, not to the board
 function count() {
-  const n = T.cells.filter(c => ready(c) && !c.part).length, all = T.cells.filter(c => !c.part && (!c.ex || (c.ex === 'lang' && wanted(c)) || ready(c))).length; cheer(n, all);
+  const n = T.cells.filter(c => ready(c) && !c.part).length, all = T.cells.filter(c => !c.part && (!c.ex || (c.ex === 'lang' && wanted(c)) || ready(c))).length; teach(n);
   $('done').textContent = n; $('total').textContent = tr(`من ${all} شكلًا، ولا يلزم إكمالها`, `of ${all} glyphs, no need to do them all`);
-  $('fill').style.width = n / all * 100 + '%'; if (!making) $('make').disabled = !n; tabs();
+  $('fill').style.width = n / all * 100 + '%'; if (!making) $('make').disabled = !n; tabs(); cardCounts();
 }
-// Nuqta, the dot that lives on the bar: says one short thing at a time
-let said = -1, taught = false; const CHEERS = [[0, tr('أهلًا! أنا نقطة. ابدأ بأي حرف تحبه.', 'Hi! I’m Nuqta, the dot. Start with any letter you like.')], [1, tr('أول حرف! بداية حلوة.', 'First letter! A lovely start.')], [3, tr('يدك بدأت تأخذ أسلوبها.', 'Your hand is finding its style.')], [8, tr('جرّب «أنشئ الخط» وشوف حروفك تتكلم.', 'Try “Make my font” and watch your letters talk.')], [15, tr('انسخ الهياكل ووفّر على يدك نصف الطريق.', 'Copy the bodies and save your hand half the way.')], [28, tr('ثمانية وعشرون! كأنها أبجدية كاملة.', 'Twenty-eight! As many as the whole alphabet.')], [60, tr('هذا صار خطًا له شخصية.', 'This font has a character of its own now.')], [117, tr('ما شاء الله، همّة خطّاط.', 'Mashallah, the spirit of a calligrapher.')], [200, tr('بقي القليل. أنا فخورة بك.', 'Almost there. I’m proud of you.')], [291, tr('اكتملت كلها! هذا خطك أنت.', 'All done! This font is truly yours.')]];
-let cheerTimer = 0; function say1(t) { $('cheer').textContent = t; hop(); clearTimeout(cheerTimer); cheerTimer = setTimeout(() => { cheerTimer = 0; cheer(said); }, 3500); }
-function hop() { const q = $('nuqta'); q.classList.remove('hop'); q.getBoundingClientRect(); q.classList.add('hop'); }
-let cellsAll = 291;
-function cheer(n, all = cellsAll) {
-  cellsAll = all; const k = n >= all ? CHEERS.length - 1 : n >= all * .7 ? CHEERS.length - 2 : CHEERS.filter(c => n >= c[0] && c[0] < 200).length - 1,      /* the last two follow the real number of cells: a font one opens has more */ wait = T.cells.find(c => has(c.id) && pending(c)); if (n > said && said >= 0) hop(); said = n; if (cheerTimer) return;
-  if (!taught && join.on && joins(cur) && has(cur.id) && !rawOf(cur)) { taught = true; $('cheer').textContent = tr('الأزرق طرف الوصلة، والباهت زائد لا يدخل في الخط. غيّر طولها من قسم «الوصلة».', 'Blue is the end of the join, and the faint part stays out of the font. Change its length under “Join”.'); return; }
-  $('cheer').textContent = wait && n ? tr(`${wait.k === 'lig' ? wait.t : title(wait)} ينتظر نقاطه، لا تنسني!`, `${wait.k === 'lig' ? wait.t : title(wait)} is waiting for its dots. Don’t forget me!`) : CHEERS[k][1];
+// One short message at a time, over whatever screen is open
+let cheerTimer = 0, said = -1, taught = false; function say1(t, ms = 3500) { $('cheer').textContent = t; $('cheer').hidden = false; clearTimeout(cheerTimer); cheerTimer = setTimeout(() => { $('cheer').hidden = true; }, ms); }
+function teach(n) {                                         // the first letter drawn with a join
+  const more = said >= 0 && n > said; said = n; if (!more || taught || !join.on || !joins(cur) || !has(cur.id) || rawOf(cur)) return;
+  taught = true; say1(tr('الأزرق طرف الوصلة، والباهت زائد لا يدخل في الخط. غيّر طولها من قسم «الوصلة».', 'Blue is the end of the join, and the faint part stays out of the font. Change its length under “Join”.'), 7000);
 }
 let armed = 0, making = false;
 on($('wipe'), 'click', () => {
@@ -2527,7 +2560,7 @@ async function take(files) {
   files = [...files]; if (!files.length || busy) return;
   for (const f of files) if (await isBackup(f).catch(() => false)) return restore(f);             // a saved copy of the drawings, not a sheet
   for (const f of files) if (/\.(ttf|otf)$/i.test(f.name)) return openFont(f);                    // a font to edit
-  busy = true; $('draw').scrollIntoView({ block: 'start' });
+  busy = true; setPage('draw');
   try {
     say(tr('أقرأ الملف…', 'Reading the file…'), 0); reader ||= await getReader().catch(e => { console.error(e); throw Object.assign(e, { net: true }); });
     const r = await reader.read(files, (i, n) => say(tr(`أقرأ الصفحة ${i} من ${n}`, `Reading page ${i} of ${n}`), i / n));
@@ -2746,7 +2779,7 @@ async function build(step) {                                // everything drawn 
 }
 const usable = c => !!font && font.codes.has(c.codePointAt(0)) && !font.missing.has(c);
 async function make(quiet) {
-  const b = $('make'), label = tr('أرسل رسوماتي وأنشئ الخط', 'Make my font'); if (!T.cells.some(ready) || making) return; settle(); making = b.disabled = true;
+  const b = $('make'), label = tr('أنشئ الخط', 'Make font'); if (!T.cells.some(ready) || making) return; settle(); making = b.disabled = true;
   try {
     endPath(false); while (building) await new Promise(r => setTimeout(r, 30)); const todo = await build(t => { b.textContent = t; });
     if (!todo) { say(tr('الرسم الموجود صغير جدًا، فارسم حرفًا واحدًا على الأقل.', 'What you drew is too small. Draw at least one letter.')); return; }
@@ -2754,8 +2787,8 @@ async function make(quiet) {
       const w = WORDS.filter(q => [...q].every(usable)).slice(0, 6), one = [...new Set(todo.filter(c => c.k !== 'mark' && c.k !== 'swash').map(c => c.t))];
       $('try').value = w.length ? w.join(' ') : one.slice(0, 16).join(' '); $('try').dataset.auto = '1';
     }
-    $('rtitle').textContent = tr('هذا خط يدك. اكتب به شيئًا!', 'This is your handwriting. Type something with it!'); $('cheer').textContent = tr('شوف! حروفك صارت خطًا حقيقيًا.', 'Look! Your letters are a real font now.'); hop(); $('result').hidden = false; grow(); liveText(); if (!quiet) $('result').scrollIntoView({ block: 'start' });
-  } catch (e) { console.error(e); font = null; say(tr('حدث خطأ أثناء تركيب الخط. جرّب مرة أخرى.', 'Something went wrong while building the font. Try again.')); $('draw').scrollIntoView({ block: 'start' }); }
+    $('rtitle').textContent = tr('هذا خط يدك. اكتب به شيئًا!', 'This is your handwriting. Type something with it!'); $('result').hidden = false; grow(); liveText(); if (!quiet) setPage('try');
+  } catch (e) { console.error(e); font = null; say(tr('حدث خطأ أثناء تركيب الخط. جرّب مرة أخرى.', 'Something went wrong while building the font. Try again.')); setPage('draw'); }
   finally { making = false; b.textContent = label; b.disabled = false; }
 }
 // The preview follows the drawing: a moment after each change the font is put together again, without getting in the way.
@@ -2866,7 +2899,7 @@ on($('hits'), 'click', e => {
   if (mode === 'space') { chosenSpot = q.pair ? { pair: q.pair, a: q.a, b: q.b } : { id: q.id }; proof(); return; }
   $('totext').hidden = false; show(byId.get(q.id), true);
 });
-on($('totext'), 'click', () => { $('totext').hidden = true; if (document.body.classList.contains('full')) fullscreen(false); $('result').scrollIntoView({ block: 'start' }); });
+on($('totext'), 'click', () => { $('totext').hidden = true; fullscreen(false); setPage('try'); });
 on($('hits'), 'pointerdown', e => { const b = e.target.closest('.gap'), q = b && spots[b.dataset.i]; if (!q || e.button) return; b.setPointerCapture(e.pointerId); dragGap = { x: e.clientX, v: gaps.kern[q.pair] || 0, pair: q.pair, way: q.ltr ? 1 : -1 }; chosenSpot = { pair: q.pair, a: q.a, b: q.b }; proof(); });
 on($('hits'), 'pointermove', e => { if (!dragGap) return; const d = e.clientX - dragGap.x; if (!dragGap.on && Math.abs(d) < 4) return; dragGap.on = true; setKern(dragGap.pair, dragGap.v + dragGap.way * d / fontScale()); });
 for (const t of ['pointerup', 'pointercancel']) on($('hits'), t, () => { dragGap = null; });
@@ -3161,15 +3194,16 @@ on($('backundo'), 'click', () => undoBack?.());
 }
 
 // ---------- start ----------
-on(window, 'resize', () => { if (!live) fit(); });
+on(window, 'resize', () => { if (!live) fit(); }); new ResizeObserver(() => { if (!live) fit(); }).observe($('paper'));
+if (!pen.calm) { pen.calm = true; pen.nums = pen.dots = false; }      // the order of the strokes and the red dots wait in the View menu
 panel();
 for (const d of document.querySelectorAll('.fold')) { d.open = !!pen.folds[d.id]; on(d.firstElementChild, 'click', () => { pen.folds[d.id] = !d.open; savePen(); }); }      // a folded part stays as it was left
 for (const m of document.querySelectorAll('.menu')) {       // opens under its button
-  const b = document.querySelector(`[popovertarget=${m.id}]`); on(m, 'beforetoggle', e => { if (e.newState !== 'open') return; if (m.id === 'lettermenu') letterMenu(); if (m.id === 'viewmenu') upmInfo(); const r = b.getBoundingClientRect(), w = Math.min(m.id === 'lettermenu' ? 356 : 272, innerWidth - 16); m.style.maxHeight = innerHeight - r.bottom - 16 + 'px'; m.style.width = w + 'px'; m.style.top = r.bottom + 6 + 'px'; m.style.left = Math.max(8, Math.min(innerWidth - w - 8, document.dir === 'rtl' ? r.right - w : r.left)) + 'px'; });
+  const b = document.querySelector(`[popovertarget=${m.id}]`); on(m, 'beforetoggle', e => { if (e.newState !== 'open') return; if (m.id === 'lettermenu') letterMenu(); if (m.id === 'viewmenu') upmInfo(); const r = (b.offsetParent ? b : $('morebtn')).getBoundingClientRect(), w = Math.min(m.id === 'lettermenu' ? 356 : 272, innerWidth - 16); m.style.maxHeight = innerHeight - r.bottom - 16 + 'px'; m.style.width = w + 'px'; m.style.top = r.bottom + 6 + 'px'; m.style.left = Math.max(8, Math.min(innerWidth - w - 8, document.dir === 'rtl' ? r.right - w : r.left)) + 'px'; });
   on(window, 'scroll', () => { if (m.matches(':popover-open')) m.hidePopover(); }, { passive: true });
 }
 for (const b of document.querySelectorAll('#toasts .shut')) on(b, 'click', () => { b.parentElement.hidden = true; });
-show(cur); theme(root.dataset.theme); count();
+show(cur); theme(root.dataset.theme); count(); setUi(ui); setPage('draw');
 let width = 0;
 new ResizeObserver(() => { if (width === innerWidth || live) return; width = innerWidth; fit(); grow(); }).observe(document.body);
 function reseat() {                                         // once: the models of these joined forms were corrected, so bodies copied into them move to where they belong
