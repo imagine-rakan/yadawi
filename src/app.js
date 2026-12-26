@@ -122,7 +122,7 @@ const store = (() => {
       if (!w || (!w.strokes.length && !m)) s.delete(id); else s.put({ strokes: w.strokes.filter(q => q.m !== 'snap'), simp: w.simp || 0, nd: w.nd || 0, jn: w.jn || null, mask: m && { x: m.x, y: m.y, w: m.w, h: m.h, a: m.a } }, id);
       if (!L) s.delete('#l:' + id); else s.put({ i: L.i, list: L.list.map((l, j) => ({ n: l.n, h: l.h, w: j === L.i ? null : { strokes: l.w.strokes.filter(q => q.m !== 'snap'), simp: l.w.simp || 0, mask: l.w.mask } })) }, '#l:' + id);
     }),
-    clear: () => tx(s => s.clear()),
+    clear: () => tx(s => { s.delete(IDBKeyRange.upperBound('#p:', true)); s.delete(IDBKeyRange.lowerBound('#p;')); }),      // all but the reference photos: deleting the drawings can be undone, and they are not drawings
     keep: (k, v) => tx(s => { if (v == null) s.delete(k); else s.put(v, k); }),
     read: async k => { const d = await open; if (!d) return null; return new Promise(r => { try { const q = d.transaction('cells').objectStore('cells').get(k); q.onsuccess = () => r(q.result ?? null); q.onerror = () => r(null); } catch { r(null); } }); },
     settled: async () => { const d = await open; if (d) await new Promise(r => { try { const t = d.transaction('cells', 'readwrite'); t.oncomplete = t.onerror = t.onabort = r; t.objectStore('cells').count(); } catch { r(); } }); },
@@ -229,6 +229,7 @@ function paintGuide(g, k, c, small, o = still) {
   const jy = c.base - T.join * T.S, e = 90 * T.S;
   const L = -o.x / k, R = L + g.canvas.width / k, ln = (y, col, w, dash) => { g.strokeStyle = col; g.lineWidth = w; g.setLineDash(dash || []); g.beginPath(); g.moveTo(dash ? Math.floor(L / 5) * 5 : L, y); g.lineTo(R, y); g.stroke(); g.setLineDash([]); };
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, g.canvas.width, g.canvas.height); g.setTransform(k, 0, 0, k, o.x, o.y);
+  const shot = !small && photoNow(c); if (shot) { g.globalAlpha = 1 - shot.a / 100; g.drawImage(shot.img, shot.x, shot.y, shot.img.naturalWidth * shot.s, shot.img.naturalHeight * shot.s); g.globalAlpha = 1; }
   if (!small) {                                            // the space has no edge: the lines run on, and small crosses show how far it was carried
     const e = 300 * T.S * (k * 300 * T.S < 45 * Math.min(3, devicePixelRatio || 1) ? 2 : 1), top = -o.y / k, end = top + g.canvas.height / k, u = 2.6 * Math.min(3, devicePixelRatio || 1) / k; g.strokeStyle = K.dash; g.lineWidth = u * .4; g.beginPath();
     for (let x = c.w / 2 + Math.ceil((L - c.w / 2) / e) * e; x < R; x += e) for (let y = c.base + Math.ceil((top - c.base) / e) * e; y < end; y += e) { g.moveTo(x - u, y); g.lineTo(x + u, y); g.moveTo(x, y - u); g.lineTo(x, y + u); } g.stroke();
@@ -238,7 +239,7 @@ function paintGuide(g, k, c, small, o = still) {
   g.fillStyle = K.ext; if (c.circle) g.fill(P(c.circle));
   if (c.jr != null) g.fillRect(c.r0 - 2, c.base - e, jr - c.r0 + 2, e);
   if (c.jl != null) g.fillRect(jl, c.base - e, c.l0 + 2 - jl, e);
-  if (!small || !has(c.id)) { g.fillStyle = K.model; g.globalAlpha = has(c.id) ? .35 : 1; g.fill(P(c.path)); g.globalAlpha = 1; }      // the model only guides an empty letter: once drawn or copied it would hide what was made
+  if (!shot && (!small || !has(c.id))) { g.fillStyle = K.model; g.globalAlpha = has(c.id) ? .35 : 1; g.fill(P(c.path)); g.globalAlpha = 1; }      // the model only guides an empty letter: once drawn or copied it would hide what was made
   if (c.k === 'own' && (c.blank || !/[\ue000-\uf8ff]/.test(c.t))) { g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.direction = 'rtl'; const z = c.blank ? 20 : 78; g.font = `400 ${z}px "Segoe UI", "Geeza Pro", Tahoma, sans-serif`; const m = g.measureText(c.blank ? tr('فارغ', 'Blank') : c.t).width, k = Math.min(1, c.w * .72 / m); g.font = g.font.replace(/[\d.]+px/, z * k + 'px'); g.fillText(c.blank ? tr('فارغ', 'Blank') : c.t, c.w / 2, c.base); }
   if (small) return; if (pen.mates) paintMates(g, k, c, o);
   if (join.on && !drawn) {                                  // the shared join, where this letter will meet its neighbours
@@ -1988,7 +1989,7 @@ function show(c, focus) {
   if (c.k === 'dots' && cur.k !== 'dots') dotsFrom = cur; if (!wanted(c)) { pen.langs = [...pen.langs, c.langs[0]]; savePen(); }
   cur = c; $('cname').textContent = title(c); $('letterbtn').disabled = formsOf(c).length < 2 && !siblings(c).length;
   if (group !== sect(c)) { group = sect(c); tabs(); tiles(); } else document.querySelectorAll('.tile').forEach(t => t.setAttribute('aria-current', t.dataset.id === c.id));
-  fit(); edgeInfo(); liveText(); letterInfo(); if (focus) setPage('draw');
+  photoOpen(); fit(); edgeInfo(); liveText(); letterInfo(); if (focus) setPage('draw');
 }
 // ---------- the screens ----------
 // One page in three states: simple, one letter at a time with four tools; all the tools, everything in its place; and full screen, where the whole window is the board and the tools float.
@@ -2001,7 +2002,7 @@ function layout() {
   if ((full && !small.matches) || (land.matches && !easy && nowPage === 'draw')) { $('hstart').append($('letterbtn')); $('hbar').prepend($('hist'), $('win')); } else { const cap = document.querySelector('.cap'); cap.prepend($('letterbtn')); cap.append($('hist'), $('win')); }
   if (full || (small.matches && !easy)) $('moremenu').prepend($('alltools')); else $('filebtn').before($('alltools'));      // a phone and the full screen have no room for it in the bar
   $('side').setAttribute('aria-pressed', sideOff); $('side').title = $('side').ariaLabel = sideOff ? tr('أظهر القائمة (Tab)', 'Show the panel (Tab)') : tr('أخفِ القائمة لتتسع اللوحة (Tab)', 'Hide the panel for a bigger board (Tab)');
-  seatTiles(); fit(); liveFit();
+  seatTiles(); fit(); liveFit(); optsShow();
 }
 function seatTiles() { const to = nowPage === 'draw' && !document.body.classList.contains('full') && !isEasy() ? $('strip') : $('tilehome'); if ($('tiles').parentElement !== to) to.append($('tiles')); tileInSight(); }      // the same tiles are the strip under the board and the page of letters
 function tileInSight() {
@@ -2111,11 +2112,11 @@ for (const id of ['brushes', 'pathkind', 'strokekind']) $(id).prepend(...Object.
 requestAnimationFrame(() => setTimeout(() => { for (const i of document.querySelectorAll('#brushes [data-k] > i, #pathkind [data-k] > i, #strokekind [data-k] > i')) { const k = i.parentNode.dataset.k; if (BRUSH[k]) i.style.setProperty('--art', BRUSH[k][2] ||= brushArt(k)); } }));      // the brush pictures after the page shows: drawing them took a third of the start
 let otherBrush = 'pen';                                     // what Q goes back to from the reed
 function pickBrush(k) { if (k !== 'reed') otherBrush = k; pen.brush = k; savePen(); }
-on($('brushes'), 'click', e => { const k = e.target.closest('[data-k]')?.dataset.k; if (k) { pickBrush(k); setTool('pen'); } });
+on($('brushes'), 'click', e => { const k = e.target.closest('[data-k]')?.dataset.k; if (k) { pickBrush(k); setTool('pen'); if (!fly && small.matches) flyOpen('pen'); } });      // the row has room for one brush, the panel for all
 if (!BRUSH[pen.brush]) pen.brush = 'pen'; if (pen.brush === 'reed') tool = 'reed'; else otherBrush = pen.brush;
 let paneNow = 'tool';
 // Beside the tools stand two sections, the bodies with their dots and the join: pressing one shows it in the panel, pressing it again goes back to the tool
-function pane(k) { if (k !== 'tool') endPath(false); paneNow = k; document.body.dataset.pane = k; for (const q of ['tool', 'copy', 'join', 'layers']) $('p-' + q).hidden = q !== k; for (const b of $('tool').querySelectorAll('[data-p]')) b.setAttribute('aria-pressed', b.dataset.p === k); dotBar(); joinInfo(); redraw(); if (fly) flyPlace(); }
+function pane(k) { if (k !== 'tool') endPath(false); paneNow = k; document.body.dataset.pane = k; for (const q of ['tool', 'copy', 'join', 'layers', 'photo']) $('p-' + q).hidden = q !== k; for (const b of $('tool').querySelectorAll('[data-p]')) b.setAttribute('aria-pressed', b.dataset.p === k); dotBar(); joinInfo(); redraw(); if (fly) flyPlace(); }
 function nibInfo(now = pen.angle) {
   const draws = ['pen', 'reed', 'erase'].includes(tool); $('size').parentElement.hidden = !draws; $('brushes').hidden = tool !== 'pen' && tool !== 'reed'; for (const b of $('brushes').children) b.setAttribute('aria-pressed', b.dataset.k === pen.brush); $('exactbox').hidden = tool !== 'pen' && tool !== 'reed'; $('options').hidden = !draws; $('rubbox').hidden = tool !== 'erase'; $('movehint').hidden = tool !== 'move' && tool !== 'width' && tool !== 'knife'; $('knifebox').hidden = tool !== 'knife'; $('fewbox').hidden = tool === 'move' || tool === 'erase' || tool === 'width' || tool === 'knife'; if (tool === 'erase') $('options').hidden = true;
   if (tool === 'path') { $('size').parentElement.hidden = pen.path === 'fill' || pen.path === 'none'; $('fewbox').hidden = true; } $('simpall').hidden = $('fewbox').hidden; const reed = tool === 'reed' || (tool === 'path' && pen.path === 'reed'); $('reedbox').hidden = !reed; $('angle').value = pen.angle; $('anglev').textContent = now + '°'; $('round').value = pen.round; $('roundv').textContent = pen.round + '%'; cardBar();
@@ -2161,7 +2162,7 @@ const fingers = new Map(); let gesture = null, lastTap = 0;
 function dropStroke() { if (!live) return; if (live.edge) { if (live.was) { const [w, { over, ...room }] = live.was; Object.assign(gaps, room); join.over = over; work.set(cur.id, w); saveJoin(); live = null; roomed(); touched(cur.id); } } else if (live.path) draft = live.was; else if (live.s) { const l = get(cur.id).strokes; if (l.at(-1) === live.s) l.pop(); } else if (live.prev) work.set(cur.id, live.prev); live = null; redraw(); buttons(); }
 const spot = $('paper').parentElement;
 on(spot, 'pointerdown', e => {
-  if (e.pointerType !== 'touch' || e.target.closest('button')) return; if (!fingers.size) gesture = { t: performance.now(), most: 0, moved: false };
+  if (e.pointerType !== 'touch' || e.target.closest('button, #photograb')) return; if (!fingers.size) gesture = { t: performance.now(), most: 0, moved: false };
   holdStop(); if (!fingers.size && e.target === $('ink')) holdStart(e); fingers.set(e.pointerId, [e.clientX, e.clientY, e.clientX, e.clientY]); gesture.pinch = null; gesture.most = Math.max(gesture.most, fingers.size); if (live?.snap) { gesture.moved = gesture.still = true; live.snap.even = !live.snap.even; resnap(false); return; } if (fingers.size > 1 && live?.touch) dropStroke();       // the first finger had begun a line
   if (fingers.size === 3) peekWait = setTimeout(() => { gesture.moved = true; peeking(true); }, 250);      // held, not tapped: a tap still redoes
 }, true);
@@ -2314,7 +2315,14 @@ function setTool(t) {
 let fly = false; const toolNow = () => tool === 'reed' ? 'pen' : tool, noSide = () => document.body.classList.contains('noside');
 const toolKey = b => b.dataset.p || b.dataset.t, spotNow = () => paneNow === 'tool' ? toolNow() : paneNow, spotBtn = () => $('tool').querySelector(`[data-${paneNow === 'tool' ? 't' : 'p'}=${spotNow()}]`);      // the button whose settings are in the panel
 function flyOpen(t) {
-  if (!noSide()) return; const first = !fly; fly = true; if (t === 'copy' || t === 'join' || t === 'layers') { if (t !== paneNow) pane(t); } else if (t !== toolNow() || paneNow !== 'tool') setTool(t); document.body.classList.add('fly'); $('flyhead').hidden = false; $('panel').scrollTop = 0; flyPlace(); if (first) { $('panel').classList.remove('pop'); void $('panel').offsetWidth; $('panel').classList.add('pop'); }
+  if (!noSide()) return; const first = !fly; fly = true; if (t === 'copy' || t === 'join' || t === 'layers' || t === 'photo') { if (t !== paneNow) pane(t); } else if (t !== toolNow() || paneNow !== 'tool') setTool(t); document.body.classList.add('fly'); $('flyhead').hidden = false; $('panel').scrollTop = 0; flyPlace(); if (first) { $('panel').classList.remove('pop'); void $('panel').offsetWidth; $('panel').classList.add('pop'); }
+}
+// On a phone held upright the row of settings lies over the foot of the board when a tool is chosen, and goes by itself or when drawing starts
+let optsTimer = 0; const optsRow = () => phone.matches && !land.matches && noSide() && !($('size').parentElement.hidden && $('movehint').hidden);
+function optsHide() { clearTimeout(optsTimer); document.body.classList.remove('toolrow'); }
+function optsShow() {
+  clearTimeout(optsTimer); if (!optsRow()) { optsHide(); return; } document.body.classList.add('toolrow');
+  optsTimer = setTimeout(() => { if ($('panel').matches(':active') || document.activeElement === $('livetry')) optsShow(); else optsHide(); }, 4000);
 }
 function flyShut() { if (!fly) return; fly = false; document.body.classList.remove('fly'); $('flyhead').hidden = true; $('panel').removeAttribute('style'); $('panel').classList.remove('pop'); for (const b of $('tool').children) b.removeAttribute('aria-expanded'); if (paneNow !== 'tool') pane('tool'); }
 function flyPlace() {                                       // level with its tool, or above the row of tools on a narrow screen, and always in sight
@@ -2328,7 +2336,8 @@ function flyPlace() {                                       // level with its to
   on($('tool'), 'pointerdown', e => { held = false; const b = e.target.closest('button'); if (!b || e.button || !noSide()) return; stop(); from = [e.clientX, e.clientY]; b.classList.add('hold'); wait = setTimeout(() => { stop(); held = true; flyOpen(toolKey(b)); }, 380); });
   on($('tool'), 'pointermove', e => { if (wait && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 12) stop(); }); for (const t of ['pointerup', 'pointercancel', 'pointerleave']) on($('tool'), t, stop);
   on($('tool'), 'contextmenu', e => { const b = e.target.closest('button'); if (!b || !noSide()) return; e.preventDefault(); stop(); if (e.pointerType !== 'mouse') held = true; flyOpen(toolKey(b)); });
-  on($('tool'), 'click', e => { const b = e.target.closest('button'); if (!b) return; if (held && e.detail) { held = false; return; } held = false; const k = toolKey(b), p = !!b.dataset.p; if (noSide() && (p || k === toolNow())) { if (fly && k === spotNow()) flyShut(); else flyOpen(k); } else if (p) pane(paneNow === k ? 'tool' : k); else setTool(k); });
+  on($('tool'), 'click', e => { const b = e.target.closest('button'); if (!b) return; if (held && e.detail) { held = false; return; } held = false; const k = toolKey(b), p = !!b.dataset.p; if (!p && k === toolNow() && !fly && optsRow() && !document.body.classList.contains('toolrow')) optsShow(); else if (noSide() && (p || k === toolNow())) { if (fly && k === spotNow()) flyShut(); else flyOpen(k); } else if (p) pane(paneNow === k ? 'tool' : k); else { setTool(k); optsShow(); } });
+  for (const t of ['pointerdown', 'input']) on($('panel'), t, () => { if (document.body.classList.contains('toolrow')) optsShow(); }); on($('ink'), 'pointerdown', optsHide);
   on(document, 'pointerdown', e => { if (fly && !pen.flypin && !e.target.closest(paneNow === 'join' ? '#panel, #tool, .menu, #paper' : '#panel, #tool, .menu')) flyShut(); }, true);
   on(document, 'keydown', e => { if (!fly || e.key !== 'Escape' || live || e.target.matches?.('input[type=text], textarea') || document.querySelector('.menu:popover-open')) return; e.preventDefault(); e.stopPropagation(); const b = spotBtn(); flyShut(); b.focus({ preventScroll: true }); }, true);
   on($('flyx'), 'click', flyShut); on($('flypin'), 'click', () => { pen.flypin = !pen.flypin; savePen(); flyPlace(); });
@@ -2429,6 +2438,49 @@ for (const [k, n] of [['Shift', 'Shift'], ['Alt', 'Alt'], ['Control', 'Ctrl']]) 
   on(b, 'click', e => { if (!e.detail) softKey(k, !softKeys.has(k), true); }); keyBar.append(b);      // from a keyboard or a screen reader
 }
 on(window, 'blur', keysUp);
+
+// ---------- a photo behind the letter, to draw over ----------
+// One for each cell, kept apart from the drawings on this device only: {b: the picture's bytes, x, y, s: cell points to a pixel, f: s when it fits the cell, a: transparency %, h: hidden}
+let photo = null, photoTurn = 0; const photoPts = new Map();
+const photoNow = c => photo?.id === c.id && !photo.h ? photo : null;
+const photoKeep = () => { const { id, img, ...d } = photo; store.keep('#p:' + id, d); };
+const photoImg = async blob => { const img = new Image(), u = URL.createObjectURL(blob); try { img.src = u; await img.decode(); if (!img.naturalWidth) throw new Error('no size'); return img; } finally { URL.revokeObjectURL(u); } };
+async function photoOpen() {                                // the photo of the letter that was just opened
+  if (photo?.id === cur.id) return; const id = cur.id, n = ++photoTurn; photo = null; photoMove(false); photoInfo();
+  const d = await store.read('#p:' + id), img = d && await photoImg(new Blob([d.b])).catch(() => null); if (!img || n !== photoTurn) return; photo = { ...d, id, img }; photoInfo(); repaint();
+}
+async function photoTake(file) {
+  const id = cur.id, c = cur, n = ++photoTurn; let img, b;
+  try {                                                     // drawn again no larger than the board needs, on white, so a sheet from a camera stays light to keep
+    const big = await photoImg(file), k = Math.min(1, 2000 / Math.max(big.naturalWidth, big.naturalHeight)), v = el('canvas', { width: Math.max(1, Math.round(big.naturalWidth * k)), height: Math.max(1, Math.round(big.naturalHeight * k)) }), g = v.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, v.width, v.height); g.drawImage(big, 0, 0, v.width, v.height); const j = await new Promise(r => v.toBlob(r, 'image/jpeg', .85)); b = await j.arrayBuffer(); img = await photoImg(j);
+  } catch { say1(tr('تعذّر فتح الصورة. جرّب صورة JPG أو PNG.', 'Couldn’t open the photo. Try a JPG or PNG.')); return; }
+  if (n !== photoTurn || cur.id !== id) return; const f = .9 * Math.min(c.w / img.naturalWidth, T.h / img.naturalHeight);
+  photo = { id, img, b, s: f, f, x: (c.w - img.naturalWidth * f) / 2, y: (T.h - img.naturalHeight * f) / 2, a: photo?.a ?? 60, h: false }; photoKeep(); photoInfo(); photoMove(true);
+}
+function photoInfo() {
+  $('photobox').hidden = !photo; $('photoadd').textContent = photo ? tr('استبدل الصورة', 'Replace the photo') : tr('أضف صورة', 'Add a photo'); if (!photo) return;
+  $('photoa').value = photo.a; $('photoav').textContent = photo.a + '%'; const z = Math.round(photo.s / photo.f * 100); $('photos').value = z; $('photosv').textContent = z + '%'; $('photohide').textContent = photo.h ? tr('أظهر الصورة', 'Show the photo') : tr('أخفِ الصورة', 'Hide the photo');
+}
+function photoTo(k, ax, ay, dx = 0, dy = 0) {               // stretched about a point of the cell, then moved; some of it always stays over the cell
+  const p = photo, s = Math.max(p.f * .1, Math.min(p.f * 6, p.s * k)), q = s / p.s, W = p.img.naturalWidth * s, H = p.img.naturalHeight * s, hold = (v, size, room) => Math.max(room * .2 - size, Math.min(room * .8, v));
+  p.x = hold(ax + (p.x - ax) * q + dx, W, cur.w); p.y = hold(ay + (p.y - ay) * q + dy, H, T.h); p.s = s; photoInfo(); repaint();
+}
+function photoMove(on) { on &&= !!photo; photoPts.clear(); $('photograb').hidden = !on; if (!on) return; if (photo.h) { photo.h = false; photoKeep(); photoInfo(); } endPath(false); flyShut(); repaint(); $('photodone').focus({ preventScroll: true }); }
+on($('photoadd'), 'click', () => $('photoin').click()); on($('photoin'), 'change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) photoTake(f); });
+on($('photoa'), 'input', () => { photo.a = +$('photoa').value; photoInfo(); repaint(); }); on($('photos'), 'input', () => photoTo($('photos').value / 100 * photo.f / photo.s, photo.x + photo.img.naturalWidth * photo.s / 2, photo.y + photo.img.naturalHeight * photo.s / 2)); for (const k of ['photoa', 'photos']) on($(k), 'change', photoKeep);
+on($('photomove'), 'click', () => photoMove(true)); on($('photodone'), 'click', () => { photoMove(false); $('ink').focus({ preventScroll: true }); });
+on($('photohide'), 'click', () => { photo.h = !photo.h; if (photo.h) photoMove(false); photoKeep(); photoInfo(); repaint(); });
+on($('photodel'), 'click', () => { store.keep('#p:' + photo.id, null); photo = null; photoMove(false); photoInfo(); repaint(); say1(tr('حُذفت الصورة، ورسمك باقٍ.', 'Photo deleted. Your drawing stays.')); });
+{
+  const g = $('photograb'), at = p => { const l = [...p.values()], m = [0, 1].map(i => l.reduce((n, q) => n + q[i], 0) / l.length); return { m, d: l.length > 1 ? Math.hypot(l[0][0] - l[1][0], l[0][1] - l[1][1]) : 0 }; };
+  const unit = ([x, y]) => { const r = $('ink').getBoundingClientRect(), q = Math.min(3, devicePixelRatio || 1); return [((x - r.left) * q - view.x) / scale, ((y - r.top) * q - view.y) / scale]; };
+  on(g, 'pointerdown', e => { if (e.target.closest('#photobar') || e.button) return; e.preventDefault(); try { g.setPointerCapture(e.pointerId); } catch { /* synthetic event */ } if (photoPts.size < 2) photoPts.set(e.pointerId, [e.clientX, e.clientY]); });
+  on(g, 'pointermove', e => { if (!photo || !photoPts.has(e.pointerId)) return; const a = at(photoPts); photoPts.set(e.pointerId, [e.clientX, e.clientY]); const b = at(photoPts), p = unit(a.m), q = unit(b.m); photoTo(a.d > 8 ? b.d / a.d : 1, ...p, q[0] - p[0], q[1] - p[1]); });
+  for (const t of ['pointerup', 'pointercancel']) on(g, t, e => { if (photoPts.delete(e.pointerId) && photo) photoKeep(); });
+  let keep = 0; on(g, 'wheel', e => { e.preventDefault(); e.stopPropagation(); if (!photo) return; photoTo(Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * .002), ...unit([e.clientX, e.clientY])); clearTimeout(keep); const was = photo; keep = setTimeout(() => { if (photo === was) photoKeep(); }, 300); }, { passive: false });
+  on(document, 'keydown', e => { if (g.hidden || e.key !== 'Escape') return; e.preventDefault(); e.stopPropagation(); $('photodone').click(); }, true);
+}
 
 // ---------- the menu under the letter's name ----------
 const formsOf = c => c.k === 'dots' ? dotCells() : c.k === 'own' ? [c] : T.cells.filter(o => o.k === c.k && o.t === c.t && o.n === c.n);

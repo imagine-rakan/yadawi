@@ -40,6 +40,9 @@ body.fly #ownbar:not([hidden]){display:flex}
 /* only with something chosen */
 #selbar{position:absolute;z-index:5;top:10px;left:50%;transform:translateX(-50%);display:none;align-items:center;max-width:calc(100% - 16px);padding:4px 8px;border:1px solid var(--line);border-radius:12px;background:var(--paper);box-shadow:0 6px 22px #0000001f;overflow-x:auto;scrollbar-width:none;direction:ltr}body.chosen #selbar{display:flex}
 #selbar #align{display:flex;flex:none;width:auto;order:0;padding:0;margin:0;border:0;overflow:visible}#selbar button{flex:none;width:32px;min-height:38px;padding:0;background:none;color:var(--text);border-radius:7px;display:grid;place-items:center}#selbar button:hover:enabled{background:var(--soft)}#selbar button:disabled{display:none}#align button::before{display:none!important}#align button:nth-child(3n+4):enabled{margin-left:6px}#selacts{display:flex;flex:none;order:-1}#align:has(:enabled){margin-left:6px!important;padding-left:6px!important;border-left:1px solid var(--line)!important}#selacts [hidden]{display:none}@media(pointer:coarse){#selbar button{width:37px;min-height:42px}}#selacts span{display:none}#selacts .ic{width:20px;height:20px}#pdel{color:var(--danger)!important}
+/* the photo behind a letter */
+#p-photo .note{margin:0;font-size:13px;line-height:1.75;color:var(--mute)}#photoadd{margin:0}#photobox{display:grid;gap:6px}#photobox .row{font-size:14px}#photobox output{min-width:44px;text-align:end}#photobtns{display:grid;grid-template-columns:1fr 1fr;gap:8px}#photobtns button{min-height:44px;padding:4px 8px;font-size:14px;border-radius:9px;background:var(--soft)}#photobtns #photodel{grid-column:1/-1;color:var(--danger)}
+#photograb{position:absolute;inset:0;z-index:7;cursor:move;touch-action:none;outline:2px dashed var(--accent);outline-offset:-2px}#photobar{position:absolute;top:10px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;width:max-content;max-width:calc(100% - 20px);padding:6px 14px;border:1px solid var(--line);border-radius:12px;background:var(--paper);box-shadow:0 6px 22px #0000001f;font-size:13px;line-height:1.6;cursor:default}#photobar .go{margin:0}
 /* live preview */
 #livebox{padding:12px 16px 14px;border:0;background:var(--paper)}#livebox.off{display:none}#livetry{background:none;padding:0;border-radius:6px}
 .menu [for=file]{position:relative}.menu kbd{margin-inline-start:auto}.menu hr{margin:4px 0}
@@ -132,7 +135,9 @@ body.easy #make{display:none}
 }
 @media(max-width:345px) and (orientation:portrait){#steps button{padding:0 5px;font-size:12px}}
 @media(max-width:599px) and (orientation:portrait){
-  body.noside .studio{grid-template:"prev next cap cap" 46px "paper paper paper paper" minmax(0,1fr) "panel panel panel live" 52px "rail rail rail rail" 64px/42px 42px minmax(0,1fr) auto}
+  body.noside .studio{grid-template:"prev next cap cap" 46px "paper paper paper paper" minmax(0,1fr) "rail rail rail rail" 64px/42px 42px minmax(0,1fr) auto}
+  body.noside:not(.fly) .tools,body.noside #livebox{grid-area:2/1/3/4;align-self:end!important;height:52px;z-index:5;background:var(--paper);border-top:1px solid var(--line);transition:transform .25s,opacity .25s,visibility .25s}body.noside #livebox{grid-area:2/4/3/5}
+  body.noside:not(.toolrow):not(.fly) .tools,body.noside:not(.toolrow) #livebox{visibility:hidden;opacity:0;transform:translateY(100%)}body.noside.toolrow #paper :is(#zoom,#quick,#hud){margin-bottom:52px}      /* over the board, so nothing moves when it goes */
   .cap{padding:0 6px 0 6px}#livetry{width:96px;height:46px!important;margin-inline:0 10px}body.noside:not(.fly) #p-tool:has(>#brushes:not([hidden])) .size{font-size:0}body.noside:not(.fly) .size output{font-size:15px}body.noside:not(.fly) #brushes>[aria-pressed=true]{padding:4px 6px;gap:4px}#livebox{border-top:1px solid var(--line);height:100%;align-self:stretch!important;display:grid;align-items:center}
   #stepbox:not(#x) :is(#prev,#next){width:42px}#hist button{width:38px}
   /* simple */
