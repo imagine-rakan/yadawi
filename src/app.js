@@ -1523,7 +1523,7 @@ function alignDo(kind, k, f) {
   else { const w = work.get(cur.id); let t = w; it.forEach((q, n) => { const m = startMove(t, q.idx); m.go(...d[n]); t = m.t; }); commit(w, t); }
 }
 function alignBar() {                                      // runs as the board is repainted, so it counts and measures nothing
-  document.body.classList.toggle('chosen', !live && (tool === 'move' ? picked.size > 0 : tool === 'edit' && sel.size > 1)); if (live) return; const n = tool === 'edit' ? sel.size : !some(cur.id) ? 0 : tool === 'move' && picked.size ? alignGroups(entries(work.get(cur.id))).length : 1; for (const b of $('align').children) b.disabled = n < alignLeast(b.dataset.d ? 'd' : 'a'); }
+  if (live) return; const n = tool === 'edit' ? sel.size : !some(cur.id) ? 0 : tool === 'move' && picked.size ? alignGroups(entries(work.get(cur.id))).length : 1; for (const b of $('align').children) b.disabled = n < alignLeast(b.dataset.d ? 'd' : 'a'); }
 { const names = [[tr('محاذاة لليسار', 'Align left'), tr('توسيط أفقي', 'Align centres across'), tr('محاذاة لليمين', 'Align right')], [tr('محاذاة للأعلى', 'Align top'), tr('توسيط عمودي', 'Align centres down'), tr('محاذاة للأسفل', 'Align bottom')],
     [tr('توزيع الحواف العليا', 'Distribute tops'), tr('توزيع المراكز عموديًا', 'Distribute centres down'), tr('توزيع الحواف السفلى', 'Distribute bottoms')], [tr('توزيع الحواف اليسرى', 'Distribute lefts'), tr('توزيع المراكز أفقيًا', 'Distribute centres across'), tr('توزيع الحواف اليمنى', 'Distribute rights')]];
   [['a', 0], ['a', 1], ['d', 1], ['d', 0]].forEach(([kind, k], g) => [0, .5, 1].forEach((f, j) => {
@@ -1715,11 +1715,11 @@ on($('strokea'), 'input', () => { const v = +$('strokea').value; $('strokeav').t
 for (const id of ['strokew', 'strokea']) on($(id), 'change', strokeDone);
 function pieceBar() {
   actsSoon();   compBar(); strokeBar(); quickBar(); numBar(); if (tool === 'width') $('movehint').textContent = !some(cur.id) ? tr('ارسم خطًا أولًا، ثم غيّر سُمكه هنا.', 'Draw a line first, then change its width here.') : tr('اسحب المقبض عند أي نقطة لتوسيع الخط أو تضييقه هناك. اضغط الخط مرتين لإضافة نقطة، والمقبض مرتين ليعود لسُمك الفرشاة. واضغط Ctrl لتحرّك النقاط نفسها.', 'Drag the grip at any point to make the line wider or thinner there. Press the line twice for a new point, and a grip twice to go back to the width of the brush. Hold Ctrl to move the points themselves.'); if (tool === 'knife') $('movehint').textContent = !some(cur.id) ? tr('ارسم حرفًا أولًا، ثم اقطعه هنا.', 'Draw a letter first, then cut it here.') : tr('اسحب السكين عبر الحرف من خارجه إلى خارجه. Shift يبقي خط القطع مستقيمًا بزوايا منتظمة. واضغط على الخط لإضافة نقطة.', 'Drag the knife right across the letter, starting and ending outside it. Shift keeps the cut at an even angle. Press on the line to add a point.'); const open = tool === 'move' || tool === 'edit'; $('piecebar').hidden = $('piecefold').hidden = !open; if (!open) return; const fold = $('piecefold'); fold.firstElementChild.hidden = tool === 'move'; fold.open = tool === 'move' || !!pen.folds.piecefold; const n = chosenPieces().size, any = some(cur.id);
-  $('pcopy').disabled = $('pdup').disabled = $('pdel').disabled = !n; $('pfliph').disabled = $('pflipv').disabled = $('pbig').disabled = $('psmall').disabled = $('shapeone').disabled = $('pall').disabled = !any; $('pall').hidden = $('pdel').hidden = tool === 'edit'; $('pratio').hidden = tool !== 'move' || !touchy(); $('pratio').setAttribute('aria-pressed', pen.ratio); $('pratio').disabled = !any;
+  $('pcopy').disabled = !n; $('pfliph').disabled = $('pflipv').disabled = $('pbig').disabled = $('psmall').disabled = $('shapeone').disabled = $('pall').disabled = !any; $('pall').hidden = tool === 'edit'; $('pratio').hidden = tool !== 'move' || !touchy(); $('pratio').setAttribute('aria-pressed', pen.ratio); $('pratio').disabled = !any;
   const k = tool === 'move' && any ? unitsOf(entries(work.get(cur.id)), picked).length : 0; $('movehint').textContent = !any ? tr('ارسم حرفًا أولًا، أو الصق فيه قطعة نسختها.', 'Draw a letter first, or paste a piece you copied.') : k ? tr(`المحدد: ${k === 1 ? 'قطعة واحدة' : k === 2 ? 'قطعتان' : `${k} قطع`}. اسحبها لتحريكها.`, `Selected: ${many(k, 'piece')}. Drag to move.`) : tr('اضغط خطًا أو نقطة لتحديدها واسحبها. اسحب من مكان فارغ لتحديد عدة قطع.', 'Press a stroke or dot to select it, then drag. Drag from an empty spot to select several.');
 }
 function pickAll() { const n = entries(tidy()).length; if (picked.size === n) picked.clear(); else for (let i = 0; i < n; i++) picked.add(i); redraw(); pieceBar(); }
-on($('pcopy'), 'click', copyPieces); on($('ppaste'), 'click', () => pasteHere()); on($('pbig'), 'click', () => scalePieces(1.1)); on($('pratio'), 'click', () => { pen.ratio = !pen.ratio; savePen(); pieceBar(); say1(pen.ratio ? tr('مقابض الزوايا تحافظ على النسب.', 'Corner handles keep the proportions.') : tr('مقابض الزوايا تكبّر بحرية.', 'Corner handles now stretch freely.')); }); on($('psmall'), 'click', () => scalePieces(1 / 1.1)); on($('pdup'), 'click', () => doublePieces()); on($('pdel'), 'click', deletePieces); on($('pfliph'), 'click', () => flipPieces('h')); on($('pflipv'), 'click', () => flipPieces('v'));
+on($('pcopy'), 'click', copyPieces); on($('ppaste'), 'click', () => pasteHere()); on($('pbig'), 'click', () => scalePieces(1.1)); on($('pratio'), 'click', () => { pen.ratio = !pen.ratio; savePen(); pieceBar(); say1(pen.ratio ? tr('مقابض الزوايا تحافظ على النسب.', 'Corner handles keep the proportions.') : tr('مقابض الزوايا تكبّر بحرية.', 'Corner handles now stretch freely.')); }); on($('psmall'), 'click', () => scalePieces(1 / 1.1)); on($('pdup'), 'click', () => doublePieces()); on($('pdel'), 'click', () => { if (tool === 'edit') dropNodes(); else deletePieces(); }); on($('pfliph'), 'click', () => flipPieces('h')); on($('pflipv'), 'click', () => flipPieces('v'));
 on($('pall'), 'click', pickAll); on($('shapeone'), 'click', convert); on($('shapeall'), 'click', convertAll);
 
 // ---------- the knife ----------
@@ -2374,25 +2374,28 @@ on(document, 'keydown', e => {
 });
 
 // ---------- shortcuts for touch ----------
-// Copy, duplicate, paste and delete come to the hand: a bar beside whatever is chosen, opened from any tool by holding a finger on a line, as everywhere on
-// an iPad. Shift, Alt and Ctrl are keys on the edge of the board: held with one hand while the pen draws, or tapped to stay down.
+// Holding a finger on a line chooses it from any tool, and the bar of the selection opens; on an empty place, paste and select all open beside the finger. Shift, Alt and Ctrl are keys on the edge of the board: held with one hand while the pen draws, or tapped to stay down.
 const acts = { mode: null, at: null, touch: matchMedia('(pointer: coarse)').matches, frame: 0 };      // mode: 'spot' after holding an empty place, 'offer' when a letter opens with something to paste
 const icon = id => $(id).querySelector('svg').cloneNode(true), bar = el('div', { id: 'acts', role: 'toolbar', hidden: true, ariaLabel: tr('أوامر المحدد', 'Actions for the selection') }), keyBar = el('div', { id: 'tkeybar', role: 'toolbar', hidden: true, ariaLabel: tr('مفاتيح اللمس', 'Touch keys') }); $('paper').append(bar, keyBar);
 const actBtn = (id, t, f) => { const b = el('button', {}, icon(id), el('span', { textContent: t })); on(b, 'click', f); b.dataset.a = id; return b; };
 const ACTS = {
-  copy: actBtn('pcopy', tr('نسخ', 'Copy'), copyPieces), dup: actBtn('pdup', tr('تكرار', 'Duplicate'), () => doublePieces()), paste: actBtn('ppaste', tr('لصق', 'Paste'), () => { const at = acts.mode === 'spot' ? acts.at : null; acts.mode = null; pasteHere(at); actsSoon(); }),
-  all: actBtn('pall', tr('تحديد الكل', 'Select all'), () => { acts.mode = null; setTool('move'); picked.clear(); pickAll(); }), del: actBtn('pdel', tr('حذف', 'Delete'), () => { if (tool === 'edit') dropNodes(); else deletePieces(); }),
+  paste: actBtn('ppaste', tr('لصق', 'Paste'), () => { const at = acts.mode === 'spot' ? acts.at : null; acts.mode = null; pasteHere(at); actsSoon(); }),
+  all: actBtn('pall', tr('تحديد الكل', 'Select all'), () => { acts.mode = null; setTool('move'); picked.clear(); pickAll(); }),
 };
 bar.append(...Object.values(ACTS));
+const selCopy = actBtn('pcopy', tr('نسخ', 'Copy'), copyPieces), selPaste = actBtn('ppaste', tr('لصق', 'Paste'), () => { pasteHere(); actsSoon(); }); for (const b of [selCopy, selPaste]) b.title = b.textContent; $('selacts').prepend(selCopy, $('pdup'), selPaste);
 function actsSoon() { if (!acts.frame) acts.frame = requestAnimationFrame(() => { acts.frame = 0; paintActs(); alignBar(); }); }
 function paintActs() {
   const keys = acts.touch && pen.tkeys && ['path', 'move', 'edit', 'knife'].includes(tool); if (keyBar.hidden === keys) { keyBar.hidden = !keys; if (!keys) keysUp(); } if (keys) keyNames();
-  const w = work.get(cur.id), b = !w || !some(cur.id) ? null : tool === 'move' && picked.size ? pickedBox(w) : tool === 'edit' && sel.size ? numFrame() : null, mode = b ? 'sel' : acts.mode;
-  bar.hidden = !acts.touch || !mode || (!!live && mode !== 'offer') || (tool === 'path' && !!draft); if (bar.hidden) return;
-  ACTS.copy.hidden = ACTS.dup.hidden = ACTS.del.hidden = mode !== 'sel'; ACTS.paste.hidden = mode === 'sel' && !clip; ACTS.all.hidden = mode !== 'spot' || !has(cur.id);
-  const W = $('paper').clientWidth, H = $('paper').clientHeight, k = cssPt(), q = Math.min(3, devicePixelRatio || 1), X = x => view.x / q + x * k, Y = y => view.y / q + y * k, bw = bar.offsetWidth, bh = bar.offsetHeight, low = $('quick').offsetParent ? 62 : 10; let x = W / 2, y = H - bh - low;
+  const w = work.get(cur.id), b = !w || !some(cur.id) ? null : tool === 'move' && picked.size ? pickedBox(w) : tool === 'edit' && sel.size ? numFrame() : null, mode = b ? null : acts.mode, busy = !!live && mode !== 'offer';
+  document.body.classList.toggle('chosen', !!b && !live); bar.hidden = !acts.touch || !mode || busy || (tool === 'path' && !!draft); if (bar.hidden && (!b || live)) return;
+  const W = $('paper').clientWidth, H = $('paper').clientHeight, k = cssPt(), q = Math.min(3, devicePixelRatio || 1), X = x => view.x / q + x * k, Y = y => view.y / q + y * k, low = ($('quick').offsetParent ? 62 : 10) + ($('zoom').offsetParent ? 48 : 0);
+  if (b) {                                                  // one bar for what is chosen, at the first of these places that hides least of it: the top of the board, below the selection, the very top, the foot
+    const s = $('selbar'), top = small.matches ? 44 : 10, h = s.offsetHeight, over = Y(b[1]) - 8, under = Y(b[3]) + 10, foot = H - low - h, hides = y => Math.max(0, Math.min(y + h, under) - Math.max(y, over)); selPaste.hidden = !clip; $('pdup').disabled = $('pdel').disabled = false;
+    s.style.top = [top, Math.max(top, Math.min(foot, under)), 4, foot].reduce((a, y) => hides(y) < hides(a) ? y : a) + 'px'; return;
+  }
+  ACTS.paste.hidden = false; ACTS.all.hidden = mode !== 'spot' || !has(cur.id); const bw = bar.offsetWidth, bh = bar.offsetHeight; let x = W / 2, y = H - bh - low;
   if (mode === 'spot') { x = X(acts.at[0]); y = Y(acts.at[1]) - bh - 22; if (y < 34) y = Y(acts.at[1]) + 26; }
-  else if (mode === 'sel' && tool === 'move') { x = (X(b[0]) + X(b[2])) / 2; const over = Y(b[1]) - bh - 24, under = Y(b[3]) + 24; if (over >= 34) y = over; else if (under + bh <= H - low) y = under; }      // above the selection, else below it, else at the foot of the board
   bar.style.left = Math.max(8, Math.min(W - bw - 8, x - bw / 2)) + 'px'; bar.style.top = Math.max(8, Math.min(H - bh - 8, y)) + 'px';
 }
 on(document, 'pointerdown', e => { const t = e.pointerType !== 'mouse'; if (t !== acts.touch) { acts.touch = t; actsSoon(); } }, true);

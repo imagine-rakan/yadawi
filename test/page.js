@@ -283,5 +283,13 @@
     setTool('move'); picked.clear(); redraw(); await wait(60); eq(getComputedStyle($('selbar')).display, 'none', 'no bar with nothing chosen'); pickAll(); redraw(); for (let i = 0; i < 40 && !document.body.classList.contains('chosen'); i++) await wait(50); eq(getComputedStyle($('selbar')).display, 'flex', 'a bar for what is chosen'); picked.clear(); setTool('pen');
     for (const b of document.querySelectorAll('#tool [data-t], #tool [data-p], #letterrows button')) { b.click(); } pane('tool'); setTool('pen'); fine('after every tool'); mode(__MODE__);
   });
+  await test('one bar for what is chosen, by touch as by mouse: clear of the selection, and its delete follows the tool', async () => {
+    const c = L('ا'), was = acts.touch; mode('all'); setPage('draw'); draw(c, solid(box4(60, 90, 110, 130)), line([40, 100], [50, 120], [45, 130])); show(c); home(); acts.touch = true; setTool('move'); pickAll();
+    const seen = async () => { redraw(); await wait(120); const r = $('selbar').getBoundingClientRect(); return [r.width > 0, bar.hidden].join(); }; eq(await seen(), 'true,true', 'one bar');
+    const at = () => { const r = $('selbar').getBoundingClientRect(), p = $('paper').getBoundingClientRect(), b = pickedBox(work.get(c.id)), q = Math.min(3, devicePixelRatio || 1), top = p.top + view.y / q + b[1] * cssPt(), low = p.top + view.y / q + b[3] * cssPt(); return r.bottom <= top || r.top >= low; }; eq(at(), true, 'above a low letter');
+    draw(c, solid(box4(60, 2, 110, 60))); show(c); setTool('move'); picked.clear(); pickAll(); eq(await seen(), 'true,true', 'still one'); eq(at(), true, 'below a high one');
+    picked.clear(); acts.mode = 'spot'; acts.at = [80, 80]; eq(await seen(), 'false,false', 'an empty place has its own two buttons'); acts.mode = null;
+    setTool('edit'); sel.clear(); sel.add('0:0'); eq(await seen(), 'true,true', 'a single point'); const n = work.get(c.id).strokes[0].loops[0].nodes.length; $('pdel').click(); eq(work.get(c.id).strokes[0]?.loops?.[0].nodes.length < n, true, 'only the point goes'); sel.clear(); acts.touch = was; setTool('pen'); mode(__MODE__);
+  });
   await fetch('/', { method: 'POST', body: JSON.stringify(out) });
 })();
