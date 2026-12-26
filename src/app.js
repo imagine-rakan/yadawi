@@ -2,7 +2,7 @@ import T from './template.json';
 import X from './extra.json';
 import { BRUSHES, brushStroke, handLine, profiled, endsOf } from './brush.js';
 import { Q, traceCell, joinWidths } from './trace.js';
-import { setPaint, loopsOf, shifted, shift, inside, area, clean, flat, open, box as boxOf, erase, toShapes, onlyShapes, mirror, slice, divide, score } from './shape.js';
+import { rim, setPaint, loopsOf, shifted, shift, inside, area, clean, flat, open, box as boxOf, erase, toShapes, onlyShapes, mirror, slice, divide, score } from './shape.js';
 import { readFont, patchFont, quadSubs, psName } from './sfnt.js';
 import { tr, en, comma, many, named } from './lang.js';
 import EN from './en.js';
@@ -10,7 +10,7 @@ import { buildFont, loose, isLow } from './font.js';
 import { pack, unpack, isBackup, roomOf, upmOf, fine } from './backup.js';
 import { outlines, piecesOf, ringOf, slotsOf, wants } from './dots.js';
 import { find } from './find.js';
-import { simplify, fewer, thin, without, curve, glide, handles, segment, bezier, relax, soften, tolerance, fitLoop, splitLine } from './simplify.js';
+import { pressed, simplify, fewer, thin, without, curve, glide, handles, segment, bezier, relax, soften, tolerance, fitLoop, splitLine } from './simplify.js';
 import { perfect, turned } from './perfect.js';
 import { looksSvg, readSvg, parseD, boxOfSubs, svgItems } from './svgin.js';
 
@@ -942,7 +942,7 @@ function edgeOf(s, level) {                                 // the outline of a 
   const key = s.loops ? s.loops[0].p : s.p, sig = [level, s.w, s.loops ? 1 : thickK, s.a, s.rn, s.br, s.sd, s.vw, s.wp, s.lc, s.le, s.turn?.length, s.lean?.length, s.loops?.length].join(), o = edges.get(key); if (o?.sig === sig && (!s.loops || s.loops.every((l, i) => l.p === o.ps[i]))) return o.path;
   const was = moved.get(key), b = was && edges.get(was.p), ls = s.loops || [s]; if (b?.sig === sig && ls.every((l, i) => { const m = moved.get(l.p); return m && m.x === was.x && m.y === was.y && m.p === (b.ps ? b.ps[i] : was.p); })) {
     const path = new Path2D(); path.addPath(b.path, { a: 1, b: 0, c: 0, d: 1, e: was.x, f: was.y }); edges.set(key, { sig, path, ps: s.loops?.map(l => l.p) }); return path; }      // only carried elsewhere
-  const path = new Path2D(); for (const q of s.loops ? [s] : toShapes([s], null, level)) for (const l of q.loops) { const p = simpler(l, level).p; path.moveTo(p[0], p[1]); for (let i = 3; i < p.length; i += 3) path.lineTo(p[i], p[i + 1]); path.closePath(); }
+  const path = new Path2D(); for (const l of s.loops || rim(s, level)) { const p = s.loops ? simpler(l, level).p : l.p; path.moveTo(p[0], p[1]); for (let i = 3; i < p.length; i += 3) path.lineTo(p[i], p[i + 1]); path.closePath(); }
   edges.set(key, { sig, path, ps: s.loops?.map(l => l.p) }); return path;
 }
 function paintTinted(g, w) {                                // g already in points
@@ -999,20 +999,20 @@ function layWet() {
   if (s.br || s.vw) {                                       // a brush is laid out along the whole line, so the line is painted anew
     const l = live.from == null && live.raw && Math.hypot(live.raw[0] - p.at(-3), live.raw[1] - p.at(-2)) > .3 ? { ...s, p: [...p, ...live.raw] } : s, b = boxOf(l); if (W.box) gW.clearRect(...W.box); W.box = [b[0] - 3, b[1] - 3, b[2] - b[0] + 6, b[3] - b[1] + 6]; stroke(gW, l, wetInk()[0]); return;
   }
-  const g = rub ? gI : gW, X = i => p[i * 3], Y = i => p[i * 3 + 1], F = i => p[i * 3 + 2] * s.w; if (rub) { g.setTransform(scale, 0, 0, scale, view.x, view.y); g.globalCompositeOperation = 'destination-out'; g.lineCap = g.lineJoin = 'round'; }
-  const along = () => { if (s.m === 'reed') { const d = (s.turn ? s.turn.at(-1) : s.a ?? 60) * Math.PI / 180; return [Math.cos(d), -Math.sin(d), 0]; } if (!s.lean?.length) return null; const d = s.lean.at(-2) * Math.PI / 180; return [Math.cos(d), Math.sin(d), s.lean.at(-1)]; }, dir = along();
-  const half = i => s.m === 'reed' ? nibOf(s, F(i))[0] : dir[2] * s.w / 2, line = i => s.m === 'reed' ? nibOf(s, s.w)[1] : F(i);
+  const g = rub ? gI : gW, X = i => p[i * 3], Y = i => p[i * 3 + 1], F = i => (tip && i === n - 1 ? tip[2] : p[i * 3 + 2]) * s.w; let tip = null; if (rub) { g.setTransform(scale, 0, 0, scale, view.x, view.y); g.globalCompositeOperation = 'destination-out'; g.lineCap = g.lineJoin = 'round'; }
+  const along = s.m === 'reed' ? nibAngles(s) : s.lean?.length ? alongLean(s) : null;      // each point as it will be painted for good, not as the pen is held now
+  const half = i => s.m === 'reed' ? nibOf(s, F(i))[0] : along(i)[2] * s.w / 2, line = i => s.m === 'reed' ? nibOf(s, s.w)[1] : F(i);
   const piece = (g, i, x0, y0, x1, y1, keep) => {           // from one middle to the next, bending at point i
-    if (!dir) { g.lineWidth = F(i); g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(X(i), Y(i), x1, y1); g.stroke(); return; }
+    const dir = along?.(i); if (!dir) { g.lineWidth = F(i); g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(X(i), Y(i), x1, y1); g.stroke(); return; }
     let q = W.q || [x0, y0, dir[0] * half(i), dir[1] * half(i)]; const h = i < n - 1 ? (half(i) + half(i + 1)) / 2 : half(i), [, , u, v] = q; g.beginPath(); g.lineWidth = line(i);      // from the width and angle it had to the new ones, never in a step
     for (let k = 1; k <= 4; k++) { const t = k / 4, m = 1 - t, b = [m * m * x0 + 2 * m * t * X(i) + t * t * x1, m * m * y0 + 2 * m * t * Y(i) + t * t * y1, m * u + t * dir[0] * h, m * v + t * dir[1] * h]; face4(g, q, b); q = b; } g.fill(); g.stroke(); if (keep) W.q = q;
   };
   const M = i => i ? [(X(i - 1) + X(i)) / 2, (Y(i - 1) + Y(i)) / 2] : [X(0), Y(0)];
   for (; W.i < n - 1; W.i++) piece(g, W.i, ...M(W.i), ...M(W.i + 1), true);
   if (rub) { piece(g, n - 1, ...M(n - 1), X(n - 1) + (n < 2 ? .01 : 0), Y(n - 1)); g.globalCompositeOperation = 'source-over'; return; }
-  const at = live.from == null && live.raw || [X(n - 1), Y(n - 1)], a = M(n - 1), r = s.w * 2 * (1 + (dir?.[2] || 0)) + 3, b = W.box;      // the steadied ink trails the hand a little: the gap is closed on the upper layer, so the ink always touches the pen
+  const at = live.from == null && live.raw || [X(n - 1), Y(n - 1)], a = M(n - 1), r = s.w * 2 * (1 + (along?.(n - 1)[2] || 0)) + 3, b = W.box;      // the steadied ink trails the hand a little: the gap is closed on the upper layer, so the ink always touches the pen
   if (b) gL.clearRect(...b); W.box = [Math.min(a[0], at[0], X(n - 1)) - r, Math.min(a[1], at[1], Y(n - 1)) - r, Math.abs(Math.max(a[0], at[0], X(n - 1)) - Math.min(a[0], at[0], X(n - 1))) + 2 * r, Math.abs(Math.max(a[1], at[1], Y(n - 1)) - Math.min(a[1], at[1], Y(n - 1))) + 2 * r];
-  piece(gL, n - 1, ...a, at[0] + (n < 2 ? .01 : 0), at[1]);
+  tip = live.from == null && live.raw; piece(gL, n - 1, ...a, at[0] + (n < 2 ? .01 : 0), at[1]);      // only the loose end takes the pressure of this moment
 }
 function bakeWet() {                                        // the finished line joins the board as it looks, without painting anything again
   if (wetFrame) { cancelAnimationFrame(wetFrame); wetFrame = 0; } if (!wet.on) return; gI.setTransform(1, 0, 0, 1, 0, 0); const c = gT.canvas; if (c.width !== gW.canvas.width || c.height !== gW.canvas.height) { c.width = gW.canvas.width; c.height = gW.canvas.height; }
@@ -2037,8 +2037,8 @@ const pos = e => {
   return [lim(((e.clientX - r.left) * $('ink').width / r.width - view.x) / scale, cur.w), lim(((e.clientY - r.top) * $('ink').height / r.height - view.y) / scale, T.h), +f.toFixed(2)];
 };
 // Pen options. Pressure only comes from real pens (Apple Pencil, Wacom, S Pen); mouse and finger report none.
-const pen = { v: 2, few: true, pressure: true, tilt: true, angle: 60, round: 16, steady: 2, rub: 10, rubs: 'ink', cuts: 'ink', slack: .5, path: 'pen', brush: 'pen', base: true, sync: true, preview: true, langs: [], only: null, exact: true, tint: true, nums: true, dots: true, edges: true, anchors: false, ratio: true, coords: true, guides: true, tkeys: true, step: 5, ref: 4, lock: true, flypin: false, liveh: 64, livebig: 220, jpop: true, jmin: false, jbox: null, folds: {}, le: null, hand: { path: { wp: null, reed: ['butt', 'butt'] }, free: { wp: null, pen: ['round', 'round'], reed: ['butt', 'butt'] } } };      // only: draw with the pen alone; null until a pen is seen
-try { const old = JSON.parse(localStorage.getItem('khat-pen') || '{}'); if (old.v !== 2) { delete old.tilt; old.v = 2; } if (old.whole) old.rubs = 'piece'; delete old.whole; Object.assign(pen, old); } catch { /* storage is off */ }      // tilt used to be off unless asked for
+const pen = { v: 3, few: false, pressure: true, tilt: true, angle: 60, round: 16, steady: 2, rub: 10, rubs: 'ink', cuts: 'ink', slack: .5, path: 'pen', brush: 'pen', base: false, sync: true, preview: true, langs: [], only: null, exact: false, tint: true, nums: true, dots: true, edges: true, anchors: false, ratio: true, coords: true, guides: true, tkeys: true, step: 5, ref: 4, lock: true, flypin: false, liveh: 64, livebig: 220, jpop: true, jmin: false, jbox: null, folds: {}, le: null, hand: { path: { wp: null, reed: ['butt', 'butt'] }, free: { wp: null, pen: ['round', 'round'], reed: ['butt', 'butt'] } } };      // only: draw with the pen alone; null until a pen is seen
+try { const old = JSON.parse(localStorage.getItem('khat-pen') || '{}'); if (!(old.v >= 2)) delete old.tilt; if (old.v !== 3) { delete old.few; delete old.base; delete old.exact; old.v = 3; } if (old.whole) old.rubs = 'piece'; delete old.whole; Object.assign(pen, old); } catch { /* storage is off */ }      // tilt used to be off unless asked for; since 3 nothing touches a line once it is drawn unless asked to
 const savePen = () => { try { localStorage.setItem('khat-pen', JSON.stringify(pen)); } catch { /* storage is off */ } };
 // Stabiliser: the ink is pulled by a short string, so tremor inside its length never shows, then eased a little.
 function steady(a, end) {
@@ -2055,13 +2055,13 @@ let hand = null, parent = null;                             // last tilt seen in
 function lean(e) {                                          // how far the pen stands up, where it points and how it is rolled, in radians
   const now = e.timeStamp ?? performance.now(), l = [], fresh = parent && parent !== e && Math.abs(parent.timeStamp - now) < 120, roll = (e.twist || (fresh && parent.twist) || 0) * Math.PI / 180;
   for (const q of fresh ? [e, parent] : [e]) {
-    if (q.altitudeAngle > 0 && q.altitudeAngle < 1.55) l.push({ up: q.altitudeAngle, to: q.azimuthAngle || 0 });
+    if (q.altitudeAngle > 0 && q.altitudeAngle < 1.55) l.push({ up: q.altitudeAngle, to: q.azimuthAngle || 0, fine: true });
     if (q.tiltX || q.tiltY) { const x = Math.tan(q.tiltX * Math.PI / 180), y = Math.tan(q.tiltY * Math.PI / 180); l.push({ up: Math.atan(1 / Math.hypot(x, y)), to: Math.atan2(y, x) }); }
   }
-  if (hand && Math.abs(hand.t - now) < 120) l.push(hand); const a = l.reduce((a, b) => b.up < a.up - .1 ? b : a, l[0] || { up: Math.PI / 2, to: 0 }); return { up: a.up, to: a.to, roll };
+  if (hand && Math.abs(hand.t - now) < 120) l.push(hand); const a = l.reduce((a, b) => b.up < a.up - .1 ? b : a, l[0] || { up: Math.PI / 2, to: 0 }); return { up: a.up, to: a.to, roll, fine: a.fine };
 }
 for (const t of ['touchstart', 'touchmove']) on($('ink'), t, e => {
-  for (const q of e.touches) if (q.touchType === 'stylus' || (q.altitudeAngle > 0 && q.altitudeAngle < 1.55)) { hand = { up: q.altitudeAngle, to: q.azimuthAngle || 0, t: e.timeStamp }; sawPen(); tiltInfo(hand); }
+  for (const q of e.touches) if (q.touchType === 'stylus' || (q.altitudeAngle > 0 && q.altitudeAngle < 1.55)) { hand = { up: q.altitudeAngle, to: q.azimuthAngle || 0, t: e.timeStamp, fine: true }; sawPen(); tiltInfo(hand); }
 }, { passive: true });
 let pens = 0, leaned = false;
 function sawPen() { pens++; if (pen.only == null) { pen.only = true; savePen(); panel(); say1(tr('رأيت قلمك! الإصبع الآن لا يرسم: ضغطة بإصبعين تتراجع، وضغطة مطولة على الخط تنسخه.', 'I see your pen! Fingers no longer draw: tap with two to undo, or hold one on a line to copy it.')); } }
@@ -2070,10 +2070,11 @@ on(document, 'pointermove', e => { if (e.pointerType === 'pen') { if (pen.only =
 const spread1 = l => 2.2 * Math.max(0, 1 - l.up / 1.25);      // starts once the pen leans about 18 degrees
 const nibFor = l => pen.angle - Math.atan2(Math.sin(l.to + l.roll - Math.PI / 4), Math.cos(l.to + l.roll - Math.PI / 4)) * 180 / Math.PI;
 let tipAt = null; on($('ink'), 'pointermove', e => { tipAt = e; }, { passive: true }); on($('ink'), 'pointerleave', () => { tipAt = null; });
+let held0 = null;                                           // how the pen was last held on the glass: Safari tells nothing of its lean above it, and the next line will most likely start so
 function showTip(e) {                                       // the pen's own tip, drawn where it is and turned as it is held
-  const t = $('tip'), rub = tool === 'erase', draws = rub || tool === 'pen' || tool === 'reed', l = !rub && pen.tilt && e.pointerType === 'pen' && (tool === 'reed' || !BRUSHES.includes(pen.brush)) ? lean(e) : null, tilted = l && l.up < 1.5; t.classList.toggle('rub', rub); if (!draws || (e.pointerType === 'touch' && !(rub && live))) { t.hidden = true; return; }
+  const t = $('tip'), rub = tool === 'erase', draws = rub || tool === 'pen' || tool === 'reed', l = !rub && pen.tilt && e.pointerType === 'pen' && (tool === 'reed' || !BRUSHES.includes(pen.brush)) ? lean(e) : null, tilted = l && (l.up < 1.5 || !!l.roll); if (tilted) held0 = l; const as = tilted ? l : tool === 'reed' && e.pointerType === 'pen' && pen.tilt ? held0 : null; t.classList.toggle('rub', rub); if (!draws || (e.pointerType === 'touch' && !(rub && live))) { t.hidden = true; return; }
   if (live?.s && !rub && !tilted) { t.hidden = true; return; }      // the ink itself shows where the pen is; only the way it leans is worth showing over it
-  const b = $('paper').getBoundingClientRect(), k = cssPt(), w = +$('size').value * k, reed = tool === 'reed', a = reed ? (tilted ? nibFor(l) : pen.angle) : tilted ? -l.to * 180 / Math.PI : 0, long = reed ? w : w * (1 + (tilted ? spread1(l) : 0));
+  const b = $('paper').getBoundingClientRect(), k = cssPt(), w = +$('size').value * k, reed = tool === 'reed', a = reed ? (as ? nibFor(as) : pen.angle) : tilted ? -l.to * 180 / Math.PI : 0, long = reed ? w : w * (1 + (tilted ? spread1(l) : 0));
   t.hidden = false; t.style.width = long + 'px'; t.style.height = (reed ? Math.max(3, w * pen.round / 100) : w) + 'px'; t.style.transform = `translate(${e.clientX - b.left - long / 2}px,${e.clientY - b.top - (reed ? Math.max(3, w * pen.round / 100) : w) / 2}px) rotate(${-a}deg)`;
   if (reed && tilted) nibInfo(Math.round((a % 180 + 180) % 180));
 }
@@ -2093,7 +2094,7 @@ function turnNib(e) {                                       // turning the pen i
   // the slider's angle is for a pen that leans to the lower right, as a right hand holds it; lean it elsewhere and the nib turns with it
   if (live.hold == null) { live.hold = h; live.nib = live.face = nibFor(l); live.faceAt = 0; s.turn = [0, +live.nib.toFixed(1)]; s.a = Math.round(live.nib); return; }
   const d = Math.atan2(Math.sin(h - live.hold), Math.cos(h - live.hold)); live.hold = h; live.nib -= d * 180 / Math.PI; const L = soFar();
-  live.face += (live.nib - live.face) * (1 - Math.exp((live.faceAt - L) / 3)); live.faceAt = L; const to = +live.face.toFixed(1);      // tilt may come in whole degrees, which shakes a long nib: it follows over about 3 points of line
+  live.face += (live.nib - live.face) * (1 - Math.exp((live.faceAt - L) / (l.fine && l.up < 1.3 ? .8 : 3))); live.faceAt = L; const to = +live.face.toFixed(1);      // tilt may come in whole degrees, which shakes a long nib: it follows over about 3 points of line, and nearly at once when the angle comes exact
   if (L > s.turn.at(-2) + .8 || s.turn.length < 4 && L > .1) s.turn.push(+L.toFixed(1), to); else if (s.turn.length > 2) s.turn[s.turn.length - 1] = to;
 }
 // the other language: the page opens again in it, on the same letter
@@ -2258,7 +2259,7 @@ for (const t of ['pointerup', 'pointercancel']) on($('ink'), t, e => { if (!live
   clearTimeout(live.clock); if (live.snap) { live = null; added(); changed(); checkWidth(s); return; }
   if (s.p && live.raw && live.from == null && pen.steady) for (const b of steady(live.raw, true)) extend(b, false);   // let the ink catch up with the hand
   const low = baseShift(s); if (low) { s.p = s.p.map((v, i) => i % 3 === 1 ? v + low : v); live.wet && (live.wet.i = Infinity); }
-  if (pen.few && s.p) { const v = level(), N = thin(v ? simplify(s.p, v).p : s.p); if (N) { s.nodes = N; s.nl = v; s.p = curve(N, false, s.vw); } }       // keep only the points the line needs
+  if (pen.few && s.p) { const v = level(), from = v ? simplify(s.p, v).p : s.p, N = thin(from); if (N) { s.nodes = N; s.nl = v; s.p = pressed(curve(N), from); } }       // keep only the points the line needs
   if (live.wet) { live.raw = null; layWet(); } live = null; added(); inked(s, e.pointerType === 'mouse' ? 160 : 600); });
 function dragJoin(dx, dy) {
   const { s, side, kind } = live.jh, out = side === 'r' ? 1 : -1, f = { x: s.end - .5 / Q, ax: s.at[0], ay: s.at[1], eh: s.c[0], hx: s.c[1], hy: s.c[2] }, lim = (v, a, b) => Math.max(a, Math.min(b, v)), between = (v, a, b) => lim(v, Math.min(a, b), Math.max(a, b));

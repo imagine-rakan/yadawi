@@ -55,13 +55,16 @@ export function box(s) {                                    // x0, y0, x1, y1 wi
 }
 const meet = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 
-function outline(items, level, cut) {                       // -> shapes, or null when the cut takes nothing away
+function outline(items, level, cut, bare) {                 // -> shapes, or null when the cut takes nothing away; bare: the loops as the ink has them
   const l = items.map(box), b = [Math.min(...l.map(q => q[0])) - 1, Math.min(...l.map(q => q[1])) - 1, Math.max(...l.map(q => q[2])) + 1, Math.max(...l.map(q => q[3])) + 1], x = Math.floor(b[0] * R), y = Math.floor(b[1] * R), w = cv.width = Math.ceil(b[2] * R) - x, h = cv.height = Math.ceil(b[3] * R) - y;
   const read = () => { const d = g.getImageData(0, 0, w, h).data, a = new Uint8ClampedArray(w * h); let n = 0; for (let i = 0; i < a.length; i++) { a[i] = d[i * 4 + 3]; n += a[i]; } return [a, n / 255]; };
   g.setTransform(R, 0, 0, R, -x, -y); paint(g, items, null, level); let [a, n] = read();
   if (cut) { g.setTransform(R, 0, 0, R, -x, -y); paint(g, [cut], null, 0); const was = n; [a, n] = read(); if (was - n < R * R * .12) return null; }
-  return shapesOf(loopsFrom(a, w, h, x, y, R).map(s => { const N = fitLoop(s.p, .1); return N ? { closed: 1, nodes: N, nl: level, p: curve(N, true) } : s; }));
+  const all = loopsFrom(a, w, h, x, y, R); if (bare) return all;
+  return shapesOf(all.map(s => { const N = fitLoop(s.p, .1); return N ? { closed: 1, nodes: N, nl: level, p: curve(N, true) } : s; }));
 }
+/** the edge of a stroke just as it is painted, for the board: fitted curves would soften its corners */
+export const rim = (s, level) => outline([s], level, null, true);
 /** Takes an eraser stroke out of the items. What it does not touch stays as it is; a stroke it cuts becomes an outline. */
 export function erase(items, cut, level = 0) {
   const b = box(cut), out = [];

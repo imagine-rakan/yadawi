@@ -95,6 +95,12 @@ export function curve(N, closed, soft) {                    // nodes -> dense po
   return out.flat();
 }
 
+/** the line p with the widths of the line from, place for place: fewer points, but the pressure stays as the hand gave it */
+export function pressed(p, from) {
+  const way = p => { const c = [0]; for (let i = 3; i < p.length; i += 3) c.push(c.at(-1) + Math.hypot(p[i] - p[i - 3], p[i + 1] - p[i - 2])); const L = c.at(-1) || 1; return c.map(v => v / L); }, a = way(p), b = way(from), o = [...p]; let k = 1;
+  if (b.length > 1) for (let i = 0; i < a.length; i++) { while (k < b.length - 1 && b[k] < a[i]) k++; const t = b[k] > b[k - 1] ? Math.max(0, Math.min(1, (a[i] - b[k - 1]) / (b[k] - b[k - 1]))) : 0; o[i * 3 + 2] = from[k * 3 - 1] + (from[k * 3 + 2] - from[k * 3 - 1]) * t; } return o;
+}
+
 // Take points out and let the neighbours carry the line. Every stretch is compared with the line as it was, so nothing drifts.
 const going = (a, b, c) => { const d = [b, c].map(q => [q[0] - a[0], q[1] - a[1]]).find(v => Math.hypot(v[0], v[1]) > .05) || [1, 0], l = Math.hypot(d[0], d[1]); return [d[0] / l, d[1] / l]; };
 function bridge(S, t1, t2) {                                // one curve over the dense points S [x, y, f] -> { P, off }
