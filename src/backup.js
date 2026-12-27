@@ -65,11 +65,11 @@ export async function unpack(file) {
   const ly = o => {                                         // the other layers of a letter; if they are damaged the letter keeps the one it was drawn on
     try {
       const n = Array.isArray(o?.list) ? o.list.length : 0; if (n < 1 || n > 24) return null; const i = Math.max(0, Math.min(n - 1, o.i | 0));
-      return { i, list: o.list.map((l, j) => ({ n: String(l.n ?? '').slice(0, 40), h: j !== i && !!l.h, w: j === i ? null : { strokes: items(l.w.strokes, mask), mask: mask(l.w.mask), simp: num(l.w.simp) ? Math.max(0, Math.min(10, l.w.simp)) : 0, redo: [] } })) };
+      return { i, list: o.list.map((l, j) => ({ n: String(l.n ?? '').slice(0, 40), h: j !== i && !!l.h, w: j === i ? null : { strokes: items(l.w.strokes, mask), mask: mask(l.w.mask), simp: num(l.w.simp) ? Math.max(0, Math.min(10.5, l.w.simp)) : 0, redo: [] } })) };
     } catch { return null; }
   };
   const cells = []; let lost = 0;
-  for (const e of d.cells) try { const [id, w] = e; if (typeof id !== 'string') throw 0; cells.push([id, { strokes: items(w.strokes, mask), mask: mask(w.mask), simp: num(w.simp) ? Math.max(0, Math.min(10, w.simp)) : 0, nd: w.nd ? 1 : 0, jn: grips(w.jn), redo: [], ly: ly(w.ly) }]); } catch { lost++; }
+  for (const e of d.cells) try { const [id, w] = e; if (typeof id !== 'string') throw 0; cells.push([id, { strokes: items(w.strokes, mask), mask: mask(w.mask), simp: num(w.simp) ? Math.max(0, Math.min(10.5, w.simp)) : 0, nd: w.nd ? 1 : 0, jn: grips(w.jn), redo: [], ly: ly(w.ly) }]); } catch { lost++; }
   const own = (Array.isArray(d.own) ? d.own : []).filter(o => typeof o?.t === 'string' && o.t && [...o.t].length <= 24 && (!o.blank || num(o.adv)))
     .map(o => ({ id: 'own:' + o.t, t: o.t, n: String(o.n || o.t).slice(0, 60), ...(o.blank && { blank: true, adv: Math.max(0, Math.min(2000, o.adv)) }), ...(o.part && { part: true }), ...(typeof o.uid === 'string' && o.uid && { uid: o.uid.slice(0, 20) }) }));
   return { cells, own, lost, info: d.info ? infoOf(d.info) : null, font: fontOf(d.font), room: d.room ? roomOf(d.room) : null, name: typeof d.name === 'string' ? d.name.slice(0, 40) : '', join: d.join && typeof d.join.on === 'boolean' ? { on: d.join.on, w: num(d.join.w) ? Math.max(2, Math.min(16, d.join.w)) : null, len: num(d.join.len) ? Math.max(2, Math.min(24, d.join.len)) : 6, cap: ['flat', 'bevel', 'round'].includes(d.join.cap) ? d.join.cap : 'flat', cut: num(d.join.cut) ? Math.max(.1, Math.min(.5, d.join.cut)) : .25, raw: d.join.raw === true, mine: d.join.mine && typeof d.join.mine === 'object' && !Array.isArray(d.join.mine) ? Object.fromEntries(Object.entries(d.join.mine).filter(([k, v]) => typeof v === 'boolean' && k.length < 80)) : {}, over: overOf(d.join.over) } : null };

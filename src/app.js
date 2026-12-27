@@ -11,11 +11,12 @@ import { pack, unpack, isBackup, roomOf, upmOf, fine } from './backup.js';
 import { outlines, piecesOf, ringOf, slotsOf, wants } from './dots.js';
 import { find } from './find.js';
 import { infoOf, infoNames, linkOf, versionOf, SITE } from './info.js';
-import { pressed, simplify, fewer, thin, without, curve, glide, handles, segment, bezier, relax, soften, tolerance, fitLoop, splitLine } from './simplify.js';
+import { keeps, pressed, simplify, fewer, thin, without, curve, glide, handles, segment, bezier, relax, soften, tolerance, fitLoop, splitLine } from './simplify.js';
 import { perfect, turned } from './perfect.js';
 import { looksSvg, readSvg, parseD, boxOfSubs, svgItems } from './svgin.js';
 
 const $ = id => document.getElementById(id), on = (e, t, f, o) => e.addEventListener(t, f, o);
+const dense = () => Math.max(2, Math.min(3, devicePixelRatio || 1));      // board pixels to a screen pixel: never fewer than two, or the edge of a line shows its steps on an ordinary screen
 const el = (tag, p = {}, ...kids) => { const e = Object.assign(document.createElement(tag), p); e.append(...kids); return e; };
 // Cells on the later pages of the worksheet: sisters of its ligatures, other languages, shadda with a vowel.
 T.pages = X.pages; Object.assign(T.names, X.names); T.rightOnly += X.rightOnly;
@@ -232,7 +233,7 @@ function paintGuide(g, k, c, small, o = still) {
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, g.canvas.width, g.canvas.height); g.setTransform(k, 0, 0, k, o.x, o.y);
   const shot = !small && photoNow(c); if (shot) { g.globalAlpha = 1 - shot.a / 100; g.drawImage(shot.img, shot.x, shot.y, shot.img.naturalWidth * shot.s, shot.img.naturalHeight * shot.s); g.globalAlpha = 1; }
   if (!small) {                                            // the space has no edge: the lines run on, and small crosses show how far it was carried
-    const e = 300 * T.S * (k * 300 * T.S < 45 * Math.min(3, devicePixelRatio || 1) ? 2 : 1), top = -o.y / k, end = top + g.canvas.height / k, u = 2.6 * Math.min(3, devicePixelRatio || 1) / k; g.strokeStyle = K.dash; g.lineWidth = u * .4; g.beginPath();
+    const e = 300 * T.S * (k * 300 * T.S < 45 * dense() ? 2 : 1), top = -o.y / k, end = top + g.canvas.height / k, u = 2.6 * dense() / k; g.strokeStyle = K.dash; g.lineWidth = u * .4; g.beginPath();
     for (let x = c.w / 2 + Math.ceil((L - c.w / 2) / e) * e; x < R; x += e) for (let y = c.base + Math.ceil((top - c.base) / e) * e; y < end; y += e) { g.moveTo(x - u, y); g.lineTo(x + u, y); g.moveTo(x, y - u); g.lineTo(x, y + u); } g.stroke();
     if (c.k !== 'dots') { ln(c.base - 300 * T.S, K.dash, .5, [2.5, 2.5]); ln(c.base, K.rule, .6); } }
   // the guide shows the join as long as it will be in the font, not as long as on the printed sheet
@@ -306,7 +307,7 @@ function roomy(c, w) {
   return { l, t, c: big, T: one ? T : { ...T, h }, a: alphaOf(big, g => paintInk(g, Q, w, { x: l * Q, y: t * Q }), h)[0] };
 }
 function traceOf(c, w, th, raw = false) {
-  const o = roomy(c, w), g = traceCell(o.T, o.c, o.a, 2.6 + .45 * (w.simp || 0), th, { spare: joinWidth(), len: join.len, fix: shiftJn(w.jn, o.l, o.t), cap: join.cap, cut: join.cut, raw });
+  const o = roomy(c, w), g = traceCell(o.T, o.c, o.a, 2.6 + (keeps(w.simp || 0) ? 0 : .45 * (w.simp || 0)), th, { spare: joinWidth(), len: join.len, fix: shiftJn(w.jn, o.l, o.t), cap: join.cap, cut: join.cut, raw });
   if (g && (o.l || o.t)) { g.x0 -= o.l; for (const j of g.joins) { j.end -= o.l; j.at = [j.at[0] - o.l, j.at[1] - o.t, ...j.at.slice(2)]; } } return g;
 }
 function paintWhole(g, c, w) {                              // small pictures of a drawing, with whatever lies outside the sheet
@@ -616,10 +617,12 @@ on($('steady'), 'input', () => { pen.steady = +$('steady').value; panel(); saveP
 function simpInfo() {                                       // how much lighter the stroke got
   const w = work.get(cur.id), v = w?.simp || 0, all = []; (function walk(l) { for (const s of l) if (s.items) walk(s.items); else if (s.loops) walk(s.loops); else if (s.p && s.m !== 'erase') all.push(s); })(w?.strokes || []);
   const was = all.reduce((n, s) => n + s.p.length / 3, 0), now = all.reduce((n, s) => n + (held(s, v) ? s.nodes.length : v ? lines.get(s)?.knots ?? s.p.length / 3 : s.p.length / 3), 0);
-  $('simp').value = v; $('simp').disabled = $('simpall').disabled = !has(cur.id); $('simpv').textContent = v ? (was ? tr(`${v}، النقاط ${was} ← ${now}`, `${v}, points ${was} → ${now}`) : v) : tr('متوقف', 'Off');
+  const n = Math.floor(v); $('simp').value = n; $('keepw').checked = v ? keeps(v) : !!pen.keepw; $('simp').disabled = $('simpall').disabled = !has(cur.id); $('simpv').textContent = v ? (was ? tr(`${n}، النقاط ${was} ← ${now}`, `${n}, points ${was} → ${now}`) : n) : tr('متوقف', 'Off');
 }
 let simpWas = null;                                         // the letter before the slider was taken hold of: one drag, one step
-on($('simp'), 'input', () => { if (simpWas?.id !== cur.id) simpWas = { id: cur.id, w: { ...get(cur.id) } }; get(cur.id).simp = +$('simp').value; changed(); });
+const simpSet = () => { const v = +$('simp').value; return v && $('keepw').checked ? v + .5 : v; };
+on($('keepw'), 'change', () => { pen.keepw = $('keepw').checked; savePen(); const w = work.get(cur.id); if (w?.simp) { const was = { ...w }; w.simp = simpSet(); changed(); commit(was, get(cur.id)); } });
+on($('simp'), 'input', () => { if (simpWas?.id !== cur.id) simpWas = { id: cur.id, w: { ...get(cur.id) } }; get(cur.id).simp = simpSet(); changed(); });
 on($('simp'), 'change', () => { const o = simpWas; simpWas = null; if (o?.id === cur.id) commit(o.w, get(cur.id)); });
 // ---------- one width for the whole font, changed afterwards ----------
 // Lines keep their path and carry their width as a number, so every pen and reed line in every letter can grow or shrink by one share
@@ -654,7 +657,7 @@ on($('thickall'), 'click', async () => {
 });
 let simpTimer = 0;
 on($('simpall'), 'click', () => {
-  const v = +$('simp').value; for (const c of [...DOTS, ...T.cells]) if (has(c.id)) { work.get(c.id).simp = v; touched(c.id); }
+  const v = simpSet(); for (const c of [...DOTS, ...T.cells]) if (has(c.id)) { work.get(c.id).simp = v; touched(c.id); }
   fit(); count(); $('simpall').textContent = tr('تم على كل الحروف', 'Done for every letter'); clearTimeout(simpTimer); simpTimer = setTimeout(() => { $('simpall').textContent = tr('طبّق التبسيط على كل الحروف', 'Simplify every letter'); }, 2000);
 });
 
@@ -708,15 +711,15 @@ function joinSample() {                                     // this letter betwe
   const near = f => { const l = T.cells.filter(c => c.k === 'letter' && c.f === f && c !== cur); return l.find(c => c.t === cur.t && ready(c)) || l.find(ready) || l.find(c => c.t === (f === 'fin' ? 'ن' : 'س')); };
   const one = c => { const t = c && ready(c) ? glyph(c) : null; return t ? { t, col: c === cur ? K.ink : K.mate } : { t: greyGlyph(c), col: K.grey }; }, mine = one(cur), row = cur.f === 'ini' ? [mine, one(near('med')), one(near('fin'))] : cur.f === 'fin' ? [one(near('ini')), one(near('med')), mine] : [one(near('ini')), mine, one(near('fin'))];
   const W = row.reduce((n, r) => n + r.t.adv, 0), y1 = Math.max(...row.map(r => r.t.box[3]), 400) + 60, y0 = Math.min(...row.map(r => r.t.box[1]), -150) - 60, k = Math.min((box.width - 40) / (W + 120), box.height / (y1 - y0)); let x = box.width / 2 + W * k / 2;
-  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, box.width, box.height); const base = (box.height + (y1 + y0) * k) / 2; g.strokeStyle = '#8db8ff'; g.lineWidth = 1.5 * Math.min(3, devicePixelRatio || 1); g.beginPath(); g.moveTo(0, base - T.join * k); g.lineTo(box.width, base - T.join * k); g.stroke();
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, box.width, box.height); const base = (box.height + (y1 + y0) * k) / 2; g.strokeStyle = '#8db8ff'; g.lineWidth = 1.5 * dense(); g.beginPath(); g.moveTo(0, base - T.join * k); g.lineTo(box.width, base - T.join * k); g.stroke();
   for (const r of row) { x -= r.t.adv * k; g.setTransform(k, 0, 0, -k, x, base); g.fillStyle = r.col; g.fill(glyphPath(r.t)); }
 }
 // The join sample floats over the board for every letter that joins, so it can be watched while drawing. It can be moved, resized, folded or hidden.
 function popPlace() {
-  if (!pen.jpop) { const p = $('joinpop'), w = p.offsetWidth || 260, k = Math.min(3, devicePixelRatio || 1), c = $('sample'), cw = Math.round(w * k), ch = Math.round(w * .5 * k); if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; } return; }
+  if (!pen.jpop) { const p = $('joinpop'), w = p.offsetWidth || 260, k = dense(), c = $('sample'), cw = Math.round(w * k), ch = Math.round(w * .5 * k); if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; } return; }
   const p = $('joinpop'), r = $('paper').getBoundingClientRect(), b = pen.jbox || { x: 1, y: 0, w: innerWidth <= 560 ? 170 : 300 }, w = Math.round(Math.max(170, Math.min(b.w, r.width - 16)));
   p.style.width = w + 'px'; const h = p.offsetHeight; p.style.left = 8 + Math.max(0, r.width - 16 - w) * b.x + 'px'; p.style.top = 8 + Math.max(0, r.height - 16 - h) * b.y + 'px';
-  const k = Math.min(3, devicePixelRatio || 1), c = $('sample'), cw = Math.round(w * k), ch = Math.round(w * .5 * k); if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
+  const k = dense(), c = $('sample'), cw = Math.round(w * k), ch = Math.round(w * .5 * k); if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
 }
 {
   const p = $('joinpop'); let d = null;
@@ -795,7 +798,7 @@ on($('jointake'), 'click', () => { const l = measure(cur); if (l.length) { join.
 // ---------- the sides of a glyph and the spots where marks sit ----------
 // Two lines on the board: at a free side the line sets the room beside the letter, at a joined side where its join ends. The spots, shown on request,
 // tell where vowel marks go above and below a letter, or which point of a mark lands there.
-const snapTop = () => (18 * Math.min(3, devicePixelRatio || 1) - view.y) / scale;                             // the tabs stay at the top of the board
+const snapTop = () => (18 * dense() - view.y) / scale;                             // the tabs stay at the top of the board
 function sideLines() {
   if (!pen.edges || cur.k === 'dots' || cur.k === 'mark' || cur.blank || cur.t === '\u0640' || !has(cur.id)) return []; const o = live?.s || !glyphFresh(cur) ? traced.get(cur.id)?.g : glyph(cur); if (!live?.s && !glyphFresh(cur)) traceLater(cur.id); if (!o) return [];
   const free = loose(cur), s = gaps.side[cur.id] || [0, 0], out = [];
@@ -930,7 +933,7 @@ function tidy() {                                           // before pieces are
 }
 // Chosen points are kept as "piece:point" so several can be handled at once.
 const sel = new Set(), at = (e, i) => `${e}:${i}`, chosen = () => { const m = new Map(); for (const k of sel) { const [e, i] = k.split(':').map(Number); if (!m.has(e)) m.set(e, []); m.get(e).push(i); } return m; };
-const cssPt = () => scale / Math.min(3, devicePixelRatio || 1);                       // screen pixels per sheet point
+const cssPt = () => scale / dense();                       // screen pixels per sheet point
 const level = () => work.get(cur.id)?.simp || 0, count1 = (N, closed) => Math.max(0, N.length - (closed ? 1 : 0)), ptsOf = e => e.up[0]?.comp ? [] : nodesOf(e.s, level());      // the points of a component are edited in the glyph it comes from
 const len = v => Math.hypot(v[0], v[1]), points = n => en ? many(n, 'point') : n === 1 ? 'نقطة واحدة' : n === 2 ? 'نقطتان' : n % 100 > 2 && n % 100 < 11 ? `${n} نقاط` : `${n} نقطة`;
 const showHandles = (q, i, N, closed) => [q[4] != null || (!q[3] && (closed || i)), q[6] != null || (!q[3] && (closed || i < N.length - 1))];
@@ -1977,7 +1980,7 @@ on(document, 'keyup', e => { if (e.code === 'Space' && live) live.hold = false; 
 on($('paper'), 'wheel', e => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); const [x, y] = onCanvas(e.clientX, e.clientY); wheelZoom(Math.max(-.16, Math.min(.16, -e.deltaY * (e.deltaMode ? .05 : .01))), x, y); }, { passive: false });      // trackpad pinch, or Ctrl and the wheel: a notch of a mouse is a hundred pixels at once, so one event goes no further than about a sixth
 function fit() {
   const b = $('paper'); b.style.aspectRatio = `${cur.w}/${T.h}`;
-  const r = b.getBoundingClientRect(), css = Math.min(r.width / cur.w, r.height / T.h), k = Math.min(3, devicePixelRatio || 1), old = $('ink'), mid = [(old.width / 2 - view.x) / scale, (old.height / 2 - view.y) / scale]; base = css * k * (cur.zoom || 1); scale = base * view.z;
+  const r = b.getBoundingClientRect(), css = Math.min(r.width / cur.w, r.height / T.h), k = dense(), old = $('ink'), mid = [(old.width / 2 - view.x) / scale, (old.height / 2 - view.y) / scale]; base = css * k * (cur.zoom || 1); scale = base * view.z;
   for (const c of [$('guide'), $('ink')]) { c.width = Math.round(r.width * k); c.height = Math.round(r.height * k); c.style.width = r.width + 'px'; c.style.height = r.height + 'px'; }
   if (view.free) place(old.width / 2 - mid[0] * scale, old.height / 2 - mid[1] * scale); else home();
   guided = has(cur.id); paintGuide(gG, scale, cur, false, view); redraw(); buttons();
@@ -1995,7 +1998,7 @@ function show(c, focus) {
 // ---------- the screens ----------
 // One page in three states: simple, one letter at a time with four tools; all the tools, everything in its place; and full screen, where the whole window is the board and the tools float.
 let nowPage = 'draw', sideOff = false; try { sideOff = !!localStorage.getItem('khat-noside'); } catch { /* storage is off */ }
-const small = matchMedia('(max-width:900px),(max-height:500px)'), land = matchMedia('(max-height:500px) and (orientation:landscape)'), phone = matchMedia('(max-width:599px) and (orientation:portrait),(max-height:500px) and (orientation:landscape)'), isEasy = () => !pen.alltools;
+const small = matchMedia('(max-width:900px),(max-height:500px)'), LAND = '(max-height:500px) and (orientation:landscape),(max-width:900px) and (max-height:640px) and (orientation:landscape)', land = matchMedia(LAND), phone = matchMedia('(max-width:599px) and (orientation:portrait),' + LAND), isEasy = () => !pen.alltools;
 function layout() {
   const easy = isEasy(), full = !easy && !!pen.full && nowPage === 'draw' && !phone.matches, B = document.body.classList; flyShut(); B.toggle('easy', easy); B.toggle('full', full); B.toggle('noside', !easy && (full || small.matches || sideOff)); $('full').setAttribute('aria-pressed', full);
   if (easy && !['pen', 'reed', 'erase'].includes(tool)) setTool('pen'); if (paneNow !== 'tool' && (easy || noSide())) pane('tool');
@@ -2402,7 +2405,7 @@ function paintActs() {
   const keys = acts.touch && pen.tkeys && ['path', 'move', 'edit', 'knife'].includes(tool); if (keyBar.hidden === keys) { keyBar.hidden = !keys; if (!keys) keysUp(); } if (keys) keyNames();
   const w = work.get(cur.id), b = !w || !some(cur.id) ? null : tool === 'move' && picked.size ? pickedBox(w) : tool === 'edit' && sel.size ? numFrame() : null, mode = b ? null : acts.mode, busy = !!live && mode !== 'offer';
   document.body.classList.toggle('chosen', !!b && !live); bar.hidden = !acts.touch || !mode || busy || (tool === 'path' && !!draft); if (bar.hidden && (!b || live)) return;
-  const W = $('paper').clientWidth, H = $('paper').clientHeight, k = cssPt(), q = Math.min(3, devicePixelRatio || 1), X = x => view.x / q + x * k, Y = y => view.y / q + y * k, low = ($('quick').offsetParent ? 62 : 10) + ($('zoom').offsetParent ? 48 : 0);
+  const W = $('paper').clientWidth, H = $('paper').clientHeight, k = cssPt(), q = dense(), X = x => view.x / q + x * k, Y = y => view.y / q + y * k, low = ($('quick').offsetParent ? 62 : 10) + ($('zoom').offsetParent ? 48 : 0);
   if (b) {                                                  // one bar for what is chosen, at the first of these places that hides least of it: the top of the board, below the selection, the very top, the foot
     const s = $('selbar'), top = small.matches ? 44 : 10, h = s.offsetHeight, over = Y(b[1]) - 8, under = Y(b[3]) + 10, foot = H - low - h, hides = y => Math.max(0, Math.min(y + h, under) - Math.max(y, over)); selPaste.hidden = !clip; $('pdup').disabled = $('pdel').disabled = false;
     s.style.top = [top, Math.max(top, Math.min(foot, under)), 4, foot].reduce((a, y) => hides(y) < hides(a) ? y : a) + 'px'; return;
@@ -2477,7 +2480,7 @@ on($('photohide'), 'click', () => { photo.h = !photo.h; if (photo.h) photoMove(f
 on($('photodel'), 'click', () => { store.keep('#p:' + photo.id, null); photo = null; photoMove(false); photoInfo(); repaint(); say1(tr('حُذفت الصورة، ورسمك باقٍ.', 'Photo deleted. Your drawing stays.')); });
 {
   const g = $('photograb'), at = p => { const l = [...p.values()], m = [0, 1].map(i => l.reduce((n, q) => n + q[i], 0) / l.length); return { m, d: l.length > 1 ? Math.hypot(l[0][0] - l[1][0], l[0][1] - l[1][1]) : 0 }; };
-  const unit = ([x, y]) => { const r = $('ink').getBoundingClientRect(), q = Math.min(3, devicePixelRatio || 1); return [((x - r.left) * q - view.x) / scale, ((y - r.top) * q - view.y) / scale]; };
+  const unit = ([x, y]) => { const r = $('ink').getBoundingClientRect(), q = dense(); return [((x - r.left) * q - view.x) / scale, ((y - r.top) * q - view.y) / scale]; };
   on(g, 'pointerdown', e => { if (e.target.closest('#photobar') || e.button) return; e.preventDefault(); try { g.setPointerCapture(e.pointerId); } catch { /* synthetic event */ } if (photoPts.size < 2) photoPts.set(e.pointerId, [e.clientX, e.clientY]); });
   on(g, 'pointermove', e => { if (!photo || !photoPts.has(e.pointerId)) return; const a = at(photoPts); photoPts.set(e.pointerId, [e.clientX, e.clientY]); const b = at(photoPts), p = unit(a.m), q = unit(b.m); photoTo(a.d > 8 ? b.d / a.d : 1, ...p, q[0] - p[0], q[1] - p[1]); });
   for (const t of ['pointerup', 'pointercancel']) on(g, t, e => { if (photoPts.delete(e.pointerId) && photo) photoKeep(); });
@@ -3267,7 +3270,7 @@ on($('backundo'), 'click', () => undoBack?.());
 // ---------- start ----------
 on(window, 'resize', () => { if (!live) fit(); }); new ResizeObserver(() => { if (!live) fit(); }).observe($('paper'));
 if (!pen.calm) { pen.calm = true; pen.nums = pen.dots = false; }      // the order of the strokes and the red dots wait in the View menu
-if (phone.matches && !pen.phone) { pen.phone = true; pen.coords = pen.tkeys = false; }      // so do the numbers and the touch keys on a phone, where they would lie over the letter
+if (phone.matches && !pen.phone && (innerWidth < 600 || innerHeight <= 500)) { pen.phone = true; pen.coords = pen.tkeys = false; }      // so do the numbers and the touch keys on a phone, where they would lie over the letter
 panel();
 for (const d of document.querySelectorAll('.fold')) { d.open = !!pen.folds[d.id]; on(d.firstElementChild, 'click', () => { pen.folds[d.id] = !d.open; savePen(); }); }      // a folded part stays as it was left
 for (const m of document.querySelectorAll('.menu')) {       // opens under its button

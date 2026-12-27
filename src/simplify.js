@@ -1,15 +1,19 @@
 // Simplify a drawn stroke: same shape, far fewer control points, no hand tremor. Sharp corners stay sharp.
 // Points come flat as [x, y, f, ...] in worksheet points; level is 0 (off) to 10.
-export const tolerance = level => .12 * level + .013 * level * level;
+// Half a step on top of a level (5.5) asks for the thickness to be kept: it goes with the level wherever a drawing goes, to the store, copies and the font.
+export const keeps = level => level % 1 > 0;
+export const tolerance = l => { const level = Math.floor(l); return .12 * level + .013 * level * level; };
 
 export function simplify(p, level, closed) {
   const a = sampled(p); if (!a || !level) return { p, knots: p.length / 3, nodes: a ? fitAll(a, .3, closed) : dot(p) };
-  const tol = tolerance(level), g = tol * 1.6 / a.step, R = Math.ceil(g * 2.5), S = a.S.slice();
+  const tol = tolerance(level), g = tol * 1.6 / a.step, R = Math.ceil(g * 2.5), S = a.S.slice(), keep = closed && keeps(level);
+  // the two edges of a shape know nothing of each other: kept thick, each is blurred less the nearer it comes to a tight turn, such as a round end
+  const near = i => { let m = g; for (let j = Math.max(0, i - R); j <= Math.min(a.n, i + R); j++) m = Math.min(m, Math.max(.8 / (a.turn[j] || .01) / a.step, Math.abs(i - j) / 2.5)); return m; };
   for (let e = 1; e < a.ends.length; e++) {                 // blur along the stroke between corners, narrowing towards them
     const A = a.ends[e - 1], B = a.ends[e];
-    for (let i = A + 1; i < B; i++) { const r = Math.min(R, i - A, B - i), o = [0, 0, 0]; let w = 0; for (let k = -r; k <= r; k++) { const v = Math.exp(-k * k / (2 * g * g)); w += v; for (let c = 0; c < 3; c++) o[c] += a.S[i + k][c] * v; } S[i] = o.map(v => v / w); }
+    for (let i = A + 1; i < B; i++) { const r = Math.min(R, i - A, B - i), o = [0, 0, 0], g1 = keep ? near(i) : g; let w = 0; for (let k = -r; k <= r; k++) { const v = Math.exp(-k * k / (2 * g1 * g1)); w += v; for (let c = 0; c < 3; c++) o[c] += a.S[i + k][c] * v; } S[i] = o.map(v => v / w); }
   }
-  const nodes = fitAll({ ...a, S }, Math.max(.3, tol * .6), closed); return { p: curve(nodes, closed), knots: nodes.length, nodes };
+  const nodes = keep ? fitLoop(S.flat(), .12) : fitAll({ ...a, S }, Math.max(.3, tol * .6), closed); return { p: curve(nodes, closed), knots: nodes.length, nodes };
 }
 /** the same line with fewer points: each call goes just far enough to drop at least one */
 export function fewer(p, count, closed) {
@@ -29,7 +33,7 @@ function sampled(p, every = .6, reach = 4, sharp = 1.05) {                      
   const K = Math.max(2, Math.round(reach / step)), bend = (i, K) => { const a = S[i - K], q = S[i], b = S[i + K], u = Math.atan2(q[1] - a[1], q[0] - a[0]), v = Math.atan2(b[1] - q[1], b[0] - q[0]); return Math.abs(Math.atan2(Math.sin(v - u), Math.cos(v - u))); };
   const turn = S.map((_, i) => i < K || i > n - K ? 0 : bend(i, K)), cut = new Set([0, n, ...fixed.map(s => Math.round(s / step)).filter(i => i >= K && i <= n - K && bend(i, K) > .2)]);      // a repeated point on a straight run is no corner
   turn.forEach((t, i) => { if (t > sharp && turn.slice(Math.max(0, i - K), i + K + 1).every(o => o <= t)) cut.add(i); });
-  return { S, n, step, look: reach / 2.2, ends: [...cut].sort((a, b) => a - b).filter((c, i, a) => !i || c - a[i - 1] > 1 || c === n) };
+  return { S, n, step, turn, look: reach / 2.2, ends: [...cut].sort((a, b) => a - b).filter((c, i, a) => !i || c - a[i - 1] > 1 || c === n) };
 }
 
 // Least-squares cubic Beziers (Schneider), split only where the line strays too far. Gives nodes with handles.

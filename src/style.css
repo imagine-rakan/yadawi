@@ -94,7 +94,7 @@ progress{width:100%;height:8px;accent-color:var(--sun)}
 .pane .size,.row{display:flex;align-items:center;gap:8px;min-height:44px}.pane .size input,.row input{flex:1;min-width:0}
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .card{background:var(--softer);border-radius:14px;padding:12px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;align-items:center;font-size:14px}
-.card .chk{display:flex;gap:8px;align-items:center;min-height:44px;min-width:0}.card>:not(#few):not(.chk){grid-column:1/-1;min-width:0}
+.card .chk{display:flex;gap:8px;align-items:center;min-height:44px;min-width:0}.card>:not(#few):not(.chk),.card .chk:has(#keepw){grid-column:1/-1;min-width:0}
 .card #few{background:var(--paper);border:1.5px solid var(--accent);color:var(--accent)}.tools .card #few:hover{background:var(--blue);color:#fff}
 .card output{font-size:13px;color:var(--mute)}
 .tools .link{background:none;color:var(--accent);min-height:44px;padding:0;justify-content:flex-start;font-size:14px}.tools .link:hover{background:none;text-decoration:underline}
