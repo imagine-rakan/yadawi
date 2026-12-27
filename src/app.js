@@ -10,6 +10,7 @@ import { buildFont, loose, isLow } from './font.js';
 import { pack, unpack, isBackup, roomOf, upmOf, fine } from './backup.js';
 import { outlines, piecesOf, ringOf, slotsOf, wants } from './dots.js';
 import { find } from './find.js';
+import { infoOf, infoNames, linkOf, versionOf, SITE } from './info.js';
 import { pressed, simplify, fewer, thin, without, curve, glide, handles, segment, bezier, relax, soften, tolerance, fitLoop, splitLine } from './simplify.js';
 import { perfect, turned } from './perfect.js';
 import { looksSvg, readSvg, parseD, boxOfSubs, svgItems } from './svgin.js';
@@ -2821,7 +2822,7 @@ async function lend(drawn, step) {                          // a few at a time: 
 }
 let building = false;
 async function install() {
-  const o = buildFont(T, lastDrawn, familyName(), gaps), name = 'mine' + ++seq, f = new FontFace(name, o.bytes); await f.load(); font = o; document.fonts.add(f); if (face) document.fonts.delete(face); face = f;
+  const o = buildFont(T, lastDrawn, familyName(), gaps, infoNames(info)), name = 'mine' + ++seq, f = new FontFace(name, o.bytes); await f.load(); font = o; document.fonts.add(f); if (face) document.fonts.delete(face); face = f;
   $('try').style.fontFamily = $('livetry').style.fontFamily = $('ftry').style.fontFamily = `${name}, Alexandria, sans-serif`;
 }
 async function build(step) {                                // everything drawn -> a font, ready for use on the page
@@ -2910,6 +2911,19 @@ $('presets').append(...Object.entries(PRE).map(([k, v]) => { const b = el('butto
 $('family').value = tr('خط يدي', 'My Handwriting');
 try { $('family').value = localStorage.getItem('khat-name') || tr('خط يدي', 'My Handwriting'); on($('family'), 'change', () => localStorage.setItem('khat-name', $('family').value)); } catch { /* storage is off */ }
 
+// What the font says of its designer. A font one opened has words of its own: they stay, and only what is typed for that font replaces them.
+let info = infoOf(); try { info = infoOf(JSON.parse(localStorage.getItem('khat-info'))); } catch { /* storage is off */ }
+const saveInfo = () => { try { localStorage.setItem('khat-info', JSON.stringify(info)); } catch { /* storage is off */ } }, infoIn = () => $('infofold').querySelectorAll('[data-k]');
+function infoShow() {
+  const d = opened ? opened.info : info, was = opened?.F.names || {}, by = d.by.trim(), hint = { by: was[9], site: was[12] || (opened ? '' : SITE), about: was[10], ver: opened ? (was[5] || '').replace(/^Version /i, '') : '1.000', copy: opened ? was[0] : by && infoNames({ by })[0], lictext: was[13], licurl: was[14] };
+  for (const i of infoIn()) { const k = i.dataset.k; if (document.activeElement !== i) i.value = d[k]; if (k !== 'lic') i.placeholder = (hint[k] || '').slice(0, 120); } $('infolic').hidden = d.lic !== 'own'; $('infokeep').hidden = !opened; $('nolic').textContent = opened ? tr('كما هي في الخط الأصلي', 'As in the original font') : tr('بلا رخصة مكتوبة', 'None written');
+}
+for (const t of ['input', 'change']) on($('infofold'), t, e => {
+  const k = e.target.dataset.k; if (!k) return; const d = opened ? opened.info : info, v = e.target.value; d[k] = t === 'input' ? v : k === 'ver' ? versionOf(v) : k === 'site' || k === 'licurl' ? linkOf(v) : v.trim();
+  if (t === 'change') { e.target.value = d[k]; if (opened) saveBase(); else saveInfo(); } infoShow();
+});
+infoShow();
+
 // ---------- the text as a way in: press a letter to redraw it, or set the room between letters ----------
 let mode = 'type', chosenSpot = null, spots = [], sig = '', spacing = false, again = false, roomUndo = null;      // chosenSpot: {id} or {pair, a, b}
 const fontScale = () => $('fs').value / 1000, label = c => [title(c), sub(c)].filter(Boolean).join(comma);
@@ -2996,7 +3010,7 @@ function backSay(t, undo) { $('backtext').textContent = t; $('backmsg').hidden =
 on($('backup'), 'click', async () => {
   endPath(false);
   await loaded; const cells = [...DOTS, ...T.cells].filter(c => some(c.id)).map(c => [c.id, { ...get(c.id), ly: layers.get(c.id) }]); if (!cells.length && !own.length) return backSay(tr('لا توجد رسومات بعد. ارسم حرفًا أولًا.', 'No drawings yet. Draw a letter first.'));
-  try { download(await pack({ cells, own, join, name: familyName(), room: gaps, font: opened && { b: opened.F.b, map: opened.map, sig: opened.sig, name: opened.name, fam: opened.fam } }), 'application/octet-stream', familyName().replace(/[\\/:*?"<>|]/g, '') + '.yadawi'); backSay(tr(`حفظت نسخة فيها كل رسوماتك (${cells.length}). افتحها من «استعد نسخة» على أي جهاز.`, `Saved a copy with all your drawings (${cells.length}). Open it with “Restore a copy” on any device.`)); }
+  try { download(await pack({ cells, own, join, name: familyName(), room: gaps, info, font: opened && { b: opened.F.b, map: opened.map, sig: opened.sig, name: opened.name, fam: opened.fam, info: opened.info } }), 'application/octet-stream', familyName().replace(/[\\/:*?"<>|]/g, '') + '.yadawi'); backSay(tr(`حفظت نسخة فيها كل رسوماتك (${cells.length}). افتحها من «استعد نسخة» على أي جهاز.`, `Saved a copy with all your drawings (${cells.length}). Open it with “Restore a copy” on any device.`)); }
   catch (e) { console.error(e); backSay(tr('تعذّر حفظ النسخة. جرّب مرة أخرى.', 'Couldn’t save the copy. Try again.')); }
 });
 on($('restore'), 'change', e => { const f = e.target.files[0]; if (f) restore(f); });
@@ -3006,7 +3020,7 @@ async function restore(file) {
   endPath(false);
   await loaded; let d; $('restore').value = ''; const see = () => $('backmsg').scrollIntoView({ block: 'nearest' });
   try { d = await unpack(file); } catch (e) { backSay({ old: tr('هذا المتصفح قديم ولا يستطيع فتح النسخة. حدّثه ثم جرّب مرة أخرى.', 'This browser is too old to open the copy. Update it and try again.'), new: tr('هذه النسخة محفوظة من إصدار أحدث للموقع. حدّث الصفحة ثم جرّب مرة أخرى.', 'This copy was saved by a newer version of the site. Refresh the page and try again.') }[e.why] || tr('هذا الملف ليس نسخة رسومات من هذا الموقع، أو أنه تالف.', 'This file isn’t a copy of drawings from this site, or it is damaged.')); return see(); }
-  const was = { own: own.map(o => ({ ...o })), join: { ...join }, gaps, name: $('family').value, work: new Map(), ly: new Map() }, moved = new Map();
+  const was = { own: own.map(o => ({ ...o })), join: { ...join }, gaps, info, name: $('family').value, work: new Map(), ly: new Map() }, moved = new Map();
   const mine = t => /^[\ue000-\uf8ff]$/.test(t), twin = (a, b) => a.uid || b.uid ? a.uid === b.uid : a.n === b.n;
   for (const o of d.own) {
     const i = own.findIndex(q => q.id === o.id);
@@ -3020,11 +3034,11 @@ async function restore(file) {
   for (const [k, w] of d.cells) { const id = moved.get(k) || k; if (!byId.has(id)) { lost++; continue; } if (has(id)) over++; was.work.set(id, work.get(id)); was.ly.set(id, layers.get(id)); for (const s of w.strokes) if (moved.has(s.src)) s.src = moved.get(s.src); if (w.ly) layers.set(id, w.ly); else layers.delete(id); delete w.ly; work.set(id, w); n++; }
   heal(); fontSpots();
   const settle = () => { $('result').hidden = true; for (const id of was.work.keys()) touched(id); if (!byId.has(cur.id)) cur = T.cells.find(c => c.t === 'ب'); warn(null); sel.clear(); joinChanged(); saveName(); tabs(); tiles(); show(cur); count(); };
-  if (d.join) Object.assign(join, d.join); if (d.room) { gaps = d.room; for (const [a, b] of moved) gaps = JSON.parse(JSON.stringify(gaps).replaceAll(JSON.stringify(a).slice(1, -1), () => JSON.stringify(b).slice(1, -1))); saveRoom(); } if (d.name) $('family').value = d.name; fontMode(); settle();
+  if (d.join) Object.assign(join, d.join); if (d.room) { gaps = d.room; for (const [a, b] of moved) gaps = JSON.parse(JSON.stringify(gaps).replaceAll(JSON.stringify(a).slice(1, -1), () => JSON.stringify(b).slice(1, -1))); saveRoom(); } if (d.name) $('family').value = d.name; if (d.info) { info = d.info; saveInfo(); } fontMode(); settle();
   const first = T.cells.find(c => has(c.id) && d.cells.some(([k]) => (moved.get(k) || k) === c.id)); if (first && !has(cur.id)) show(first);
   backSay(tr(`استعدت ${n === 1 ? 'شكلًا واحدًا' : `رسومات ${n} من الأشكال`}.${over ? ` حلّت ${over} منها محل رسومات كانت هنا.` : ''}${lost ? ` وتخطيت ${lost} لأنها تالفة أو غير معروفة.` : ''}`, `Restored ${many(n, 'glyph')}.${over ? ` ${over} of them replaced drawings that were here.` : ''}${lost ? ` Skipped ${lost} that were damaged or unknown.` : ''}`), () => {
     own.splice(0, own.length, ...was.own); for (const [id, w] of was.work) if (w) work.set(id, w); else work.delete(id); for (const [id, L] of was.ly) if (L) layers.set(id, L); else layers.delete(id);
-    syncOwn(); gaps = was.gaps; saveRoom(); Object.assign(join, was.join); $('family').value = was.name; if ('base' in was) { opened = was.base; saveBase(); syncFeat(opened?.map); } fontMode(); settle(); backSay(tr('تراجعت، وعادت رسوماتك كما كانت.', 'Undone. Your drawings are back as they were.'));
+    syncOwn(); gaps = was.gaps; saveRoom(); Object.assign(join, was.join); $('family').value = was.name; info = was.info; saveInfo(); if ('base' in was) { opened = was.base; saveBase(); syncFeat(opened?.map); } fontMode(); settle(); backSay(tr('تراجعت، وعادت رسوماتك كما كانت.', 'Undone. Your drawings are back as they were.'));
   }); see();
 }
 // ---------- a font one already has ----------
@@ -3156,7 +3170,7 @@ async function buildBase() {
     const g0 = got.iso ?? got.ini ?? got.fin ?? got.med; if (g0 == null) continue; more.set(ch.codePointAt(0), g0); for (const f of ['ini', 'med', 'fin']) if (got[f] != null && got[f] !== g0) forms[K[f]].set(g0, got[f]);
   }
   const marks = []; for (const c of todo) { const m = opened.map[c.id]; if (m) for (const s of work.get(c.id).strokes) if (s.fm && s.fx != null && Math.hypot(s.x - s.fx, s.y - s.fy) > .3) marks.push({ bases: basesOf(c, m[0], s.fm), mark: s.fm, dx: (s.x - s.fx) / k, dy: (s.fy - s.y) / k }); }      // dots moved where the font's own rules set them
-  let bytes; try { bytes = patchFont(F, { edits, adds, cmap: more, forms, marks, family: familyName() }); } catch (e) { if (e.why !== 'big') throw e; bytes = patchFont(F, { edits, family: familyName() }); say1(FONT_ERR.big); }
+  let bytes; try { bytes = patchFont(F, { edits, adds, cmap: more, forms, marks, family: familyName(), info: infoNames(opened.info, true) }); } catch (e) { if (e.why !== 'big') throw e; bytes = patchFont(F, { edits, family: familyName(), info: infoNames(opened.info, true) }); say1(FONT_ERR.big); }
   const name = 'mine' + ++seq, f = new FontFace(name, bytes); await f.load();
   const hb = await hbLoad(); if (!opened.S) opened.S = hb && shaperOf(F, hb);
   const gb = new Map(), glyphs = new Proxy({}, { get: (_, g) => { g = +g; if (!gb.has(g)) { const s = F.subs(g); gb.set(g, { box: s.length ? boxOfSubs(s).map(v => v * 1000 / F.upm) : [0, 0, 0, 0], contours: s, name: '' }); } return gb.get(g); } });
@@ -3165,14 +3179,14 @@ async function buildBase() {
   const m = el('canvas').getContext('2d'); m.font = `1000px ${name}`; bytes.asc = m.measureText('\u0628').fontBoundingBoxAscent;      // where the page puts the baseline, as it measures this font
   return todo;
 }
-function saveBase() { store.keep('#base', opened && { b: opened.F.b, map: opened.map, sig: opened.sig, name: opened.name, fam: opened.fam }); }
-function baseOf(o) { try { return o?.b && { F: readFont(o.b), map: o.map || {}, sig: o.sig || {}, name: o.name || '', fam: o.fam || {} }; } catch { return null; } }
+function saveBase() { store.keep('#base', opened && { b: opened.F.b, map: opened.map, sig: opened.sig, name: opened.name, fam: opened.fam, info: opened.info }); }
+function baseOf(o) { try { return o?.b && { F: readFont(o.b), map: o.map || {}, sig: o.sig || {}, name: o.name || '', fam: o.fam || {}, info: infoOf(o.info) }; } catch { return null; } }
 function fontSpots() { if (opened) for (const id of Object.keys(opened.map)) for (const s of work.get(id)?.strokes || []) if (s.fm && s.fx == null) { s.fx = s.x; s.fy = s.y; } }      // a font opened before the font's own spot of its marks was kept: where they are now is where the font put them
 async function loadBase() { opened = baseOf(await store.read('#base')); syncFeat(opened?.map); fontSpots(); if (T.cells.some(c => c.k === 'feat')) await store.load(); fontMode(); }      // their drawings were passed over while their cells were not there yet
 function fontMode() {                                       // what changes on the page while a font is open
   if (opened) { gaps.upm = opened.F.upm; if (mode === 'space') setMode('type'); } for (const b of $('mode').children) b.hidden = !!opened && b.dataset.m === 'space';
   $('save').textContent = opened?.F.cff ? tr('نزّل الخط OTF', 'Download OTF') : tr('نزّل الخط TTF', 'Download TTF');
-  $('fontbox').hidden = !opened; if (opened) $('fontname').textContent = opened.name || tr('خط بلا اسم', 'An unnamed font'); upmInfo();
+  infoShow(); $('fontbox').hidden = !opened; if (opened) $('fontname').textContent = opened.name || tr('خط بلا اسم', 'An unnamed font'); upmInfo();
 }
 const reserved = F => /reserved font name/i.test((F.names[0] || '') + (F.names[13] || ''));
 function licence(F) {
@@ -3204,7 +3218,7 @@ async function openFont(file) {
     const [ax, ay] = align(s, o), dx = map[o.id][1] - map[s.id][1], dy = o.base - s.base; if (!kin(s, o) || Math.hypot(ax - dx, ay - dy) > .5) continue; const sw = work.get(s.id);
     work.set(o.id, { ...work.get(o.id), strokes: [{ m: 'copy', x: +dx.toFixed(2), y: +dy.toFixed(2), w: widthOf(sw), items: structuredClone(sw.strokes.filter(q => !q.fm)), mask: null, body: 1, src: s.id }, ...work.get(o.id).strokes.filter(q => q.fm)] });
   }
-  opened = { F, map, sig, name: F.names[16] || F.names[1] || file.name.replace(/\.\w+$/, ''), fam: sm?.fam || {}, S };
+  opened = { F, map, sig, name: F.names[16] || F.names[1] || file.name.replace(/\.\w+$/, ''), fam: sm?.fam || {}, info: infoOf(), S };
   for (const d of DOTS) { if (map[d.id]) continue;                                   // the dots and the hamza for letters the font lacks, taken from its own letters
     const src = byId.get(`letter:${d.ch}:iso`); if (!src || !map[src.id]) continue; const l = splitDots(src)[2]; if (!l.length) continue;
     const b = boxAll(l), dx = d.w / 2 - (b[0] + b[2]) / 2, dy = T.h / 2 - (b[1] + b[3]) / 2; was.work.set(d.id, work.get(d.id)); work.set(d.id, { strokes: l.map(s => shift(structuredClone(s), dx, dy)), redo: [], mask: null, simp: 0 });

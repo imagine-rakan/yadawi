@@ -119,6 +119,15 @@
   <p id="miss" hidden></p>
 </div>
   <div id="tryside"><div class="top"><h2 id="rtitle">خطك جاهز، جرّبه</h2><div class="dl"><label>اسم الخط <input id="family" dir="auto" maxlength="40" autocomplete="off"></label><button id="save" class="ink">نزّل الخط TTF</button></div></div>
+  <details class="fold" id="infofold"><summary>معلومات الخط</summary><p class="hint">تُكتب داخل ملف الخط، وكلها اختيارية.</p><p class="hint" id="infokeep" hidden>هذا خط فتحته من ملف: معلوماته الأصلية باقية، ولا يتغير منها إلا ما تكتبه هنا.</p>
+    <label>اسم المصمم <input data-k="by" dir="auto" maxlength="80" autocomplete="off"></label>
+    <label>موقع المصمم <input data-k="site" type="url" dir="ltr" maxlength="200" autocomplete="off"></label>
+    <label>وصف الخط <textarea data-k="about" dir="auto" rows="3" maxlength="1000"></textarea></label>
+    <label>رقم الإصدار <input data-k="ver" inputmode="decimal" dir="ltr" maxlength="8" autocomplete="off"></label>
+    <label>حقوق النشر <input data-k="copy" dir="auto" maxlength="200" autocomplete="off"></label>
+    <label>الرخصة <select data-k="lic"><option id="nolic" value="">بلا رخصة مكتوبة</option><option value="all">كل الحقوق محفوظة</option><option value="personal">للاستخدام الشخصي فقط</option><option value="ofl">رخصة الخطوط المفتوحة OFL</option><option value="own">نص أكتبه بنفسي</option></select></label>
+    <div id="infolic" hidden><label>نص الرخصة <textarea data-k="lictext" dir="auto" rows="4" maxlength="2000"></textarea></label><label>رابط الرخصة <input data-k="licurl" type="url" dir="ltr" maxlength="200" autocomplete="off"></label></div>
+  </details>
   <div class="opts">
     <div class="chips" id="presets"></div>
     <label>الحجم <input id="fs" type="range" min="24" max="220" value="104"></label>

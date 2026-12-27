@@ -1,4 +1,5 @@
 // Minimal TrueType writer with Arabic shaping (GSUB init/medi/fina/rlig/liga/swsh, GPOS mark/mkmk).
+import { revision } from './info.js';
 class Buf {
   constructor() { this.b = []; }
   get n() { return this.b.length; }
@@ -71,16 +72,16 @@ function cmap(map) {
   return new Buf().u16(0, 2).u16(0, 3).u32(20).u16(3, 1).u32(20).add(t);
 }
 
-function nameTable(family, date) {
+function nameTable(family, date, info) {
   const ps = family.replace(/[^A-Za-z0-9]/g, '') || 'MyArabicHandwriting';
-  const rec = [[1, family], [2, 'Regular'], [3, `${ps}-${date}`], [4, family], [5, 'Version 1.000'], [6, ps + '-Regular']];
+  const rec = Object.entries({ ...info, 1: family, 2: 'Regular', 3: `${ps}-${date}`, 4: family, 6: ps + '-Regular' });      // whole numbers as keys come out in order, as the table wants them
   const o = new Buf().u16(0, rec.length, 6 + rec.length * 12), s = new Buf();
   for (const [id, v] of rec) { const at = s.n; for (const ch of v) for (let i = 0; i < ch.length; i++) s.u16(ch.charCodeAt(i)); o.u16(3, 1, 0x409, id, s.n - at, at); }
   return o.add(s);
 }
 
 /** glyphs: [{name, adv, contours, box, cls}] with glyphs[0] = .notdef; uni: Map(code -> gid) */
-export function writeTTF({ glyphs, uni, gsub, feats, pos, family, upm = 1000 }) {      // a glyph with parts: [[gid, x, y]..] is made of those, and its contours are only what they come to
+export function writeTTF({ glyphs, uni, gsub, feats, pos, family, upm = 1000, info = { 5: 'Version 1.000' } }) {      // a glyph with parts: [[gid, x, y]..] is made of those, and its contours are only what they come to
   // Everything comes in with 1000 units to the em and is written with upm of them
   const n = glyphs.length, T = {}, z = v => Math.round(v * upm / 1000), each = (map, f) => new Map([...map].map(([g, v]) => [g, f(v)])), spots = l => l.map(q => q.map(z)), hooks = map => each(map, m => ({ ...m, x: z(m.x), y: z(m.y) }));
   const G = glyphs.map(g => ({ ...g, adv: z(g.adv || 0), box: (g.box || [0, 0, 0, 0]).map(z), contours: (g.contours || []).map(c => c.map(p => ({ ...p, x: z(p.x), y: z(p.y) }))), ...(g.parts && { parts: g.parts.map(([i, x, y]) => [i, z(x), z(y)]) }) }));
@@ -92,7 +93,7 @@ export function writeTTF({ glyphs, uni, gsub, feats, pos, family, upm = 1000 }) 
   const gl = new Buf(), loca = new Buf().u32(0); for (const g of G) { gl.add(glyf(g)); loca.u32(gl.n); }
   T.glyf = gl.n ? gl : gl.u32(0); T.loca = loca;
   const now = Math.floor(Date.now() / 1000) + 2082844800, hi32 = Math.floor(now / 2 ** 32);
-  T.head = new Buf().u32(0x10000, 0x10000, 0, 0x5F0F3CF5).u16(3, upm).u32(hi32, now, hi32, now).u16(lo(0), lo(1), hi(2), hi(3), 0, 8, 2, 1, 0);
+  T.head = new Buf().u32(0x10000, revision(info), 0, 0x5F0F3CF5).u16(3, upm).u32(hi32, now, hi32, now).u16(lo(0), lo(1), hi(2), hi(3), 0, 8, 2, 1, 0);
   T.hhea = new Buf().u32(0x10000).u16(asc, desc, 0, Math.max(...G.map(g => g.adv)), lo(0), Math.min(0, ...ink.map(g => g.adv - g.box[2])), hi(2), 1, 0, 0, 0, 0, 0, 0, 0, n);
   T.hmtx = new Buf(); for (const g of G) T.hmtx.u16(g.adv, g.contours.length ? g.box[0] : 0);
   const most = (l, f) => l.reduce((m, g) => Math.max(m, f(g)), 0), plain = G.filter(g => !g.parts), made = G.filter(g => g.parts), pts = g => g.contours.reduce((s, c) => s + c.length, 0), cs = g => g.contours.length;
@@ -100,7 +101,7 @@ export function writeTTF({ glyphs, uni, gsub, feats, pos, family, upm = 1000 }) 
   const codes = [...uni.keys()].sort(num);
   T['OS/2'] = new Buf().u16(4, Math.round(G.reduce((s, g) => s + g.adv, 0) / n), 400, 5, 0, ...[650, 600, 0, 75, 650, 600, 0, 350, 50, 300].map(z), 0).u8(0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
     .u32(1 << 6 | 1, 0, 0, 0).tag('NONE').u16(0x40, codes[0], codes.at(-1), asc, desc, 0, asc, -desc).u32(1 << 6 | 1, 0).u16(z(450), z(700), 0, 32, 4);
-  T.cmap = cmap(uni); T.name = nameTable(family, now);
+  T.cmap = cmap(uni); T.name = nameTable(family, now, info);
   const names = new Buf(); for (const g of G) { const s = g.name.slice(0, 60); names.u8(s.length).tag(s); }
   T.post = new Buf().u32(0x20000, 0).u16(z(-100), z(50)).u32(0, 0, 0, 0, 0).u16(n, ...G.map((_, i) => 258 + i)).add(names);
   const cls = G.map((g, i) => [i, g.cls || 1]).slice(1);

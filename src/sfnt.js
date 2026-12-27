@@ -1,6 +1,7 @@
 // A font one already has (TrueType or OpenType with CFF outlines): its glyphs are read for the board, and it is written back with only what was
 // edited changed. Every table nobody touched keeps its bytes, and the glyph numbers never move, so the ligatures, contextual forms, mark
 // positions and hinting of the original all survive. New letters go at the end, with rules of their own added after the font's rules.
+import { revision } from './info.js';
 export class FontError extends Error { constructor(why) { super(why); this.why = why; } }
 
 const dv = t => new DataView(t.buffer, t.byteOffset, t.byteLength);
@@ -338,8 +339,8 @@ function singleSub(m) { const keys = sorted(m.keys()); return new Out().u16(2, 6
 const nudge = (mark, dx, dy) => new Out().u16(1, 10, 3, r(dx), r(dy)).put(cover([mark])).bytes();
 function chain(bases, mark, call) { const b = cover(sorted(bases)), m = cover([mark]); return new Out().u16(3, 1, 18, 1, 18 + b.length, 0, 1, 0, call).put(b).put(m).bytes(); }
 export const psName = family => { const s = family.replace(/[^A-Za-z0-9]/g, '').slice(0, 40); return (/Yadawi$/.test(s) ? s : s + 'Yadawi') + '-Regular'; };      // never the original's own name
-function nameBytes(t, family) {
-  const ps = psName(family), set = { 1: family, 3: ps + '-' + Date.now().toString(36), 4: family, 6: ps }, recs = [];
+function nameBytes(t, family, info) {
+  const ps = psName(family), set = { ...info, 1: family, 3: ps + '-' + Date.now().toString(36), 4: family, 6: ps }, recs = [];
   if (t) { const v = dv(t), s = v.getUint16(4); for (let i = 0, n = v.getUint16(2); i < n; i++) { const o = 6 + i * 12, id = v.getUint16(o + 6); if (id in set || id === 16 || id === 17) continue; const len = v.getUint16(o + 8), at = s + v.getUint16(o + 10); recs.push([v.getUint16(o), v.getUint16(o + 2), v.getUint16(o + 4), id, t.subarray(at, at + len)]); } }
   for (const [id, s] of Object.entries(set)) { const x = new Out(); for (let i = 0; i < s.length; i++) x.u16(s.charCodeAt(i)); recs.push([3, 1, 0x409, +id, x.bytes()]); }
   recs.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3]);
@@ -353,8 +354,8 @@ function postBytes(t, n, names) {                           // version 2 lists a
 const sum = b => { let s = 0; for (let i = 0; i < b.length; i += 4) s = (s + ((b[i] << 24) | (b[i + 1] << 16) | ((b[i + 2] || 0) << 8) | (b[i + 3] || 0))) >>> 0; return s; };
 
 /** The font again, with edits: Map(gid -> {subs, adv}); adds: [{subs, adv, name}] after the last glyph; cmap: Map(code -> gid) to add;
- *  forms: {init, medi, fina: Map(gid -> gid)} for new rules; marks: [{bases, mark, dx, dy}] marks moved after those bases, in font units; family: the new name. Untouched tables keep their bytes. */
-export function patchFont(F, { edits = new Map(), adds = [], cmap: more = new Map(), forms = {}, marks = [], family = '' } = {}) {
+ *  forms: {init, medi, fina: Map(gid -> gid)} for new rules; marks: [{bases, mark, dx, dy}] marks moved after those bases, in font units; family: the new name; info: { name id: text } to write over the font's own. Untouched tables keep their bytes. */
+export function patchFont(F, { edits = new Map(), adds = [], cmap: more = new Map(), forms = {}, marks = [], family = '', info = {} } = {}) {
   const t = { ...F.t }, N = F.n + adds.length, all = new Map([...edits, ...adds.map((a, i) => [F.n + i, a])]), names = adds.map((a, i) => a.name || 'glyph' + (F.n + i));
   const box = new Map(); for (const [g, a] of all) box.set(g, F.cff ? boxOf(toQuad(a.subs)) : null);
   const contours = new Map(); if (!F.cff) for (const [g, a] of all) { const cs = toQuad(a.subs); contours.set(g, cs); box.set(g, boxOf(cs)); }
@@ -382,7 +383,7 @@ export function patchFont(F, { edits = new Map(), adds = [], cmap: more = new Ma
   const rules = ['init', 'medi', 'fina'].filter(k => forms[k]?.size); if (F.t.GSUB && rules.length) t.GSUB = layoutBytes(F.t.GSUB, () => rules.map(k => ({ tag: k, type: 1, subs: [singleSub(forms[k])] })), 7);
   const pos = marks.filter(q => q.bases.length && (q.dx || q.dy)), tag = F.t.GPOS && ['mark', 'kern', 'dist'].find(k => hasFeature(F.t.GPOS, k));
   if (pos.length && tag) t.GPOS = layoutBytes(F.t.GPOS, n => [{ tag, type: 8, subs: pos.map((q, i) => chain(q.bases, q.mark, n + 1 + i)) }, ...pos.map(q => ({ tag: null, type: 1, subs: [nudge(q.mark, q.dx, q.dy)] }))], 9);
-  if (family) { t.name = nameBytes(F.t.name, family); delete t.DSIG; if (F.cff && !all.size) t['CFF '] = cffPatch(F, new Map(), [], psName(family)); }      // a signature no longer holds once anything changed
+  if (family) { t.name = nameBytes(F.t.name, family, info); if (info[5]) { t.head = Uint8Array.from(t.head); dv(t.head).setUint32(4, revision(info)); } delete t.DSIG; if (F.cff && !all.size) t['CFF '] = cffPatch(F, new Map(), [], psName(family)); }      // a signature no longer holds once anything changed
   return assemble(F, t);
 }
 function assemble(F, t) {

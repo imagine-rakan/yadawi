@@ -13,7 +13,7 @@ export const pairKey = (a, b) => a + '\n' + b;
 const MARK = { 1: 'onedot', 2: 'twodots', 3: 'threedots', h: 'hamza', m: 'madda', k: 'kafmark', g: 'gafbar', t: 'smalltah', o: 'ring', v: 'smallv', u: 'smalldamma', i: 'smallalef', w: 'wavyhamza', s: 'wasla' };
 export const isLow = t => BELOW.has(t);
 /** drawn: Map(cell id -> traced glyph); room: {track, space, side: {id: [right, left]}, kern: {pairKey: value}} */
-export function buildFont(T, drawn, family, room = { track: 0, space: 260, side: {}, kern: {}, anc: {} }) {
+export function buildFont(T, drawn, family, room = { track: 0, space: 260, side: {}, kern: {}, anc: {} }, info) {
   const at = new Map();                                    // gid -> a spot on the sheet, in points, as a spot of the glyph
   const glyphs = [{ name: '.notdef', adv: 500, box: [60, 0, 440, 700], contours: frame(60, 0, 440, 700, 40) }], uni = new Map(), gid = new Map();
   const add = g => glyphs.push(g) - 1;
@@ -123,7 +123,7 @@ export function buildFont(T, drawn, family, room = { track: 0, space: 260, side:
     const run = l.filter(o => !o.mark); run.forEach((o, i) => { const n = run[i + 1]; o.ltr = LTR.test(o.t); if (n && o.id && n.id && o.g != null && n.g != null && !o.post && o.t !== TATWEEL && n.t !== TATWEEL) { o.next = pairKey(o.id, n.id); o.gapLtr = o.ltr || LTR.test(n.t); o.kern = room.kern[o.next] || 0; } });
     return l;
   }
-  return { shape, glyphs, marks, mk, bases, bytes: writeTTF({ glyphs, uni, gsub, feats, pos: pos.marks || pos.kern || pos.dots ? pos : null, family, upm: room.upm }), count: gid.size, codes: new Set(uni.keys()), missing: new Set(glyphs.filter(g => g.name.startsWith('missing')).map(g => String.fromCodePoint(parseInt(g.name.slice(7), 16)))) };
+  return { shape, glyphs, marks, mk, bases, bytes: writeTTF({ glyphs, uni, gsub, feats, pos: pos.marks || pos.kern || pos.dots ? pos : null, family, upm: room.upm, info }), count: gid.size, codes: new Set(uni.keys()), missing: new Set(glyphs.filter(g => g.name.startsWith('missing')).map(g => String.fromCodePoint(parseInt(g.name.slice(7), 16)))) };
 }
 
 function frame(x0, y0, x1, y1, t) {
