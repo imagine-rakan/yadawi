@@ -311,6 +311,28 @@ if (window.name !== 'phone') (async () => {          // the phone test opens the
     }
     pickBrush('pen'); setTool('pen'); mode(__MODE__); eq(bad.join('; '), '', 'the edge moves, in points');
   });
+  await test('a line whose points are thinned out on lifting is laid on the board as it was drawn, with no stroke across it', async () => {
+    const c = L('ا'); show(c); const k = gI.canvas, send = (type, x, y) => { const r = k.getBoundingClientRect(), z = r.width / k.width; k.dispatchEvent(new PointerEvent(type, { pointerId: 7, pointerType: 'mouse', isPrimary: true, bubbles: true, cancelable: true, buttons: type === 'pointerup' ? 0 : 1, clientX: r.left + (x * scale + view.x) * z, clientY: r.top + (y * scale + view.y) * z })); };
+    const bad = []; for (const kind of ['reed', 'pen']) for (const turns of [1, 2, 3]) {
+      const lift = few => { draw(c); redraw(); pen.few = few; pickBrush(kind); setTool('pen'); const at = i => { const a = i / 60 * Math.PI * turns; return [85 + (40 - i / 4) * Math.cos(a), 70 + (40 - i / 4) * Math.sin(a)]; }; send('pointerdown', ...at(0)); for (let i = 1; i <= 60; i++) { send('pointermove', ...at(i)); layWet(); } send('pointerup', ...at(60)); const d = gI.getImageData(0, 0, k.width, k.height).data, a = new Uint8Array(d.length / 4); for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3] > 150 ? 1 : 0; settle(); return a; };
+      const was = lift(false), now = lift(true); let n = 0, all = 0; was.forEach((v, i) => { all += v; n += v !== now[i]; }); if (!all || n > all * .06) bad.push(`${kind} ${turns}: ${n} of ${all}`);
+    }
+    pen.few = false; pickBrush('pen'); setTool('pen'); eq(bad.join('; '), '', 'other pixels than what was drawn');
+  });
+  await test('spacing moves the letters that are drawn, and says so of those that are not', async () => {
+    const was = gaps; gaps = { ...roomOf(), upm: 1000 }; await build(); $('result').hidden = false; setPage('try'); $('try').value = 'ااا ااا'; setMode('space');
+    const wide = () => { const r = document.createRange(); r.selectNodeContents($('prooftext')); return r.getBoundingClientRect().width / fontScale(); }, by = async (f, v, n) => { const a = wide(); f(v); while (spacing) await wait(20); await wait(50); const d = wide() - a; if (Math.abs(d - n) > 12) throw new Error(`moved ${d}, not ${n}`); };
+    await by(dials.track.set, 100, 600); await by(dials.words.set, 460, 200); $('hits').querySelector('.hit').click(); eq(dials.right.row.hidden, false, 'its sides'); await by(dials.right.set, 50, 300); await by(dials.left.set, 50, 300);
+    $('try').value = 'سسا'; setMode('space'); $('hits').querySelector('.hit').click(); eq([dials.right.row.hidden, dials.left.row.hidden].join(), 'true,true', 'no dials for a letter not drawn'); eq($('spotedit').textContent, tr('ارسمه', 'Draw it'), 'its button');
+    const some = $('modehint').textContent; $('try').value = 'سس'; setMode('space'); eq(some !== $('modehint').textContent && /بديل|another font/.test(some), true, 'told'); gaps = was; setMode('type'); setPage('draw'); $('result').hidden = true;
+  });
+  await test('space held shows a glyph of one\'s own too, a blank one that was drawn in included', async () => {
+    const seen = () => { const c = document.getElementById('peek'); return !!c && c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((v, i) => i % 4 === 3 && v > 0); }, bad = [], key = (t, code) => document.activeElement.dispatchEvent(new KeyboardEvent(t, { code, key: code === 'Space' ? ' ' : code, bubbles: true, cancelable: true }));
+    for (const [t, kind] of [['', 'draw'], ['', 'blank'], ['ڿ', 'draw'], ['ڿڿ', 'draw'], ['ݐ', 'blank']]) {
+      group = 'own'; tiles(); const b = $('addown'); b.focus(); b.click(); $('ownt').focus(); key('keydown', 'KeyA'); $('ownt').value = t; document.querySelector(`[name=ownk][value=${kind}]`).checked = true; $('ownform').requestSubmit(); await wait(50);
+      draw(cur, line([60, 60], [100, 60])); key('keydown', 'Space'); if (!seen()) bad.push(`${t || 'none'} ${kind}, focus on ${document.activeElement.id || document.activeElement.tagName}`); key('keyup', 'Space'); if (document.getElementById('peek')) bad.push('not let go');
+    } eq(bad.join('; '), '', 'not shown');
+  });
   await test('nothing changes a line unasked, and the reed turns with the hand', async () => {
     mode('all'); setPage('draw'); const c = L('ا'); eq([pen.few, pen.exact, pen.base].join(), 'false,false,false', 'the helpers wait to be asked'); work.delete(c.id); show(c); pickBrush('reed'); setTool('reed'); pen.tilt = true; parent = hand = held0 = null;
     const r = $('ink').getBoundingClientRect(), ev = (n, o) => { const e = new PointerEvent(n, { pointerId: 5, pointerType: 'pen', isPrimary: true, bubbles: true, cancelable: true, pressure: .5, buttons: 1, clientX: r.left + 200, clientY: r.top + 200, ...o }); if (o.at != null) { Object.defineProperty(e, 'altitudeAngle', { value: .8 }); Object.defineProperty(e, 'azimuthAngle', { value: o.at }); } $('ink').dispatchEvent(e); return +$('tip').style.transform.match(/rotate\((.*)deg/)[1]; };

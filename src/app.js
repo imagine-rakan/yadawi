@@ -1034,7 +1034,7 @@ function peeking(on) {
 }
 function paintPeek() {
   const g = peek.getContext('2d'), { width: w, height: h } = $('ink'); if (peek.width !== w || peek.height !== h) { peek.width = w; peek.height = h; } else { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h); }      // not made anew at every step of a pan
-  const o = has(cur.id) && glyph(cur); if (!o) return;
+  const o = has(cur.id) && glyph(cur.blank ? { ...cur, blank: false } : cur); if (!o) return;      // a blank glyph is a space in the font, but what was drawn in it can still be seen
   g.setTransform(scale, 0, 0, scale, view.x, view.y); g.fillStyle = K.ink; g.fill(inkPath(cur, o));
 }
 function paintBare(g, w) {                                  // paths without a stroke: a thin line, on the board only
@@ -2258,9 +2258,9 @@ for (const t of ['pointerup', 'pointercancel']) on($('ink'), t, e => { if (!live
   }
   clearTimeout(live.clock); if (live.snap) { live = null; added(); changed(); checkWidth(s); return; }
   if (s.p && live.raw && live.from == null && pen.steady) for (const b of steady(live.raw, true)) extend(b, false);   // let the ink catch up with the hand
-  const low = baseShift(s); if (low) { s.p = s.p.map((v, i) => i % 3 === 1 ? v + low : v); live.wet && (live.wet.i = Infinity); }
+  const drawnAs = s.p, low = baseShift(s); if (low) s.p = s.p.map((v, i) => i % 3 === 1 ? v + low : v);
   if (pen.few && s.p) { const v = level(), from = v ? simplify(s.p, v).p : s.p, N = thin(from); if (N) { s.nodes = N; s.nl = v; s.p = pressed(curve(N), from); } }       // keep only the points the line needs
-  if (live.wet) { live.raw = null; layWet(); } live = null; added(); inked(s, e.pointerType === 'mouse' ? 160 : 600); });
+  if (live.wet) { live.raw = null; if (s.p !== drawnAs) live.wet.i = Infinity; layWet(); } live = null; added(); inked(s, e.pointerType === 'mouse' ? 160 : 600); });      // other points now: laid from the start, or the old end would be tied to the middle of the new line
 function dragJoin(dx, dy) {
   const { s, side, kind } = live.jh, out = side === 'r' ? 1 : -1, f = { x: s.end - .5 / Q, ax: s.at[0], ay: s.at[1], eh: s.c[0], hx: s.c[1], hy: s.c[2] }, lim = (v, a, b) => Math.max(a, Math.min(b, v)), between = (v, a, b) => lim(v, Math.min(a, b), Math.max(a, b));
   const gap = Math.max(6, joinWidth() * 1.5);                // a join shorter than this is no join, only a blob
@@ -2882,7 +2882,7 @@ on($('livebig'), 'click', () => { pen.liveh = $('livebox').classList.contains('b
   on(g, 'dblclick', () => $('livebig').click());
   on(g, 'keydown', e => { if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return; e.preventDefault(); e.stopPropagation(); pen.liveh = Math.max(LIVE, $('livetry').offsetHeight + (e.key === 'ArrowUp' ? 24 : -24)); keep(); });
 }
-on($('liveon'), 'change', () => { pen.preview = $('liveon').checked; savePen(); liveText(); freshSoon(); }); on($('livetry'), 'input', () => { if ($('livetry').value.trim()) $('livetry').dataset.own = '1'; else { delete $('livetry').dataset.own; } });
+on($('livehide'), 'click', () => { $('liveon').click(); say1(tr('أخفيت المعاينة. تعيدها من قائمة «عرض» ← «معاينة حية».', 'Preview hidden. Bring it back from View → Live preview.'), 6000); }); on($('liveon'), 'change', () => { pen.preview = $('liveon').checked; savePen(); liveText(); freshSoon(); }); on($('livetry'), 'input', () => { if ($('livetry').value.trim()) $('livetry').dataset.own = '1'; else { delete $('livetry').dataset.own; } });
 on($('syncon'), 'change', () => { pen.sync = $('syncon').checked; savePen(); if (pen.sync) syncSoon(cur.id); buttons(); });
 on($('allspots'), 'change', () => { pen.allspots = $('allspots').checked; if (pen.allspots) pen.anchors = $('anchors').checked = true; savePen(); redraw(); });      // what is to be moved has to be on show
 on($('syncfree'), 'change', () => { const w = work.get(cur.id), s = w?.strokes.find(q => q.body && q.src); if (!s) return; const free = !$('syncfree').checked; commit(w, { ...w, strokes: w.strokes.map(q => q === s ? { ...s, free: free || undefined, edited: undefined } : q) }); });
@@ -2920,6 +2920,7 @@ function proof() {
   $('modehint').textContent = space ? tr('اضغط حرفًا لتغيّر المسافة حوله في كل الكلمات، أو اسحب العلامة ↔ بين حرفين لتغيّر المسافة بينهما فقط.', 'Press a letter to change the gaps around it in every word, or drag the ↔ mark between two letters to change that pair only.') : tr('اضغط أي حرف أو حركة لتفتح رسمتها في اللوحة.', 'Press any letter or mark to open its drawing on the board.');
   const p = $('prooftext'), t = $('try'), text = t.value, s = fontScale(); for (const k of ['fontFamily', 'fontSize', 'lineHeight', 'fontFeatureSettings']) p.style[k] = t.style[k]; if (p.textContent !== text) p.textContent = text;
   const items = text ? font.shape(text, { ligatures: $('liga').checked, swash: $('swsh').checked }) : [], node = p.firstChild, o = $('proof').getBoundingClientRect(), r = document.createRange(), bases = items.filter(i => !i.mark); spots = [];
+  const out = space ? bases.filter(b => /\S/.test(b.t) && !lastDrawn.has(b.id)).length : 0; if (out) $('modehint').textContent = out === bases.filter(b => /\S/.test(b.t)).length ? tr('حروف هذا النص لم ترسمها بعد وتظهر بخط بديل، فلن يغيّرها التباعد. اكتب نصًا من حروف رسمتها، أو ارسم هذه الحروف أولًا.', 'None of these letters are drawn yet, so they show in another font and spacing cannot change them. Type letters you have drawn, or draw these first.') : $('modehint').textContent + ' ' + tr('الحروف التي لم ترسمها تظهر بخط بديل ولا يغيّرها التباعد.', 'Letters you haven’t drawn show in another font, and spacing doesn’t change them.');
   bases.forEach((b, i) => {                                 // measured with the marks on it: the two cannot be told apart in the page
     r.setStart(node, b.from); r.setEnd(node, Math.max(b.to, bases[i + 1]?.from ?? text.length)); const l = [...r.getClientRects()].filter(q => q.width > 0); b.rect = l[0] && { left: Math.min(...l.filter(q => Math.abs(q.top - l[0].top) < 4).map(q => q.left)), right: Math.max(...l.filter(q => Math.abs(q.top - l[0].top) < 4).map(q => q.right)), top: l[0].top, bottom: l[0].bottom };
     if (!b.rect) return; const g = b.g != null && font.glyphs[b.g], ink = g && g.contours?.length; b.line = b.rect.top + font.bytes.asc * s; b.x0 = b.rect.left + (b.next && !b.gapLtr ? b.kern * s : 0);
@@ -2980,9 +2981,9 @@ for (const [k, d] of Object.entries(dials)) {
 }
 function spaceInfo() {
   for (const d of Object.values(dials)) { d.bar.value = d.get(); d.out.textContent = shown(d.get()); }
-  const c = chosenSpot?.id && byId.get(chosenSpot.id), free = c ? loose(c) : [false, false]; $('spot').hidden = !chosenSpot; $('roomreset').textContent = roomUndo ? tr('تراجع', 'Undo') : tr('أزل كل تعديلات التباعد', 'Remove all spacing changes'); $('roomreset').hidden = !roomUndo && !gaps.track && gaps.space === 260 && !Object.keys(gaps.side).length && !Object.keys(gaps.kern).length; if (!chosenSpot) return;
-  $('spotname').textContent = c ? label(c) : `${label(byId.get(chosenSpot.a))} + ${label(byId.get(chosenSpot.b))}`; dials.kern.row.hidden = !!c; dials.right.row.hidden = !free[0]; dials.left.row.hidden = !free[1]; $('spotedit').hidden = !c;
-  $('spotnote').textContent = !c ? tr('يتغير هذان الحرفان فقط عندما يتجاوران بهذا الشكل.', 'Changes only these two, when they stand side by side in these forms.') : !free[0] && !free[1] ? tr('هذا الحرف متصل من الجهتين. طول الوصلة يتغير من قسم «الوصلة» في أدوات اللوحة.', 'This letter is joined on both sides. The length of the join is set under “Join” in the board tools.') : free[0] && free[1] ? tr('يتغير في كل كلمة فيها هذا الشكل.', 'Changes every word with this form.') : tr('يتغير في كل كلمة فيها هذا الشكل. الجهة الأخرى متصلة، وطولها من قسم «الوصلة».', 'Changes every word with this form. The other side is joined; its length is set under “Join”.');
+  const c = chosenSpot?.id && byId.get(chosenSpot.id), drawn = !c || !!lastDrawn?.has(c.id), free = c && drawn ? loose(c) : [false, false]; $('spot').hidden = !chosenSpot; $('roomreset').textContent = roomUndo ? tr('تراجع', 'Undo') : tr('أزل كل تعديلات التباعد', 'Remove all spacing changes'); $('roomreset').hidden = !roomUndo && !gaps.track && gaps.space === 260 && !Object.keys(gaps.side).length && !Object.keys(gaps.kern).length; if (!chosenSpot) return;
+  $('spotname').textContent = c ? label(c) : `${label(byId.get(chosenSpot.a))} + ${label(byId.get(chosenSpot.b))}`; dials.kern.row.hidden = !!c; dials.right.row.hidden = !free[0]; dials.left.row.hidden = !free[1]; $('spotedit').hidden = !c; $('spotedit').textContent = drawn ? tr('عدّل رسمته', 'Edit its drawing') : tr('ارسمه', 'Draw it');
+  $('spotnote').textContent = !c ? tr('يتغير هذان الحرفان فقط عندما يتجاوران بهذا الشكل.', 'Changes only these two, when they stand side by side in these forms.') : !drawn ? tr('لم ترسم هذا الشكل بعد، فلا يغيّره التباعد. ارسمه أولًا.', 'You haven’t drawn this form yet, so spacing cannot change it. Draw it first.') : !free[0] && !free[1] ? tr('هذا الحرف متصل من الجهتين. طول الوصلة يتغير من قسم «الوصلة» في أدوات اللوحة.', 'This letter is joined on both sides. The length of the join is set under “Join” in the board tools.') : free[0] && free[1] ? tr('يتغير في كل كلمة فيها هذا الشكل.', 'Changes every word with this form.') : tr('يتغير في كل كلمة فيها هذا الشكل. الجهة الأخرى متصلة، وطولها من قسم «الوصلة».', 'Changes every word with this form. The other side is joined; its length is set under “Join”.');
   $('spotreset').hidden = c ? !gaps.side[chosenSpot.id] : !gaps.kern[chosenSpot.pair];
 }
 on($('spotreset'), 'click', () => { if (chosenSpot.pair) delete gaps.kern[chosenSpot.pair]; else delete gaps.side[chosenSpot.id]; roomed(); });
