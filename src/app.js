@@ -2,7 +2,7 @@ import T from './template.json';
 import X from './extra.json';
 import { BRUSHES, brushStroke, handLine, profiled, endsOf } from './brush.js';
 import { Q, traceCell, joinWidths } from './trace.js';
-import { rim, setPaint, loopsOf, shifted, shift, inside, area, clean, flat, open, box as boxOf, erase, toShapes, onlyShapes, mirror, slice, divide, score } from './shape.js';
+import { setPaint, loopsOf, shifted, shift, inside, area, clean, flat, open, box as boxOf, erase, toShapes, onlyShapes, mirror, slice, divide, score } from './shape.js';
 import { readFont, patchFont, quadSubs, psName } from './sfnt.js';
 import { tr, en, comma, many, named } from './lang.js';
 import EN from './en.js';
@@ -942,7 +942,7 @@ function edgeOf(s, level) {                                 // the outline of a 
   const key = s.loops ? s.loops[0].p : s.p, sig = [level, s.w, s.loops ? 1 : thickK, s.a, s.rn, s.br, s.sd, s.vw, s.wp, s.lc, s.le, s.turn?.length, s.lean?.length, s.loops?.length].join(), o = edges.get(key); if (o?.sig === sig && (!s.loops || s.loops.every((l, i) => l.p === o.ps[i]))) return o.path;
   const was = moved.get(key), b = was && edges.get(was.p), ls = s.loops || [s]; if (b?.sig === sig && ls.every((l, i) => { const m = moved.get(l.p); return m && m.x === was.x && m.y === was.y && m.p === (b.ps ? b.ps[i] : was.p); })) {
     const path = new Path2D(); path.addPath(b.path, { a: 1, b: 0, c: 0, d: 1, e: was.x, f: was.y }); edges.set(key, { sig, path, ps: s.loops?.map(l => l.p) }); return path; }      // only carried elsewhere
-  const path = new Path2D(); for (const l of s.loops || rim(s, level)) { const p = s.loops ? simpler(l, level).p : l.p; path.moveTo(p[0], p[1]); for (let i = 3; i < p.length; i += 3) path.lineTo(p[i], p[i + 1]); path.closePath(); }
+  const path = new Path2D(); for (const q of s.loops ? [s] : toShapes([s], null, level)) for (const l of q.loops) { const p = simpler(l, level).p; path.moveTo(p[0], p[1]); for (let i = 3; i < p.length; i += 3) path.lineTo(p[i], p[i + 1]); path.closePath(); }
   edges.set(key, { sig, path, ps: s.loops?.map(l => l.p) }); return path;
 }
 function paintTinted(g, w) {                                // g already in points
