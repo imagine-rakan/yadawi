@@ -3,6 +3,7 @@
  - every sister of a worksheet ligature (the worksheet has ـبن; here are ـتن ـثن ـنن ـين ـئن)
  - letters, digits and signs of other languages written in the Arabic script
  - shadda together with a vowel, and the marks the worksheet leaves out
+ - on a last page, so that no cell of an earlier print moves: the flat meem, * and ~
  - a swash for every letter that has none on the pages before. Only their places go to extra.json: the app takes the rest from the letter itself"""
 import io, itertools, json, os, re, sys, unicodedata, zlib
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.dirname(HERE))
@@ -12,11 +13,12 @@ import strokes
 from fontTools.pens.boundsPen import BoundsPen
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.transformPen import TransformPen
+from fontTools.svgLib.path import parse_path
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfgen import canvas
 
 Z = B.ZWJ
-FIRST, PAGES = 52, 146                                       # pages before these, and in all; PAGES stands in make_template.py too
+FIRST, PAGES = 52, 147                                       # pages before these, and in all; PAGES stands in make_template.py too
 
 
 def page_code(n, code=G.page_code):
@@ -30,7 +32,31 @@ G.page_code = page_code
 HAMZA = {Z + 'ٵ': (Z + 'ـا', 95, None), Z + 'ٶ': (Z + 'ــو', 290, None), Z + 'ٷ': (Z + 'ــۇ', 290, None), Z + 'ٸ': (Z + 'ي', 250, None), Z + 'ٸ' + Z: (Z + 'ـي' + Z, 120, None), 'ٸ' + Z: ('ي' + Z, 120, 501)}
 
 
+# The font has no flat meem either. Its head is that of the meem that joins on; the left end is drawn out along the line and lifted a little at the tip.
+# text: glyph, width. The forms carry the start and the red points of the meem they are made from.
+FLAT, FLAT_FORMS, TAIL = {}, {}, 22.6
+
+
+class Drawn:
+    def __init__(s, path, move): s.path, s.move = path, move
+    def draw(s, pen): parse_path(s.path, TransformPen(pen, s.move))
+
+
+class Glyphs(dict):
+    def __missing__(s, k, real=B.GS): return real[k]
+
+
+B.GS = Glyphs()
+for k, like, text, old in (('iso', 'ini', 'مـ', 'Q70.9 89.1 70.2 87.3Q68.8 83 70.1 81.8Q70.6 81.4 71.5 81.4'), ('fin', 'med', Z + 'مـ', 'Q63.7 89.1 63.3 87.7Q62.3 83.8 63.4 82.2Q64 81.4 64.6 81.4')):
+    o = next(c for c in json.load(open(os.path.join(HERE, 'src', 'template.json'), encoding='utf8'))['cells'] if c['id'] == f'letter:م:{like}'); e = float(old.split()[-2].split('Q')[-1]); x = e - TAIL; assert old in o['path']
+    path = o['path'].replace(old, f'L{x} 89.1Q{x-10} 89.1 {x-16.4} 83.6Q{x-17.6} 82 {x-16.6} 80.8Q{x-15.4} 79.6 {x-13.6} 80.3Q{x-7} 81.9 {x} 81.7L{e} 81.4')
+    room = 64 - (x-17.2-o['l0'])/B.S; at = lambda q: (q[0]+room, *q[1:]) if isinstance(q, tuple) else q; f = G.form('م', like); name = 'flat.' + k      # room: as much beside the tip as beside the letter itself
+    B.GS[name] = Drawn(path, (1/B.S, 0, 0, -1/B.S, room - o['l0']/B.S, o['base']/B.S)); FLAT[text] = name, (o['r0'] if k == 'fin' else o['b1'] + 5.5)/B.S - o['l0']/B.S + room
+    FLAT_FORMS[k] = dict(text=text, start=at(f['start']), end=(room + (x-13-o['l0'])/B.S, 85), red=[at(tuple(q)) for q in f['red']])
+
+
 def joined(text, shape=B.shape):
+    if text in FLAT: return [(FLAT[text][0], 0, 0)], FLAT[text][1]
     if text not in HAMZA: return shape(text)
     t, x, w = HAMZA[text]; run, adv = shape(t); return [q for q in run if q[0] != 'space'] + [(shape('ٴ')[0][0][0], x, 30)], w or adv
 
@@ -41,6 +67,7 @@ real_cell, real_shape = B.form_cell, B.shape
 
 class Sheet:
     """The printed pages. Rows of forms for letters (table), a running grid for everything else (flow)."""
+    last = None                                              # the heading of the last page, which takes glyphs of any kind
     def __init__(s): s.c = canvas.Canvas(io.BytesIO(), pagesize=(B.W, B.H)); s.n = FIRST; s.row = s.col = 0; s.kind = None
     def end(s):
         if s.kind is None: return
@@ -84,7 +111,7 @@ class Sheet:
                     for i in (1, 2): G.no_form(c, lx-(i+1)*G.FW, y)
             y = s.top - s.row*B.ROW_H; i = ['iso', 'ini', 'med', 'fin'].index(form); x = lx - (i+1)*size if size < 200 else lx - (i % 2 + 1)*size - 8
         else:
-            what = {'lig': ('More ligatures', ('More ligatures: the sisters of the ligatures on the pages before', '', ''), ('Ligatures', 'التراكيب')), 'mark': ('More marks', ('Marks, shown over a dotted circle: do not trace the circle', '', ''), ('Marks', 'التشكيل'))}.get(kind, ('More digits and signs', ('Digits and signs of other languages', '', ''), ('Digits and signs', 'الأرقام والعلامات')))
+            what = s.last or {'lig': ('More ligatures', ('More ligatures: the sisters of the ligatures on the pages before', '', ''), ('Ligatures', 'التراكيب')), 'mark': ('More marks', ('Marks, shown over a dotted circle: do not trace the circle', '', ''), ('Marks', 'التشكيل'))}.get(kind, ('More digits and signs', ('Digits and signs of other languages', '', ''), ('Digits and signs', 'الأرقام والعلامات')))
             if s.kind and not s.flow and s.open: s.row += 1; s.open = False
             if s.kind != what[0] or s.row == 3: s.start(what[0], True, *what[1:])
             y = s.top - s.row*B.ROW_H; x = lx - (s.col+1)*size
@@ -245,6 +272,11 @@ for kind, l in zip(SWASH, ([t for t in 'اأإآتثجخدذزشضطظغةؤىئ
             swash[f'swash:{t}:{k}'] = sheet.swash(kind, t, k, f, names.get(t) or G.NAME[t][0])
             B.form_cell(board, 0, B.H, k, f); g = f['_geo']; x = (B.FORM_W - o['w'])/2; assert all(abs(a+x-u) < .02 and abs(b-B.H+v) < .02 for (a, b), (u, v, *_) in zip(o['num'], g['nums'])), t      # what the app works out is what is printed
 B.FORM_W, B.JOIN_X, B.BASE_OFF = G.FW, 440, G.STD
+
+# ---- added after the sheet was first handed out ----
+sheet.last = 'Added glyphs', ('Added glyphs. The flat meem is typed as a meem with one kashida after it, at the end of a word', '', ''), ('Glyphs', 'المحارف')
+for k in ('iso', 'fin'): cell('lig', 'مـ', k, FLAT_FORMS[k], ex='more', n='ميم منبسطة', after='مم')
+for t, n in (('*', 'علامة النجمة'), ('~', 'تلدة')): rows('sign', t, ['iso'], '', ex='more', n=n, after='=')
 
 assert len({o['id'] for o in out}) == len(out)
 json.dump(dict(pages=PAGES, names=names, rightOnly=ro, langs=[[a, b] for a, b, *_ in LANGS], swash=swash, cells=out), open(os.path.join(HERE, 'src', 'extra.json'), 'w', encoding='utf8'), ensure_ascii=False, separators=(',', ':'))

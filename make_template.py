@@ -9,7 +9,7 @@ from fontTools.pens.transformPen import TransformPen
 
 cells, page = [], [0]
 real_frame, real_cell = G.frame, B.form_cell
-PAGES = 146                                                  # with the pages that make_extra.py adds after these
+PAGES = 147                                                  # with the pages that make_extra.py adds after these
 
 
 def page_code(n):
@@ -56,6 +56,7 @@ G.frame, B.form_cell = frame, form_cell
 G.main(os.path.join(HERE, 'src', 'worksheet.pdf'))
 sets = [G.D.AR_DIGITS, G.D.EN_DIGITS, G.D.PUNCT, G.D.SYMBOLS, G.D.MARKS]
 label = {i[0]: i[1].split('  ')[0] for s in sets for i in s}
+label['ـ'] = 'تطويل (كشيدة)'                             # people look for it by either name
 digits = {i[0] for s in sets[:2] for i in s}
 for o in cells:
     if o['k'] in ('sign', 'mark'): o['n'] = label[o['t']]

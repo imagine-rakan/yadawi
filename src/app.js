@@ -52,7 +52,7 @@ const GROUPS = [['letter', tr('الحروف', 'Letters')], ['dots', tr('النق
 const sect = c => c.ex === 'lang' && c.k !== 'swash' ? 'ext' : c.k;               // the tab a cell lives under
 const FORM = { iso: tr('منفصل', 'On its own'), ini: tr('أول الكلمة', 'Start of a word'), med: tr('وسط الكلمة', 'Middle of a word'), fin: tr('آخر الكلمة', 'End of a word') };
 const title = c => c.k === 'own' || c.k === 'dots' || c.k === 'feat' ? c.n : c.n ? named(c.n) : c.k === 'lig' ? c.t : named(T.names[c.t] || c.t);
-const sub = c => c.n ? '' : (c.k === 'swash' ? tr('سواش، ', 'Swash, ') : '') + FORM[c.f];
+const sub = c => c.n && c.k !== 'lig' ? '' : (c.k === 'swash' ? tr('سواش، ', 'Swash, ') : '') + FORM[c.f];
 
 // ---------- day and night ----------
 const DAY = { ink: '#12141a', rgb: [18, 20, 26], join: '#1f4fd8', dash: '#d6dce3', rule: '#8a92a2', ext: '#e6e8ec', model: '#cfd2d8', kin: '#7a4df0', band: '#bcd5ff', mate: '#4a5264', grey: '#b9bfca' };
@@ -3030,7 +3030,7 @@ async function restore(file) {
     if (mine(o.t) && (i >= 0 ? !twin(own[i], o) : own.some(q => o.uid && q.uid === o.uid))) {                                     // two devices gave the same private code to different shapes
       const same = own.find(q => mine(q.t) && twin(q, o));
       const id = o.id; o.t = same?.t || newCode(d.own); o.id = 'own:' + o.t; moved.set(id, o.id); if (same) own[own.indexOf(same)] = o; else own.push(o);
-    } else if (i >= 0) own[i] = o; else if (!byId.has(o.id) && !T.cells.some(c => c.t === o.t && c.k !== 'swash')) own.push(o);
+    } else if (i >= 0) own[i] = o; else own.push(o);      // also one the site has a cell for by now: its drawing is not lost
   }
   if (d.font) { const b = baseOf(d.font); if (b) { was.base = opened; opened = b; saveBase(); syncFeat(b.map); } }
   syncOwn(); let n = 0, over = 0, lost = d.lost;

@@ -57,13 +57,15 @@ export function buildFont(T, drawn, family, room = { track: 0, space: 260, side:
   for (const c of pairs) for (const ch of c.t) { const u = ch.codePointAt(0); if (!uni.has(u)) uni.set(u, add({ name: 'missing' + hex(ch), adv: 0, cls: 3 })); }
   const base = ch => uni.get(ch.codePointAt(0)), subs = { ini: new Map(), med: new Map(), fin: new Map() }, lone = { ini: new Map(), med: new Map(), fin: new Map() };
   for (const ch of letters) for (const f in subs) { const g = L(ch, f); if (g != null && g !== base(ch)) subs[f].set(base(ch), g); }
+  // A kashida that ends a word is a glyph of its own, so that a meem with one after it turns flat there and not inside a word
+  if (ligs.some(c => c.t.includes(TATWEEL))) { const g = base(TATWEEL); subs.fin.set(g, add({ ...glyphs[g], name: 'uni0640.fina', parts: [[g, 0, 0]] })); }
   const gsub = [], feats = [], put = (type, flag, sub, ...tags) => { const i = gsub.push(lookup(type, flag, sub)) - 1; for (const t of tags) feats.push([t, [i]]); };
   if (pairs.length) put(4, 0, ligature(pairs.flatMap(c => { const [a, b] = [...c.t].map(base), to = gid.get(c.id); return [{ from: [a, b], to }, { from: [b, a], to }]; })), 'ccmp');      // typed in either order
   for (const [f, t] of [['ini', 'init'], ['med', 'medi'], ['fin', 'fina']]) if (subs[f].size) put(1, 0, single(subs[f]), t);
 
   const seen = new Set(), rules = { rlig: [], liga: [] };
   for (const f of ['iso', 'fin', 'ini', 'med']) for (const c of ligs.filter(q => q.f === f)) {
-    const ch = [...c.t], arabic = q => q in T.names && q !== 'ء', joins = i => i >= 0 && i < ch.length - 1 && arabic(ch[i]) && arabic(ch[i + 1]) && !T.rightOnly.includes(ch[i]);
+    const ch = [...c.t], arabic = q => q === TATWEEL || q in T.names && q !== 'ء', joins = i => i >= 0 && i < ch.length - 1 && arabic(ch[i]) && arabic(ch[i + 1]) && !T.rightOnly.includes(ch[i]);
     const from = ch.map((q, i) => {
       const before = i ? joins(i - 1) : f === 'fin' || f === 'med', after = i < ch.length - 1 ? joins(i) : f === 'ini' || f === 'med';
       const k = before && after ? 'med' : before ? 'fin' : after ? 'ini' : 'iso';
@@ -92,6 +94,7 @@ export function buildFont(T, drawn, family, room = { track: 0, space: 260, side:
   if (marks.size) glyphs.forEach((g, i) => { if (i && g.cls !== 3 && g.contours?.length) { const x = Math.round((Math.max(0, g.box[0]) + Math.min(g.adv, g.box[2])) / 2); bases.set(i, [[x, Math.max(330, g.box[3] + 60)], [x, Math.min(0, g.box[1]) - 60]]); } });
   for (const [id, v] of Object.entries(room.anc)) { const b = bases.get(gid.get(id)), f = at.get(gid.get(id)); if (b && f) [0, 1].forEach(k => { if (v[k]) b[k] = f(v[k]); }); }
   for (const [i, b] of bodies) if (bases.has(i)) bases.set(b, bases.get(i));      // the marks stand clear of the dots, whole or apart
+  { const g = base(TATWEEL), end = subs.fin.get(g); if (end != null && bases.has(g)) bases.set(end, bases.get(g)); }
   const kern = new Map(), gidOf = id => gid.get(id) ?? (/^letter:.+:iso$/su.test(id) ? base([...id.slice(7)][0]) : null);
   for (const [k, v] of Object.entries(room.kern)) {
     const [a, b] = k.split('\n'), ga = gidOf(a), gb = gidOf(b); if (!v || ga == null || gb == null) continue;
@@ -109,7 +112,7 @@ export function buildFont(T, drawn, family, room = { track: 0, space: 260, side:
     for (let i = 0; i + 1 < l.length; i++) { const c = l[i].mark && l[i + 1].mark && pairs.find(c => c.t === l[i].t + l[i + 1].t || c.t === l[i + 1].t + l[i].t); if (c) l.splice(i, 2, { ...l[i], t: c.t, to: l[i + 1].to, g: gid.get(c.id), id: c.id }); }
     const b = l.filter(o => !o.mark), dual = o => !!o && (o.t === TATWEEL || (arabic(o.t) && !T.rightOnly.includes(o.t))), any = o => !!o && (o.t === TATWEEL || arabic(o.t));
     b.forEach((o, i) => {
-      o.pre = dual(b[i - 1]) && any(o); o.post = dual(o) && any(b[i + 1]); if (!(o.t in T.names)) return;
+      o.pre = dual(b[i - 1]) && any(o); o.post = dual(o) && any(b[i + 1]); if (o.t === TATWEEL && o.pre && !o.post) o.g = subs.fin.get(o.g) ?? o.g; if (!(o.t in T.names)) return;
       const k = o.pre && o.post ? 'med' : o.pre ? 'fin' : o.post ? 'ini' : 'iso'; o.id = `letter:${o.t}:${k}`; if (k !== 'iso') o.g = subs[k].get(o.g) ?? o.g;
     });
     const join = (list, past) => {
