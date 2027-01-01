@@ -85,7 +85,16 @@ export function mirror(o, side, c) {
   o.p = o.p.map((v, i) => i % 3 === k ? 2 * c - v : v);
   if (o.nodes) o.nodes = o.nodes.map(q => q.map((v, i) => i === k ? 2 * c - v : (i === 4 + k || i === 6 + k) && v != null ? -v : v));
   if (o.br) { if (o.fl) delete o.fl; else o.fl = 1; }       // the grain of a brush is turned over with its line
+  if (o.tl) o.tl = -o.tl;
   if (o.a != null) o.a = (turn(o.a) % 180 + 180) % 180; if (o.turn) o.turn = o.turn.map((v, i) => i % 2 ? turn(v) : v); if (o.lean) o.lean = o.lean.map((v, i) => i % 3 === 1 ? turn(v) : v); return o;
+}
+
+/** Turns a stroke or an outline around x, y, in place. deg goes the way a clock does */
+export function rotate(o, deg, x, y) {
+  const r = deg * Math.PI / 180, c = Math.cos(r), s = Math.sin(r), spin = (l, i, x, y) => { const u = l[i] - x, v = l[i + 1] - y; l[i] = x + u * c - v * s; l[i + 1] = y + u * s + v * c; };
+  o.p = [...o.p]; for (let i = 0; i < o.p.length; i += 3) spin(o.p, i, x, y);
+  if (o.nodes) o.nodes = o.nodes.map(q => { q = [...q]; spin(q, 0, x, y); for (const i of [4, 6]) if (q[i] != null) spin(q, i, 0, 0); return q; });
+  if (o.a != null || o.m === 'reed') o.a = +((((o.a ?? 60) - deg) % 180 + 180) % 180).toFixed(2); if (o.turn) o.turn = o.turn.map((v, i) => i % 2 ? v - deg : v); if (o.lean) o.lean = o.lean.map((v, i) => i % 3 === 1 ? v + deg : v); return o;      // the nib turns with its line
 }
 
 // ---------- the knife ----------
