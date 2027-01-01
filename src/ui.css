@@ -20,7 +20,7 @@ body:not([data-page=draw]) .studio{visibility:hidden}
 .sheet{display:contents}.cap{grid-area:cap;container-type:normal;flex-wrap:nowrap;padding:0 16px;gap:8px;background:var(--paper)}
 #paper{grid-area:paper;width:100%;height:100%;min-height:0;aspect-ratio:auto!important;max-height:none!important;margin:0;background:var(--paper)}
 #tool{grid-area:rail;background:var(--paper)}.tools{grid-area:panel}#livebox{grid-area:live}#stepbox{grid-area:strip}
-#ink.hand{outline:0}#ginfo,#livecap{display:none}#totext{grid-area:paper;z-index:6;align-self:start;justify-self:center;margin:12px}
+#ink.hand{outline:0}#ginfo,#livecap{display:none}#totext{grid-area:paper;z-index:6;align-self:end;justify-self:center;margin:12px}@media(max-width:560px){#totext{margin-bottom:68px}}
 #hist,#win{display:flex;gap:2px}#hist{margin-inline-start:auto}#hist button,#win button{width:40px;min-height:40px;padding:0;background:none;color:var(--text)}#hist button:hover:enabled,#win button:hover{background:var(--soft)}#hist span{display:none}#hist .ic,#win .ic{width:21px;height:21px}#side[aria-pressed=true],#full[aria-pressed=true]{background:var(--sel)!important;color:var(--selt)!important}
 #letterbtn{margin:0 -10px;min-height:40px}#letterbtn b{font-size:19px}#letterbtn span{color:var(--mute);font-size:14px;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* tools */

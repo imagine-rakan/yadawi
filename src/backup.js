@@ -9,10 +9,11 @@ export class BackupError extends Error { constructor(why) { super(why); this.why
 
 export const upmOf = v => within(v, 500, 4096, 1000), fine = v => Math.round(v * 1000) / 1000;      // units to the em. Widths are kept as if there were 1000, with room for what another count makes of them
 const within = (v, a, b, or) => num(v) ? Math.round(Math.max(a, Math.min(b, v))) : or;
+export const FREE = 3000;                                  // how far a side may be moved: three ems, more than any letter needs
 export function roomOf(d) {                                // spacing as kept or read back: {track, space, side, kern}, all in font units
   const o = { upm: upmOf(d?.upm), track: within(d?.track, -120, 300, 0), space: within(d?.space, 60, 900, 260), side: {}, kern: {}, anc: {}, lift: {} };
-  for (const [k, v] of Object.entries(d?.side || {})) if (Array.isArray(v)) { const s = v.slice(0, 2).map(n => num(n) ? fine(Math.max(-300, Math.min(500, n))) : 0); if (s[0] || s[1]) o.side[k] = s; }
-  for (const [k, v] of Object.entries(d?.kern || {})) { const n = within(v, -500, 500, 0); if (n && k.split('\n').length === 2) o.kern[k] = n; }
+  for (const [k, v] of Object.entries(d?.side || {})) if (Array.isArray(v)) { const s = v.slice(0, 2).map(n => num(n) ? fine(Math.max(-FREE, Math.min(FREE, n))) : 0); if (s[0] || s[1]) o.side[k] = s; }
+  for (const [k, v] of Object.entries(d?.kern || {})) { const n = within(v, -FREE, FREE, 0); if (n && k.split('\n').length === 2) o.kern[k] = n; }
   for (const of of ['anc', 'lift']) for (const [k, v] of Object.entries(d?.[of] || {})) if (Array.isArray(v)) { const s = [0, 1].map(i => Array.isArray(v[i]) && v[i].length === 2 && v[i].every(num) ? v[i].map(n => Math.max(-2000, Math.min(2000, n))) : null); if (s[0] || s[1]) o[of][k] = s; }      // where marks sit, in points on the sheet, and how far the dots were carried along with them
   return o;
 }
@@ -46,7 +47,7 @@ function items(list, mask, deep = 0) {
   });
 }
 const grips = jn => { const l = ['r', 'l'].filter(k => [jn?.[k]?.x, jn?.[k]?.ax, jn?.[k]?.ay].every(num)); return l.length ? Object.fromEntries(l.map(k => [k, { x: jn[k].x, ax: jn[k].ax, ay: jn[k].ay, ...Object.fromEntries(['eh', 'hx', 'hy'].filter(h => num(jn[k][h])).map(h => [h, jn[k][h]])) }])) : null; };
-const overOf = o => { const out = {}; if (o && typeof o === 'object' && !Array.isArray(o)) for (const [k, v] of Object.entries(o)) if (k.length < 80 && Array.isArray(v) && v.length === 2 && v.every(n => typeof n === 'number' && isFinite(n))) { const s = v.map(n => fine(Math.max(-3000, Math.min(300, n)))); if (s[0] || s[1]) out[k] = s; } return out; };
+const overOf = o => { const out = {}; if (o && typeof o === 'object' && !Array.isArray(o)) for (const [k, v] of Object.entries(o)) if (k.length < 80 && Array.isArray(v) && v.length === 2 && v.every(n => typeof n === 'number' && isFinite(n))) { const s = v.map(n => fine(Math.max(-FREE, Math.min(FREE, n)))); if (s[0] || s[1]) out[k] = s; } return out; };
 function fontOf(f) {                                        // checked here; whether it is a font at all, the app finds out by reading it
   if (typeof f?.b !== 'string' || !f.map || typeof f.map !== 'object') return null; let b; try { b = Uint8Array.from(atob(f.b), c => c.charCodeAt(0)); } catch { return null; }
   const map = {}, sig = {}; for (const [k, v] of Object.entries(f.map)) if (Array.isArray(v) && (v.length === 3 || v.length === 5) && Number.isInteger(v[0]) && v.slice(0, 4).every(num) && (v.length === 3 || typeof v[4] === 'string')) map[k] = v.length === 5 ? [...v.slice(0, 4), v[4].slice(0, 80)] : v;      // a glyph of a feature also keeps its cell's width and name
