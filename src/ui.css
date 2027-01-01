@@ -177,3 +177,5 @@ body.full #livehide,body.easy #livehide{position:absolute;z-index:5;top:4px;inse
 @media(max-width:620px),(max-height:500px){#livehide{display:none}}
 /* what the font says of its designer */
 #infofold[open]{display:grid;gap:12px}#infofold .hint{margin:0;font-size:13px}#infofold label{display:grid;gap:6px;color:var(--mute);font-size:13px}#infofold label+label,#infofold div,#infofold p+label{margin-top:12px}#infofold :is(input,select,textarea){box-sizing:border-box;width:100%;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:9px;background:var(--paper);color:var(--text);font:inherit;font-size:15px}#infofold textarea{resize:vertical;line-height:1.6}#infofold ::placeholder{color:var(--mute);opacity:.75}
+body:not([data-page=draw]) #hist #clear{display:none!important}
+@media(max-width:480px){body[data-page=letters] #steps button{padding:0 2px;font-size:12.5px}body[data-page=letters] #hbar .go{padding:0 7px;font-size:12.5px}body[data-page=letters] #hbar #hist button{width:30px;padding:0!important}body[data-page=letters] header{gap:0}}
