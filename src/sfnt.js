@@ -336,8 +336,8 @@ function layoutBytes(t, lookups, ext) {
 const cover = gs => new Out().u16(1, gs.length, ...gs).bytes(), sorted = l => [...new Set(l)].sort((a, b) => a - b);
 function singleSub(m) { const keys = sorted(m.keys()); return new Out().u16(2, 6 + keys.length * 2, keys.length, ...keys.map(g => m.get(g))).put(cover(keys)).bytes(); }
 // A mark the person moved: after the font's own placing, nudged by dx, dy, but only after one of the bases named. Each nudge is a single adjustment; a chained rule calls it.
-const nudge = (mark, dx, dy) => new Out().u16(1, 10, 3, r(dx), r(dy)).put(cover([mark])).bytes();
-function chain(bases, mark, call) { const b = cover(sorted(bases)), m = cover([mark]); return new Out().u16(3, 1, 18, 1, 18 + b.length, 0, 1, 0, call).put(b).put(m).bytes(); }
+const nudge = (mark, dx, dy) => new Out().u16(1, 10, 3, r(dx), r(dy)).put(cover(sorted([mark].flat()))).bytes();
+function chain(bases, mark, call, via) { const b = cover(sorted(bases)), m = cover(sorted([mark].flat())), v = via ? cover(sorted(via)) : new Uint8Array(0), h = via ? 20 : 18; return new Out().u16(3, ...(via ? [2, h + b.length + m.length] : [1]), h, 1, h + b.length, 0, 1, 0, call).put(b).put(m).put(v).bytes(); }
 export const psName = family => { const s = family.replace(/[^A-Za-z0-9]/g, '').slice(0, 40); return (/Yadawi$/.test(s) ? s : s + 'Yadawi') + '-Regular'; };      // never the original's own name
 function nameBytes(t, family, info) {
   const ps = psName(family), set = { ...info, 1: family, 3: ps + '-' + Date.now().toString(36), 4: family, 6: ps }, recs = [];
@@ -354,7 +354,7 @@ function postBytes(t, n, names) {                           // version 2 lists a
 const sum = b => { let s = 0; for (let i = 0; i < b.length; i += 4) s = (s + ((b[i] << 24) | (b[i + 1] << 16) | ((b[i + 2] || 0) << 8) | (b[i + 3] || 0))) >>> 0; return s; };
 
 /** The font again, with edits: Map(gid -> {subs, adv}); adds: [{subs, adv, name}] after the last glyph; cmap: Map(code -> gid) to add;
- *  forms: {init, medi, fina: Map(gid -> gid)} for new rules; marks: [{bases, mark, dx, dy}] marks moved after those bases, in font units; family: the new name; info: { name id: text } to write over the font's own. Untouched tables keep their bytes. */
+ *  forms: {init, medi, fina: Map(gid -> gid)} for new rules; marks: [{bases, mark, dx, dy, via}] marks (one or a list) moved after those bases, or after them and a mark of via, in font units; family: the new name; info: { name id: text } to write over the font's own. Untouched tables keep their bytes. */
 export function patchFont(F, { edits = new Map(), adds = [], cmap: more = new Map(), forms = {}, marks = [], family = '', info = {} } = {}) {
   const t = { ...F.t }, N = F.n + adds.length, all = new Map([...edits, ...adds.map((a, i) => [F.n + i, a])]), names = adds.map((a, i) => a.name || 'glyph' + (F.n + i));
   const box = new Map(); for (const [g, a] of all) box.set(g, F.cff ? boxOf(toQuad(a.subs)) : null);
@@ -382,7 +382,7 @@ export function patchFont(F, { edits = new Map(), adds = [], cmap: more = new Ma
   if (more.size) t.cmap = cmapBytes(F, more);
   const rules = ['init', 'medi', 'fina'].filter(k => forms[k]?.size); if (F.t.GSUB && rules.length) t.GSUB = layoutBytes(F.t.GSUB, () => rules.map(k => ({ tag: k, type: 1, subs: [singleSub(forms[k])] })), 7);
   const pos = marks.filter(q => q.bases.length && (q.dx || q.dy)), tag = F.t.GPOS && ['mark', 'kern', 'dist'].find(k => hasFeature(F.t.GPOS, k));
-  if (pos.length && tag) t.GPOS = layoutBytes(F.t.GPOS, n => [{ tag, type: 8, subs: pos.map((q, i) => chain(q.bases, q.mark, n + 1 + i)) }, ...pos.map(q => ({ tag: null, type: 1, subs: [nudge(q.mark, q.dx, q.dy)] }))], 9);
+  if (pos.length && tag) t.GPOS = layoutBytes(F.t.GPOS, n => [{ tag, type: 8, subs: pos.map((q, i) => chain(q.bases, q.mark, n + 1 + i, q.via)) }, ...pos.map(q => ({ tag: null, type: 1, subs: [nudge(q.mark, q.dx, q.dy)] }))], 9);
   if (family) { t.name = nameBytes(F.t.name, family, info); if (info[5]) { t.head = Uint8Array.from(t.head); dv(t.head).setUint32(4, revision(info)); } delete t.DSIG; if (F.cff && !all.size) t['CFF '] = cffPatch(F, new Map(), [], psName(family)); }      // a signature no longer holds once anything changed
   return assemble(F, t);
 }

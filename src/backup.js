@@ -11,10 +11,10 @@ export const upmOf = v => within(v, 500, 4096, 1000), fine = v => Math.round(v *
 const within = (v, a, b, or) => num(v) ? Math.round(Math.max(a, Math.min(b, v))) : or;
 export const FREE = 3000;                                  // how far a side may be moved: three ems, more than any letter needs
 export function roomOf(d) {                                // spacing as kept or read back: {track, space, side, kern}, all in font units
-  const o = { upm: upmOf(d?.upm), track: within(d?.track, -120, 300, 0), space: within(d?.space, 60, 900, 260), side: {}, kern: {}, anc: {}, lift: {} };
+  const o = { upm: upmOf(d?.upm), track: within(d?.track, -120, 300, 0), space: within(d?.space, 60, 900, 260), side: {}, kern: {}, anc: {}, lift: {}, by: {} };
   for (const [k, v] of Object.entries(d?.side || {})) if (Array.isArray(v)) { const s = v.slice(0, 2).map(n => num(n) ? fine(Math.max(-FREE, Math.min(FREE, n))) : 0); if (s[0] || s[1]) o.side[k] = s; }
   for (const [k, v] of Object.entries(d?.kern || {})) { const n = within(v, -FREE, FREE, 0); if (n && k.split('\n').length === 2) o.kern[k] = n; }
-  for (const of of ['anc', 'lift']) for (const [k, v] of Object.entries(d?.[of] || {})) if (Array.isArray(v)) { const s = [0, 1].map(i => Array.isArray(v[i]) && v[i].length === 2 && v[i].every(num) ? v[i].map(n => Math.max(-2000, Math.min(2000, n))) : null); if (s[0] || s[1]) o[of][k] = s; }      // where marks sit, in points on the sheet, and how far the dots were carried along with them
+  for (const of of ['anc', 'lift', 'by']) for (const [k, v] of Object.entries(d?.[of] || {})) if (Array.isArray(v)) { const s = [0, 1].map(i => Array.isArray(v[i]) && v[i].length === 2 && v[i].every(num) ? v[i].map(n => Math.max(-2000, Math.min(2000, n))) : null); if (s[0] || s[1]) o[of][k] = s; }      // where marks sit, in points on the sheet, how far the dots were carried along with them, and how far the marks were moved in all
   return o;
 }
 
