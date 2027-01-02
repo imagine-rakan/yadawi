@@ -611,7 +611,7 @@ on($('same'), 'click', () => {
   setSize(use); warn(null); changed();
 });
 on($('keep'), 'click', () => { if (odd) accepted.add(odd.s.w); warn(null); });
-on($('size'), 'input', () => { setSize($('size').value); if (draft) redraw(); }); on($('size'), 'change', () => relay());
+on($('size'), 'input', () => { penWas ??= inkSize; setSize($('size').value); if (draft) redraw(); trySizes(); }); on($('size'), 'change', () => { relay(); applySizes(); });
 function panel() {
   for (const k of ['edges', 'anchors', 'mates', 'coords', 'guides', 'tkeys', 'base']) $(k).checked = !!pen[k]; nibInfo(); $('pressure').checked = pen.pressure; $('fewauto').checked = pen.few; $('exact').checked = pen.exact; for (const k of ['tint', 'nums', 'dots']) $(k).checked = pen[k]; $('tilt').checked = pen.tilt; $('penonly').checked = !!pen.only; $('steady').value = pen.steady; $('steadyv').textContent = pen.steady || tr('متوقف', 'Off');
 }
@@ -637,14 +637,32 @@ on($('simp'), 'change', () => { const o = simpWas; simpWas = null; if (o?.id ===
 // without losing anything. Outlines have no width and stay as they are. The join follows when its width was set by hand.
 // Dots and vowel marks have a share of their own: widened in place, two dots would run into one, so dots grow as a group, the room between them too.
 let thickTimer = 0;
-function thickInfo() {
-  const k = thickK, off = k === 1 && dotK === 1; $('thickv').textContent = Math.round(k * 100) + '%'; $('dotsizev').textContent = Math.round(dotK * 100) + '%'; $('thickall').disabled = off || !T.cells.some(c => has(c.id)); const t = $('thicktext');
-  t.hidden = off; t.classList.toggle('hot', k >= 1.6); t.textContent = k >= 1.6 ? tr('سُمك كبير: انظر في الحروف ذات الفتحات الصغيرة مثل ه وص وم قبل التطبيق، فقد تنغلق.', 'That’s a big step: check letters with small openings, like ه, ص and م, before applying. They may close up.') : tr('هذه معاينة فقط. اضغط «طبّق» ليصير في كل الحروف.', 'This is only a preview. Press “Apply” to change every letter.');
+/** the middle width of the lines of the letters as the brush counts it, longer lines counting more, or of the dots (of the marks, when no dot was drawn); null when nothing there has a width */
+function unitOf(dots, cells = [...DOTS, ...T.cells]) {
+  const l = [], take = items => { for (const s of items) if (s.m === 'copy') { if (dots || s.dot == null && !s.src?.startsWith('dots:')) take(s.items); } else if (s.w && !s.no && (s.m === 'pen' || s.m === 'reed')) { const b = boxOf(s); l.push([s.w, dots ? 1 : Math.hypot(b[2] - b[0] - s.w, b[3] - b[1] - s.w)]); } };
+  const all = f => { for (const c of cells) if (f(c) && has(c.id)) take(work.get(c.id).strokes); }, dot = c => c.k === 'dots' && !isNaN(c.id.slice(5));
+  if (dots) { all(dot); if (!l.length) all(c => c.k === 'mark' || c.k === 'dots' && !BODYMARK.includes(c.id.slice(5))); } else all(c => c.k !== 'mark' && c.k !== 'dots');
+  l.sort((a, b) => a[0] - b[0]); let left = l.reduce((a, q) => a + q[1], 0) / 2; const w = l.find(q => (left -= q[1]) <= 0)?.[0]; return w || null;
 }
-for (const q of ['thick', 'dotsize']) on($(q), 'input', () => {
-  thickK = +$('thick').value / 100; dotK = +$('dotsize').value / 100; thickInfo(); redraw(); clearTimeout(thickTimer);
+function tryWidths(k, d) {                                  // shown on the board while a slider is held; nothing is changed yet
+  thickK = k; dotK = d; redraw(); clearTimeout(thickTimer);
   thickTimer = setTimeout(() => { shownJoin = 0; joinInfo(); freshSoon(); }, 120);              // the guide, the join preview and the live words follow
+}
+// Two ticks under the width of the brush: while one is on and can be seen, that width is the width of every letter, or of every dot and mark. Dots take one of their own once their slider is moved.
+let dotWant = null, units = null, penWas = null, widening = false;
+const untick = () => { $('allwide').checked = $('dotwide').checked = false; dotWant = null; dotRow(); };      // letters are never changed by a tick that was forgotten
+const ticked = id => $(id).checked && $('thickbox').offsetParent != null, dotWidth = () => dotWant ?? inkSize;
+function bySize() { const s = (id, u, v) => { const k = ticked(id) && u ? v / u : 1; return Math.abs(k - 1) < .01 ? 1 : k; }; return [s('allwide', units.all, inkSize), s('dotwide', units.dots, dotWidth())]; }
+function dotRow() { $('dotrow').hidden = !$('dotwide').checked; $('dotsize').value = dotWidth(); $('dotsizev').textContent = dotWidth(); }
+function trySizes() { dotRow(); if (widening || !ticked('allwide') && !ticked('dotwide')) return; if (thickK === 1 && dotK === 1) units = { all: unitOf(false), dots: unitOf(true) }; tryWidths(...bySize()); }
+async function applySizes() {                               // one step, the new width of the brush with it
+  const pen0 = penWas ?? inkSize; penWas = null; dotRow(); if (widening || !ticked('allwide') && !ticked('dotwide')) return; units = { all: unitOf(false), dots: unitOf(true) }; const [k, d] = bySize(), now = () => [inkSize, dotWidth(), $('allwide').checked, $('dotwide').checked].join(), was = now(); if (k === 1 && d === 1) { if (thickK !== 1 || dotK !== 1) tryWidths(1, 1); return; }
+  widening = true; bulks++; try { await applyWidths(k, d, pen0); } finally { widening = false; bulks--; step1(); } if (now() !== was) applySizes();      // moved on meanwhile
+}
+for (const id of ['allwide', 'dotwide']) on($(id), 'change', e => {
+  if (id === 'dotwide') dotWant = null; dotRow(); if (!e.target.checked) return; applySizes(); if (units && !(id === 'allwide' ? units.all : units.dots) && [...DOTS, ...T.cells].some(c => has(c.id) && smallCell(c) === (id === 'dotwide'))) say1(tr('لا خطوط لها سُمك هنا: هذه المحارف كلها أشكال.', 'No lines with a width here: these glyphs are all outlines.'));
 });
+on($('dotsize'), 'input', () => { dotWant = +$('dotsize').value; trySizes(); }); on($('dotsize'), 'change', () => applySizes());
 const BODYMARK = ['k', 'g'];                                // the mark of a kaf and the bar of a gaf are strokes of the letter, not dots
 /** the strokes of a cell with its lines k times as wide, and its dots and marks d times as large */
 function sized(c, strokes, k, d) {
@@ -675,20 +693,20 @@ function sized(c, strokes, k, d) {
 /** a drawing as tried before applying, with real widths, so whatever measures it leaves room for them */
 const tried = (c, w) => !w || thickK === 1 && dotK === 1 ? w : { ...w, strokes: sized(c, w.strokes, thickK, dotK).strokes };
 const outlined = l => l.some(s => s.m === 'shape' || (s.m === 'copy' && (s.mask || outlined(s.items))));
-on($('thickall'), 'click', () => bulk(async () => {
-  const k = thickK, d = dotK, b = $('thickall'), label = b.textContent; if (k === 1 && d === 1) return; const todo = [...DOTS, ...T.cells].filter(c => has(c.id)), old = new Map(); let lines = 0, shapes = 0; b.disabled = true;
-  old.join = { ...join }; old.pen = inkSize; old.ly = new Map(); thickK = dotK = 1;
+async function applyWidths(k, d, pen0 = inkSize) {
+  const pt = v => Math.round(v * 10) / 10, step = (q, f) => units?.[q] ? tr(`من ${pt(units[q])} إلى ${pt(units[q] * f)}`, `from ${pt(units[q])} to ${pt(units[q] * f)}`) : Math.round(f * 100) + '%', said = [k !== 1 && tr(`سُمك الحروف ${step('all', k)}`, `letters ${step('all', k)}`), d !== 1 && tr(`النقاط والتشكيل ${step('dots', d)}`, `dots and marks ${step('dots', d)}`)].filter(Boolean).join(comma), todo = [...DOTS, ...T.cells].filter(c => has(c.id)), old = new Map(); let lines = 0, shapes = 0;
+  old.join = { ...join }; old.pen = pen0; old.ly = new Map(); thickK = dotK = 1;
   for (let i = 0; i < todo.length; i++) {
     const c = todo[i], id = c.id, w = work.get(id), L = layers.get(id); if (!w) continue; const r = sized(c, w.strokes, k, d); let n = r.n; if (k !== 1 && (w.mask || outlined(w.strokes))) shapes++;
     const list = L?.list.map((l, j) => { if (j === L.i || !l.w) return l; const q = sized(c, l.w.strokes, k, d); n += q.n; return { ...l, w: { ...l.w, strokes: q.strokes, redo: [] } }; }); if (!n) continue;
-    old.set(id, w); if (L) { old.ly.set(id, L); layers.set(id, { ...L, list }); } work.set(id, { ...w, strokes: r.strokes, redo: [] }); touched(id); lines += n; if (i % 8 === 7) { b.textContent = tr(`أطبّق ${i + 1} من ${todo.length}`, `Applying ${i + 1} of ${todo.length}`); await new Promise(q => setTimeout(q)); }
+    old.set(id, w); if (L) { old.ly.set(id, L); layers.set(id, { ...L, list }); } work.set(id, { ...w, strokes: r.strokes, redo: [] }); touched(id); lines += n; if (i % 8 === 7) { await new Promise(q => setTimeout(q)); }
   }
-  if (k !== 1) { if (join.w) { join.w = Math.max(2, Math.min(16, Math.round(join.w * k * 10) / 10)); joinChanged(); } setSize(Math.max(2, Math.min(16, Math.round(inkSize * k * 2) / 2))); } accepted.clear(); widths.clear();
-  $('thick').value = $('dotsize').value = 100; thickInfo(); b.textContent = label; before = old; old.n = ++editSeq; step1(); buttons(); shownJoin = 0; joinInfo(); redraw(); fit(); count(); measureSoon();
-  const many = old.size === 1 ? 'شكل واحد' : old.size === 2 ? 'شكلين' : old.size < 11 ? old.size + ' أشكال' : old.size + ' شكلًا', what = [k !== 1 && tr(`سُمك الحروف ${Math.round(k * 100)}%`, `letters ${Math.round(k * 100)}%`), d !== 1 && tr(`النقاط والتشكيل ${Math.round(d * 100)}%`, `dots and marks ${Math.round(d * 100)}%`)].filter(Boolean).join(comma);
-  $('notetext').textContent = tr(`تغيّر ${many}: ${what}.${shapes ? ` ${shapes} منها فيها أشكال بلا سُمك بقيت كما هي.` : ''}`, `Changed ${old.size} glyph${old.size === 1 ? '' : 's'}: ${what}.${shapes ? ` ${shapes} of them hold outlines with no width, which stayed as they were.` : ''}`);
+  if (k !== 1) { if (join.w) { join.w = Math.max(2, Math.min(16, Math.round(join.w * k * 10) / 10)); joinChanged(); } } accepted.clear(); widths.clear();
+  before = old; old.n = ++editSeq; step1(); buttons(); shownJoin = 0; joinInfo(); redraw(); fit(); count(); measureSoon();
+  const many = old.size === 1 ? 'شكل واحد' : old.size === 2 ? 'شكلين' : old.size < 11 ? old.size + ' أشكال' : old.size + ' شكلًا';
+  $('notetext').textContent = tr(`تغيّر ${many}: ${said}.${shapes ? ` ${shapes} منها فيها أشكال بلا سُمك بقيت كما هي.` : ''}`, `Changed ${old.size} glyph${old.size === 1 ? '' : 's'}: ${said}.${shapes ? ` ${shapes} of them hold outlines with no width, which stayed as they were.` : ''}`);
   $('note').hidden = false; clearTimeout(noteTimer); noteTimer = setTimeout(() => { $('note').hidden = true; }, 30000); if (!lines) say1(tr('لا خطوط لها سُمك هنا: حروفك كلها أشكال.', 'No lines with a width here: your letters are all outlines.'));
-}));
+}
 let simpTimer = 0;
 on($('simpall'), 'click', () => {
   const v = simpSet(); for (const c of [...DOTS, ...T.cells]) if (has(c.id)) { work.get(c.id).simp = v; touched(c.id); }
@@ -2102,7 +2120,7 @@ on($('ink'), 'keydown', () => $('ink').classList.remove('hand')); on($('steps'),
 on($('alltools'), 'click', () => { $('moremenu').hidePopover(); pen.alltools = !pen.alltools; savePen(); layout(); }); for (const q of [small, land, phone]) on(q, 'change', () => layout());
 on($('helpbtn'), 'click', () => { $('moremenu').hidePopover(); setPage('help'); }); for (const b of $('moremenu').querySelectorAll('[data-menu]')) on(b, 'click', () => { $('moremenu').hidePopover(); $(b.dataset.menu).showPopover(); });
 on($('letterrows'), 'click', e => { const k = e.target.closest('[data-pane]')?.dataset.pane; if (k) pane(k); }); on($('paneback'), 'click', () => pane('tool'));
-on($('bulkbtn'), 'click', () => { if (isEasy()) { pen.alltools = true; savePen(); layout(); } setPage('draw'); setTool('pen'); $('allbox').open = true; if (noSide()) flyOpen('pen'); $('allbox').scrollIntoView({ block: 'nearest' }); });      // their effect shows on the board before it is applied, so they live beside it
+on($('bulkbtn'), 'click', () => { if (isEasy()) { pen.alltools = true; savePen(); layout(); } setPage('draw'); setTool('pen'); $('fewfold').open = true; if (noSide()) flyOpen('pen'); $('thickbox').scrollIntoView({ block: 'nearest' }); });      // their effect shows on the board before it is applied, so they live beside it
 for (const id of ['brushes', 'pathkind', 'strokekind']) on($(id), 'click', e => { const b = e.target.closest('[data-k]'); if (!b) return; const open = b.getAttribute('aria-pressed') === 'true' && !$(id).classList.contains('open'); $(id).classList.toggle('open', open); for (const k of $(id).children) k.setAttribute('aria-expanded', open); }, true);      // folded to the brush in hand; pressing it shows the others
 const step = d => { if (cur.k === 'dots') { const l = dotCells(); show(l[l.indexOf(cur) + d] || dotsFrom || T.cells[0]); return; } let i = T.cells.indexOf(cur) + d; while (T.cells[i] && !wanted(T.cells[i])) i += d; if (T.cells[i]) show(T.cells[i]); };
 function touched(id) { const t = document.querySelector(`.tile[data-id="${CSS.escape(id)}"]`); traced.delete(id); if (has(id)) stale.add(id); else { widths.delete(id); kept.delete(id); store.keep('#t:' + id, null); } store.put(id); if (t && byId.has(id)) thumb(t); feedSoon(id); measureSoon(); versions.set(id, (versions.get(id) || 0) + 1); freshSoon(); }
@@ -2198,7 +2216,7 @@ let paneNow = 'tool';
 function pane(k) { if (k !== 'tool') endPath(false); paneNow = k; document.body.dataset.pane = k; for (const q of ['tool', 'copy', 'join', 'layers', 'photo']) $('p-' + q).hidden = q !== k; for (const b of $('tool').querySelectorAll('[data-p]')) b.setAttribute('aria-pressed', b.dataset.p === k); dotBar(); joinInfo(); redraw(); if (fly) flyPlace(); }
 function nibInfo(now = pen.angle) {
   const draws = ['pen', 'reed', 'erase'].includes(tool); $('size').parentElement.hidden = !draws; $('brushes').hidden = tool !== 'pen' && tool !== 'reed'; for (const b of $('brushes').children) b.setAttribute('aria-pressed', b.dataset.k === pen.brush); $('exactbox').hidden = tool !== 'pen' && tool !== 'reed'; $('options').hidden = !draws; $('rubbox').hidden = tool !== 'erase'; $('movehint').hidden = tool !== 'move' && tool !== 'width' && tool !== 'knife'; $('knifebox').hidden = tool !== 'knife'; $('fewbox').hidden = tool === 'move' || tool === 'erase' || tool === 'width' || tool === 'knife'; if (tool === 'erase') $('options').hidden = true;
-  if (tool === 'path') { $('size').parentElement.hidden = pen.path === 'fill' || pen.path === 'none'; $('fewbox').hidden = true; } $('simpall').hidden = $('fewbox').hidden; const reed = tool === 'reed' || (tool === 'path' && pen.path === 'reed'); $('reedbox').hidden = !reed; $('angle').value = pen.angle; $('anglev').textContent = now + '°'; $('round').value = pen.round; $('roundv').textContent = pen.round + '%'; cardBar();
+  if (tool === 'path') { $('size').parentElement.hidden = pen.path === 'fill' || pen.path === 'none'; $('fewbox').hidden = true; } $('thickbox').hidden = tool !== 'pen' && tool !== 'reed'; const reed = tool === 'reed' || (tool === 'path' && pen.path === 'reed'); $('reedbox').hidden = !reed; $('angle').value = pen.angle; $('anglev').textContent = now + '°'; $('round').value = pen.round; $('roundv').textContent = pen.round + '%'; cardBar();
 }
 on($('angle'), 'input', () => { pen.angle = +$('angle').value; nibInfo(); savePen(); if (draft) redraw(); }); on($('angle'), 'change', () => relay());
 const reedRound = () => pen.round === 16 ? {} : { rn: pen.round / 100 };      // the flat nib is left unsaid, so older drawings and new ones are alike
@@ -2350,7 +2368,7 @@ function dragJoin(dx, dy) {
 // ---------- one history for the whole site ----------
 // The state of everything a person can change is compared after each thing they do, and the state before it is kept when it differs. What follows by itself a moment
 // later (sister letters, components, dots) joins the step it came from. Strokes are never changed in place, so a state holds lists of them and no copies.
-const OPTS = ['few', 'pressure', 'tilt', 'angle', 'round', 'steady', 'rub', 'slack', 'base', 'sync', 'allspots', 'markalone', 'dotalone', 'exact', 'tint', 'nums', 'dots', 'edges', 'anchors', 'coords', 'guides', 'tkeys', 'mates', 'keepw', 'only', 'preview'], FIELDS = ['thick', 'dotsize', 'fs', 'lh', 'liga', 'swsh'];
+const OPTS = ['few', 'pressure', 'tilt', 'angle', 'round', 'steady', 'rub', 'slack', 'base', 'sync', 'allspots', 'markalone', 'dotalone', 'exact', 'tint', 'nums', 'dots', 'edges', 'anchors', 'coords', 'guides', 'tkeys', 'mates', 'keepw', 'only', 'preview'], FIELDS = ['fs', 'lh', 'liga', 'swsh'];
 function plain(w) { const l = w ? w.strokes.filter(s => s.m !== 'snap') : []; return l.length || w?.mask || w?.nd ? { strokes: l, mask: w.mask || null, jn: w.jn || null, simp: w.simp || 0, nd: w.nd || 0 } : null; }
 const alike = (a, b) => a === b || !!a && !!b && ['mask', 'jn', 'simp', 'nd'].every(k => a[k] === b[k]) && a.strokes.length === b.strokes.length && a.strokes.every((s, i) => s === b.strokes[i]);
 function shot(was) {                                        // what is the same as before is the same object, so two states are quickly compared; due: what had still to follow by itself
@@ -2378,7 +2396,7 @@ function putBack(t, at) {
   if (on('gaps')) { gaps = J('gaps'); roomed(); upmInfo(); } if (on('join')) { Object.assign(join, J('join')); shownJoin = 0; joinChanged(); joinSample(); } if (on('info')) { info = J('info'); saveInfo(); } if (on('name')) { $('family').value = J('name'); saveName(); } if (on('opened')) fontMode();
   if (on('info') || on('oinfo')) { infoShow(); for (const i of infoIn()) i.value = (opened ? opened.info : info)[i.dataset.k]; }
   if (on('opts')) { const [w, ...l] = J('opts'); OPTS.forEach((k, i) => { pen[k] = l[i]; }); inkSize = w; savePen(); setSize(tool === 'erase' ? pen.rub : w); panel(); rubBar(); for (const [k, id] of [['sync', 'syncon'], ['allspots', 'allspots'], ['markalone', 'markalone'], ['dotalone', 'dotalone'], ['keepw', 'keepw'], ['preview', 'liveon']]) $(id).checked = !!pen[k]; $('slack').value = $('slackv').textContent = pen.slack; repaint(); hudSoon(); actsSoon(); liveText(); }
-  if (on('view')) { const v = J('view'); FIELDS.forEach((k, i) => { if ($(k).type === 'checkbox') $(k).checked = v[i]; else $(k).value = v[i]; }); $('thick').dispatchEvent(new Event('input')); } if (on('text')) { $('try').value = J('text'); delete $('try').dataset.auto; if (!J('text') && font) sampleText(); }
+  if (on('view')) { const v = J('view'); FIELDS.forEach((k, i) => { if ($(k).type === 'checkbox') $(k).checked = v[i]; else $(k).value = v[i]; }); } if (thickK !== 1 || dotK !== 1) tryWidths(1, 1); if (ids.length > 1) untick(); if (on('text')) { $('try').value = J('text'); delete $('try').dataset.auto; if (!J('text') && font) sampleText(); }
   for (const id of ids) touched(id); t.due[0].forEach(syncSoon); dressSoon(t.due[1]); if (ids.length) measureSoon();
   const c = byId.get(at) || byId.get(cur.id) || T.cells.find(c => c.t === 'ب'); if (c !== cur) show(c); else if (ids.length) fit(); else redraw(); if (on('own') || on('opened') || ids.length > 1) tiles(); pickBar(); edgeInfo(); layerBar(); count(); buttons(); if (on('view') || on('text')) grow(); freshSoon(); acted = false;
 }
@@ -2474,7 +2492,7 @@ on(document, 'keydown', e => {
   if (!mod && !e.altKey && !e.shiftKey && !live && keyTool) { e.preventDefault(); if (isEasy() && !['pen', 'reed', 'erase'].includes(keyTool)) return; if (keyTool === 'reed' && tool === 'reed') pickBrush(otherBrush); setTool(keyTool === 'reed' && tool === 'reed' ? 'pen' : keyTool); return; }
   if (!mod && !e.altKey && e.shiftKey && !live && e.code === 'KeyB') { e.preventDefault(); $('base').click(); say1(pen.base ? tr('الالتصاق بخط السطر يعمل في الأشكال غير المتصلة.', 'Snap to baseline is on, for forms that do not join.') : tr('أوقفت الالتصاق بخط السطر.', 'Snap to baseline is off.')); return; }
   if (!mod && !e.altKey && !live && (e.code === 'BracketLeft' || e.code === 'BracketRight') && ['pen', 'reed', 'erase', 'path'].includes(tool)) {      // [ and ] make the brush thinner and thicker, Shift in bigger steps
-    e.preventDefault(); const d = (e.code === 'BracketRight' ? 1 : -1) * (e.shiftKey ? 2 : .5); setSize(Math.max(2, Math.min(16, +$('size').value + d))); if (draft) redraw(); relay(); if (tipAt) showTip(tipAt);
+    e.preventDefault(); const d = (e.code === 'BracketRight' ? 1 : -1) * (e.shiftKey ? 2 : .5); penWas ??= inkSize; setSize(Math.max(2, Math.min(16, +$('size').value + d))); if (draft) redraw(); relay(); applySizes(); if (tipAt) showTip(tipAt);
     say1(tr('سُمك الفرشاة: ', 'Brush width: ') + $('size').value); return;
   }
   if (!mod && !e.altKey && e.shiftKey && !live && e.code === 'KeyC') { e.preventDefault(); findOpen('add'); return; }
@@ -2688,6 +2706,7 @@ function pickBar() {
   for (const t of here) { t.setAttribute('aria-pressed', picking.has(t.dataset.id)); t.setAttribute('aria-disabled', !free.includes(t)); }
   const undo = !n && before?.then; $('picktext').textContent = n ? tr(`المحدد: ${n}`, `Selected: ${n}`) : undo ? $('notetext').textContent : tr('اضغط المحارف التي تريدها.', 'Press the glyphs you want.'); $('pickundo').hidden = !undo;
   $('pickall').disabled = !free.length; $('pickall').textContent = free.length && free.every(t => picking.has(t.dataset.id)) ? tr('ألغِ التحديد', 'Clear') : tr('حدّد الكل هنا', 'Select all here');
+  const i = $('pickwide'), l = [...picking].map(id => widthNow(byId.get(id))).filter(Boolean).map(v => Math.round(v * 10) / 10), lo = Math.min(...l), hi = Math.max(...l); i.placeholder = l.length && lo !== hi ? lo + '–' + hi : ''; if (i.value === (i.dataset.was || '')) i.value = i.dataset.was = l.length && lo === hi ? lo : '';      // a width typed by hand stays
   $('pickgo').disabled = !n; $('pickdel').disabled = !n; $('pickdel').textContent = tr('احذف', 'Delete'); $('pickdel').classList.remove('sure');
 }
 function reshaped(w, [cx, py, cy], f, deg) {                // a whole drawing made f times as large from cx, py, then turned around its middle
@@ -2695,23 +2714,31 @@ function reshaped(w, [cx, py, cy], f, deg) {                // a whole drawing m
   w = { ...w, strokes: w.strokes.filter(s => !s.fm) }; if (!clean(w.strokes, w.mask)) w = { ...w, strokes: flat(w.strokes, w.mask, w.simp || 0), mask: null }; const all = entries(w), { t, own } = editable(w, all.map((_, i) => i));
   own.forEach((o, i) => { const e = all[i], lean = e.s.tl || 0; resize(o, f, f, cx - e.x, py - e.y); if (deg) { rotate(o, deg, cx - e.x, my - e.y); lean1(o, lean + deg); } }); return { ...t, strokes: [...tied(t.strokes), ...fm], redo: [] };
 }
-const reshapeMany = (list, f, deg) => bulk(async () => {
-  let n = 0, t = performance.now();
+const smallCell = c => c.k === 'mark' || c.k === 'dots', widthNow = c => unitOf(smallCell(c), [c]);
+/** the lines of one glyph f times as wide. What was tied to another glyph is marked as changed here, or the next update from there would undo it */
+function widened(c, strokes, f) {
+  const l = strokes.filter(s => s.m !== 'snap'); return sized(c, l, f, smallCell(c) ? f : 1).strokes.flatMap((s, i) => s === l[i] || s.m !== 'copy' ? [s] : s.comp ? untied(s) : [{ ...s, edited: 1 }]);
+}
+const reshapeMany = (list, f, deg, wide) => bulk(async () => {      // wide: the width every glyph ends with, or null to leave it
+  const moves = f !== 1 || deg; let n = 0, t = performance.now();
   for (const c of list) {
     const w = work.get(c.id); if (!w || !has(c.id)) continue; const L = layers.get(c.id), parts = [w, ...(L ? L.list.filter((l, j) => j !== L.i && l.w).map(l => l.w) : [])];
     const b = parts.reduce((b, w) => { const all = entries(clean(w.strokes, w.mask) ? w : { ...w, strokes: flat(w.strokes, w.mask, w.simp || 0), mask: null }), q = boxOfAll(all, all.map((_, i) => i)); return q ? growBox(b, q) : b; }, null); if (!b) continue;
-    const small = c.k === 'mark' || c.k === 'dots', cy = (b[1] + b[3]) / 2, at = [(b[0] + b[2]) / 2, small ? cy : c.base, cy];      // letters keep standing on the line; marks and dots keep their middle
-    if (L) layers.set(c.id, { ...L, list: L.list.map((l, j) => j === L.i || !l.w ? l : { ...l, w: reshaped(l.w, at, f, deg) }) }); work.set(c.id, reshaped(w, at, f, deg));
+    const small = smallCell(c), cy = (b[1] + b[3]) / 2, at = [(b[0] + b[2]) / 2, small ? cy : c.base, cy];      // letters keep standing on the line; marks and dots keep their middle
+    const go = g => { const l = layers.get(c.id); if (l) layers.set(c.id, { ...l, list: l.list.map((q, j) => j === l.i || !q.w ? q : { ...q, w: g(q.w) }) }); work.set(c.id, g(work.get(c.id))); };
+    if (moves) go(w => reshaped(w, at, f, deg)); const now = wide && widthNow(c), k = now ? wide / now : 1; if (!moves && Math.abs(k - 1) < .001) continue;
+    if (k !== 1) go(w => ({ ...w, strokes: widened(c, w.strokes, k), redo: [] }));
     const a = c.k === 'mark' && gaps.anc[c.id]; if (a) gaps.anc[c.id] = a.map(p => p && [at[0] + (p[0] - at[0]) * f, at[1] + (p[1] - at[1]) * f].map(v => Math.round(v * 100) / 100));
     touched(c.id); syncSoon(c.id); n++; if (performance.now() - t > 30) { await new Promise(r => setTimeout(r)); t = performance.now(); }
   }
-  if (!n) return; roomed(); redraw(); count(); say1(tr(`تغيّرت المحارف المحددة، وعددها ${n}.`, `Changed ${many(n, 'glyph')}.`));
+  if (!n) { if (!list.some(widthNow)) say1(tr('لا خطوط لها سُمك هنا: هذه المحارف كلها أشكال.', 'No lines with a width here: these glyphs are all outlines.')); return; } roomed(); redraw(); count(); say1(tr(`تغيّرت المحارف المحددة، وعددها ${n}.`, `Changed ${many(n, 'glyph')}.`));
 });
 on($('pickgo'), 'click', async () => {
   const f = readNum($('picksize').value), deg = readNum($('pickturn').value); if (f == null || deg == null || f < 10 || f > 500) { say1(tr('اكتب حجمًا بين 10 و500، وزاوية بالأرقام.', 'Type a size from 10 to 500, and an angle in digits.')); return; }
-  const list = [...picking].map(id => byId.get(id)).filter(canDrop); if (!list.length || (f === 100 && !(deg % 360))) return; $('pickgo').disabled = true; try { await reshapeMany(list, f / 100, -deg % 360); } finally { $('picksize').value = 100; $('pickturn').value = 0; pickBar(); }
+  const t = $('pickwide'), wide = t.value === (t.dataset.was || '') || !t.value.trim() ? null : readNum(t.value) ?? NaN; if (wide != null && !(wide >= 1 && wide <= 40)) { say1(tr('اكتب سُمكًا بين 1 و40.', 'Type a width from 1 to 40.')); return; }
+  const list = [...picking].map(id => byId.get(id)).filter(canDrop); if (!list.length || (f === 100 && !(deg % 360) && wide == null)) return; $('pickgo').disabled = true; try { await reshapeMany(list, f / 100, -deg % 360 || 0, wide); } finally { $('picksize').value = 100; $('pickturn').value = 0; t.value = t.dataset.was = ''; pickBar(); }
 });
-for (const k of ['picksize', 'pickturn']) on($(k), 'keydown', e => { if (e.key === 'Escape') return; e.stopPropagation(); if (e.key === 'Enter') $('pickgo').click(); });
+for (const k of ['pickwide', 'picksize', 'pickturn']) on($(k), 'keydown', e => { if (e.key === 'Escape') return; e.stopPropagation(); if (e.key === 'Enter') $('pickgo').click(); });
 on($('pickbtn'), 'click', () => pickMode(true)); on($('pickdone'), 'click', () => pickMode(false)); on($('pickundo'), 'click', () => $('unfill').click());
 on($('pickall'), 'click', () => { const l = [...document.querySelectorAll('#tiles .tile[data-id]')].map(t => t.dataset.id).filter(id => canDrop(byId.get(id))), all = l.every(id => picking.has(id)); for (const id of l) if (all) picking.delete(id); else picking.add(id); pickBar(); });
 on($('pickdel'), 'click', () => {
@@ -3176,7 +3203,7 @@ const mayReplace = () => ![...work.keys()].some(has) || confirm(tr('سيُفتح
 /** an empty board with settings as new, for a file that is opened; returns the state before, for backTo */
 function clearAll() {
   const was = present || shot(); for (const o of own) spent.add(o.t); own.length = 0; syncOwn(); work.clear(); layers.clear(); syncing.clear(); feeding.clear(); dressing.clear(); for (const m of [traced, widths, lent, accepted]) m.clear(); autoW = 0; before = gapsWas = null; $('note').hidden = true; sel.clear(); picked.clear(); warn(null);
-  opened = null; syncFeat(null); gaps = roomOf(); Object.assign(join, { on: true, w: null, len: 6, cap: 'flat', cut: .25, raw: false, mine: {}, over: {} }); shownJoin = 0; $('thick').value = $('dotsize').value = 100; thickK = dotK = 1; thickInfo(); return was;
+  opened = null; syncFeat(null); gaps = roomOf(); Object.assign(join, { on: true, w: null, len: 6, cap: 'flat', cut: .25, raw: false, mine: {}, over: {} }); shownJoin = 0; thickK = dotK = 1; untick(); return was;
 }
 function backTo(was) { record(); past.push(present); ahead.length = 0; putBack(was); $('result').hidden = true; backSay(tr('تراجعت، وعادت رسوماتك كما كانت.', 'Undone. Your drawings are back as they were.')); }
 // ---------- a font one already has ----------
