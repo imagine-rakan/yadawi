@@ -63,7 +63,7 @@ export function buildFont(T, drawn, family, room = { track: 0, space: 260, side:
   if (pairs.length) put(4, 0, ligature(pairs.flatMap(c => { const [a, b] = [...c.t].map(base), to = gid.get(c.id); return [{ from: [a, b], to }, { from: [b, a], to }]; })), 'ccmp');      // typed in either order
   for (const [f, t] of [['ini', 'init'], ['med', 'medi'], ['fin', 'fina']]) if (subs[f].size) put(1, 0, single(subs[f]), t);
 
-  const seen = new Set(), rules = { rlig: [], liga: [] };
+  const seen = new Set(), rules = { rlig: [], liga: [], dlig: [] };      // liga: only the words people added themselves; the ligatures of the site are for those who ask for them
   for (const f of ['iso', 'fin', 'ini', 'med']) for (const c of ligs.filter(q => q.f === f)) {
     const ch = [...c.t], arabic = q => q === TATWEEL || q in T.names && q !== 'ء', joins = i => i >= 0 && i < ch.length - 1 && arabic(ch[i]) && arabic(ch[i + 1]) && !T.rightOnly.includes(ch[i]);
     const from = ch.map((q, i) => {
@@ -71,15 +71,15 @@ export function buildFont(T, drawn, family, room = { track: 0, space: 260, side:
       const k = before && after ? 'med' : before ? 'fin' : after ? 'ini' : 'iso';
       return k === 'iso' ? base(q) : subs[k].get(base(q)) ?? base(q);
     });
-    if (seen.has(from.join())) continue; seen.add(from.join());
-    rules[/^ل[اأإآ]$/.test(c.t) ? 'rlig' : 'liga'].push({ from, to: gid.get(c.id) });
+    const tag = c.k === 'own' ? 'liga' : /^ل[اأإآ]$/.test(c.t) ? 'rlig' : 'dlig', key = tag + from.join(); if (seen.has(key)) continue; seen.add(key);
+    rules[tag].push({ from, to: gid.get(c.id) });
   }
   if (rules.rlig.length) put(4, 8, ligature(rules.rlig), 'rlig');                       // lam-alef joins across vowel marks
-  if (rules.liga.length) put(4, 0, ligature(rules.liga), 'liga');                       // the others only in unvowelled text
+  for (const tag of ['liga', 'dlig']) if (rules[tag].length) put(4, 0, ligature(rules[tag]), tag);      // the others only in unvowelled text
 
   const sw = new Map();
   for (const c of T.cells) if (c.k === 'swash' && gid.has(c.id)) { const g = c.f === 'iso' ? base(c.t) : subs.fin.get(base(c.t)) ?? (L(c.t, 'fin') != null ? base(c.t) : null); if (g != null && !sw.has(g)) sw.set(g, gid.get(c.id)); }
-  if (sw.size) put(1, 0, single(sw), 'swsh', 'ss01');
+  if (sw.size) put(1, 0, single(sw), 'swsh');
 
   // The bodies can be typed on their own too, by the dotless letters of Unicode
   for (const [u, ch] of [[0x66E, 'ب'], [0x6A1, 'ف'], [0x66F, 'ق'], [0x6BA, 'ن']]) { const b = bodies.get(L(ch, 'iso')); if (b == null || uni.has(u)) continue; uni.set(u, b); for (const f in subs) { const g = L(ch, f); if (g != null) lone[f].set(b, bodies.get(g) ?? g); } }
@@ -106,7 +106,7 @@ export function buildFont(T, drawn, family, room = { track: 0, space: 260, side:
   // What the font makes of a text: which drawing stands where, so that a press on a letter can find it. Follows the rules written above, in their order.
   const idOf = new Map([...gid].map(([id, g]) => [g, id])), arabic = c => c in T.names && c !== 'ء', byLength = l => l.slice().sort((a, b) => b.from.length - a.from.length);
   const other = new Map(); for (const c of T.cells) if (c.k !== 'letter' && c.k !== 'swash' && !other.has(c.t)) other.set(c.t, c.id);
-  const rlig = byLength(rules.rlig), liga = byLength(rules.liga);
+  const rlig = byLength(rules.rlig), liga = byLength(rules.liga), dlig = byLength(rules.dlig);
   function shape(text, { ligatures = true, swash = false } = {}) {
     let at = 0, l = [...text].map(t => ({ t, from: at, to: at += t.length, mark: /\p{M}/u.test(t), g: uni.get(t.codePointAt(0)), id: other.get(t) }));
     for (let i = 0; i + 1 < l.length; i++) { const c = l[i].mark && l[i + 1].mark && pairs.find(c => c.t === l[i].t + l[i + 1].t || c.t === l[i + 1].t + l[i].t); if (c) l.splice(i, 2, { ...l[i], t: c.t, to: l[i + 1].to, g: gid.get(c.id), id: c.id }); }
@@ -121,7 +121,7 @@ export function buildFont(T, drawn, family, room = { track: 0, space: 260, side:
         if (hit.length < r.from.length) continue; const z = l[hit.at(-1)]; Object.assign(l[i], { g: r.to, id: idOf.get(r.to), to: z.to, post: z.post }); l = l.filter((_, j) => j === i || !hit.includes(j)); break;
       }
     };
-    join(rlig, true); if (ligatures) join(liga, false);
+    join(rlig, true); join(liga, false); if (ligatures) join(dlig, false);
     if (swash) for (const o of l) if (sw.has(o.g)) { o.g = sw.get(o.g); o.id = idOf.get(o.g); }
     const run = l.filter(o => !o.mark); run.forEach((o, i) => { const n = run[i + 1]; o.ltr = LTR.test(o.t); if (n && o.id && n.id && o.g != null && n.g != null && !o.post && o.t !== TATWEEL && n.t !== TATWEEL) { o.next = pairKey(o.id, n.id); o.gapLtr = o.ltr || LTR.test(n.t); o.kern = room.kern[o.next] || 0; } });
     return l;

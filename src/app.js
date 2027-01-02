@@ -2,7 +2,7 @@ import T from './template.json';
 import X from './extra.json';
 import { BRUSHES, brushStroke, handLine, profiled, endsOf } from './brush.js';
 import { Q, traceCell, joinWidths } from './trace.js';
-import { setPaint, loopsOf, shifted, shift, inside, area, clean, flat, open, box as boxOf, erase, toShapes, onlyShapes, mirror, rotate, slice, divide, score } from './shape.js';
+import { setPaint, loopsOf, shifted, shift, inside, area, clean, flat, open, box as boxOf, erase, thicken, thickness, toShapes, onlyShapes, mirror, rotate, slice, divide, score } from './shape.js';
 import { readFont, patchFont, quadSubs, psName } from './sfnt.js';
 import { tr, en, comma, many, named } from './lang.js';
 import EN from './en.js';
@@ -638,9 +638,9 @@ on($('simp'), 'change', () => { const o = simpWas; simpWas = null; if (o?.id ===
 // Dots and vowel marks have a share of their own: widened in place, two dots would run into one, so dots grow as a group, the room between them too.
 let thickTimer = 0;
 /** the middle width of the lines of the letters as the brush counts it, longer lines counting more, or of the dots (of the marks, when no dot was drawn); null when nothing there has a width */
-function unitOf(dots, cells = [...DOTS, ...T.cells]) {
-  const l = [], take = items => { for (const s of items) if (s.m === 'copy') { if (dots || s.dot == null && !s.src?.startsWith('dots:')) take(s.items); } else if (s.w && !s.no && (s.m === 'pen' || s.m === 'reed')) { const b = boxOf(s); l.push([s.w, dots ? 1 : Math.hypot(b[2] - b[0] - s.w, b[3] - b[1] - s.w)]); } };
-  const all = f => { for (const c of cells) if (f(c) && has(c.id)) take(work.get(c.id).strokes); }, dot = c => c.k === 'dots' && !isNaN(c.id.slice(5));
+function unitOf(dots, cells = [...DOTS, ...T.cells], strokes = null) {
+  const l = [], take = items => { for (const s of items) if (s.m === 'copy') { if (dots || s.dot == null && !s.src?.startsWith('dots:')) take(s.items); } else if (s.w && !s.no && (s.m === 'pen' || s.m === 'reed')) { const b = boxOf(s); l.push([s.w, dots ? 1 : Math.hypot(b[2] - b[0] - s.w, b[3] - b[1] - s.w)]); } else if (s.m === 'shape') { const b = boxOf(s), w = thickness(s); if (w) l.push([w, dots ? 1 : Math.hypot(b[2] - b[0] - w, b[3] - b[1] - w)]); } };
+  const all = f => { for (const c of cells) if (f(c) && has(c.id)) take(strokes || solid(work.get(c.id)).strokes); }, dot = c => c.k === 'dots' && !isNaN(c.id.slice(5));
   if (dots) { all(dot); if (!l.length) all(c => c.k === 'mark' || c.k === 'dots' && !BODYMARK.includes(c.id.slice(5))); } else all(c => c.k !== 'mark' && c.k !== 'dots');
   l.sort((a, b) => a[0] - b[0]); let left = l.reduce((a, q) => a + q[1], 0) / 2; const w = l.find(q => (left -= q[1]) <= 0)?.[0]; return w || null;
 }
@@ -660,52 +660,58 @@ async function applySizes() {                               // one step, the new
   widening = true; bulks++; try { await applyWidths(k, d, pen0); } finally { widening = false; bulks--; step1(); } if (now() !== was) applySizes();      // moved on meanwhile
 }
 for (const id of ['allwide', 'dotwide']) on($(id), 'change', e => {
-  if (id === 'dotwide') dotWant = null; dotRow(); if (!e.target.checked) return; applySizes(); if (units && !(id === 'allwide' ? units.all : units.dots) && [...DOTS, ...T.cells].some(c => has(c.id) && smallCell(c) === (id === 'dotwide'))) say1(tr('لا خطوط لها سُمك هنا: هذه المحارف كلها أشكال.', 'No lines with a width here: these glyphs are all outlines.'));
+  if (id === 'dotwide') dotWant = null; dotRow(); if (!e.target.checked) return; applySizes(); if (units && !(id === 'allwide' ? units.all : units.dots) && [...DOTS, ...T.cells].some(c => has(c.id) && smallCell(c) === (id === 'dotwide'))) say1(tr('لا حبر هنا يتغيّر سُمكه.', 'There is no ink here whose width can change.'));
 });
 on($('dotsize'), 'input', () => { dotWant = +$('dotsize').value; trySizes(); }); on($('dotsize'), 'change', () => applySizes());
 const BODYMARK = ['k', 'g'];                                // the mark of a kaf and the bar of a gaf are strokes of the letter, not dots
-/** the strokes of a cell with its lines k times as wide, and its dots and marks d times as large */
+const solid = w => w.mask ? { ...w, strokes: flat(w.strokes, w.mask, w.simp || 0), mask: null } : w;      // ink read from a sheet, as outlines
+/** the strokes of a cell with its lines k times as wide, and its dots and marks d times as large. Outlines move out or in by as much; dots and marks keep their distance from the letter */
 function sized(c, strokes, k, d) {
-  let n = 0; const wide = (s, f) => { if (f === 1 || !s.w || s.no || s === live?.s || s.m !== 'pen' && s.m !== 'reed') return s; n++; return { ...s, w: +(s.w * f).toFixed(2) }; };
-  const body = (s, x, y) => s.m === 'copy' ? s.dot != null || s.src?.startsWith('dots:') ? mark([s], s.src?.slice(5))[0] : { ...s, items: walk(s.items, x + s.x, y + s.y), ...(s.w && { w: +(s.w * k).toFixed(2) }) } : wide(s, k);
-  const mark = (l, kind) => {                               // pieces that belong together; separate dots also move apart
+  let n = 0; const main = () => unitOf(false, [c], strokes) || 0, more = k === 1 ? 0 : (k - 1) * main() / 2, wide = (s, f) => { if (f !== 1 && s.m === 'shape') { n++; return thicken(s, (f - 1) * thickness(s)); } if (f === 1 || !s.w || s.no || s === live?.s || s.m !== 'pen' && s.m !== 'reed') return s; n++; return { ...s, w: +(s.w * f).toFixed(2) }; };
+  const tall = l => { const b = boxAll(open(l, null, 0)); return b[3] - b[1]; }, apartFrom = (was, now, mid) => { const y = (more + (tall(now) - tall(was)) / 2) * (middle(boxAll(open(was, null, 0)))[1] > mid ? 1 : -1); return y ? now.map(s => ({ ...shift(s, 0, +y.toFixed(2)), ...(s.py != null && { py: +(s.py + y).toFixed(2) }) })) : now; };
+  const body = (s, x, y, mid) => s.m === 'copy' ? s.dot != null || s.src?.startsWith('dots:') ? (l => mid == null || BODYMARK.includes(s.src?.slice(5)) ? l : apartFrom([s], l, mid))(mark([s], s.src?.slice(5)))[0] : { ...s, ...(s.mask && { mask: null }), items: walk(solid({ strokes: s.items, mask: s.mask }).strokes, x + s.x, y + s.y), ...(s.w && { w: +(s.w * k).toFixed(2) }) } : wide(s, k);
+  const mark = (l, kind) => {                               // pieces that belong together; separate dots also move apart, and a mark grows by the root of it, so what is open in it stays open
     if (BODYMARK.includes(kind)) return l.map(s => s.m === 'copy' ? { ...s, items: s.items.map(q => wide(q, k)) } : wide(s, k)); if (d === 1) return l;
-    const all = open(l, null, 0), round = !isNaN(kind) && all.length, [cx, cy] = round ? middle(boxAll(all)) : [0, 0];
+    const all = open(l, null, 0), f = isNaN(kind) ? Math.sqrt(d) : d; if (!all.length) return l; const [cx, cy] = middle(boxAll(all));
     return l.map(function grow(s) {
-      if (s.m === 'copy') return { ...s, items: s.items.map(q => round ? shift(grow(shift(q, s.x, s.y)), -s.x, -s.y) : grow(q)) };
-      if (!round || s.m !== 'pen' && s.m !== 'reed' && s.m !== 'shape') return wide(s, d);
-      n++; const o = structuredClone(s); for (const q of o.loops || [o]) resize(q, d, d, cx, cy); if (s.w) o.w = +(s.w * d).toFixed(2); return o;
+      if (s.m === 'copy') return { ...s, items: s.items.map(q => shift(grow(shift(q, s.x, s.y)), -s.x, -s.y)) };
+      if (s === live?.s || s.m !== 'pen' && s.m !== 'reed' && s.m !== 'shape') return s;
+      n++; const o = structuredClone(s); for (const q of o.loops || [o]) resize(q, f, f, cx, cy); if (s.w) o.w = +(s.w * (s.loops ? f : d)).toFixed(2); return s.loops && f !== d ? thicken(o, (d - f) * thickness(s)) : o;
     });
   };
-  const near = mayTake(c) && !opened?.map[c.id] && model(c).marks.length ? dotTest(c) : null, needs = wants(c.t, c.f).filter(q => !BODYMARK.includes(q)), kind = needs.every(q => typeof q === 'number') ? 1 : 'h';
-  const tap = s => { if (!s.w || s.p.length < 3) return false; const X = s.p.filter((_, i) => i % 3 === 0), Y = s.p.filter((_, i) => i % 3 === 1); return Math.hypot(Math.max(...X) - Math.min(...X), Math.max(...Y) - Math.min(...Y)) < s.w * .8; };      // a touch of the pen is a dot wherever it lies
+  const near = mayTake(c) && model(c).marks.length ? opened?.map[c.id] ? () => true : dotTest(c) : null, needs = wants(c.t, c.f).filter(q => !BODYMARK.includes(q)), kind = needs.every(q => typeof q === 'number') ? 1 : 'h';
+  const tap = s => { if (!s.w || s.p.length < 3) return false; const X = s.p.filter((_, i) => i % 3 === 0), Y = s.p.filter((_, i) => i % 3 === 1); return Math.hypot(Math.max(...X) - Math.min(...X), Math.max(...Y) - Math.min(...Y)) < Math.min(s.w, 8) * .8; };      // a touch of the pen is a dot wherever it lies; a short line made very thick is not
   const slots = near ? places(c).slots : [], big = s => { const b = boxOf(s); return Math.max(b[2] - b[0], b[3] - b[1]) - (s.w || 0); };
   const away = (s, l) => l.every(o => { if (!o.p || !s.p || o === s) return true; const r = ((s.w || 0) + (o.w || 0)) * .4, hit = (a, b) => { for (let i = 0; i < a.length; i += 3) for (let j = 0; j < b.length; j += 3) { const x = b[j], y = b[j + 1], u = (b[j + 3] ?? x) - x, v = (b[j + 4] ?? y) - y, t = Math.max(0, Math.min(1, ((a[i] - x) * u + (a[i + 1] - y) * v) / (u * u + v * v || 1))); if (Math.hypot(a[i] - x - u * t, a[i + 1] - y - v * t) < r) return true; } return false; }; return !hit(s.p, o.p) && !hit(o.p, s.p); });
   // a dot is small, stands by itself, and is not the mark of a kaf: a stroke of a ligature may lie nearer the model's dots than its body and is still no dot
   const small = (s, l) => { const m = middle(boxOf(s)), q = slots.reduce((a, o) => !a || Math.hypot(o.x - m[0], o.y - m[1]) < Math.hypot(a.x - m[0], a.y - m[1]) ? o : a, null); return big(s) < 40 && big(s) < Math.max(...l.map(big)) * .6 && !BODYMARK.includes(q?.n) && (kind !== 1 || away(s, l)); };
   function walk(items, x, y) {                              // dots drawn by hand in the letter itself are told by where they lie, and grow with those of their side
-    const isDot = s => !!needs.length && !!near && s !== live?.s && ['pen', 'reed', 'shape'].includes(s.m) && !s.no && (tap(s) || near(shift(s, x, y)) && small(shift(s, x, y), open(items.filter(o => o !== s && o.dot == null && !['snap', 'erase', 'move'].includes(o.m)), null, 0).map(o => shift(o, x, y)))), hand = items.filter(isDot), rest = items.filter(s => !hand.includes(s) && s.dot == null && s.m !== 'snap' && s.m !== 'erase' && s.m !== 'move'); if (!hand.length || !rest.length) return items.map(s => body(s, x, y));
-    const mid = middle(boxAll(open(rest, null, 0)))[1], out = new Map(); for (const low of [false, true]) { const l = hand.filter(s => middle(boxOf(s))[1] > mid === low); mark(l, kind).forEach((s, i) => out.set(l[i], s)); }
-    return items.map(s => out.get(s) || body(s, x, y));
+    const isDot = s => !!needs.length && !!near && s !== live?.s && ['pen', 'reed', 'shape'].includes(s.m) && !s.no && (tap(s) || near(shift(s, x, y)) && small(shift(s, x, y), open(items.filter(o => o !== s && o.dot == null && !['snap', 'erase', 'move'].includes(o.m)), null, 0).map(o => shift(o, x, y)))), hand = items.filter(isDot), rest = items.filter(s => !hand.includes(s) && s.dot == null && s.m !== 'snap' && s.m !== 'erase' && s.m !== 'move'); const ink = open(rest, null, 0), mid = ink.length ? middle(boxAll(ink))[1] : null; if (!hand.length || mid == null) return items.map(s => body(s, x, y, mid));
+    const out = new Map(); for (const low of [false, true]) { const l = hand.filter(s => middle(boxOf(s))[1] > mid === low); if (l.length) apartFrom(l, mark(l, kind), mid).forEach((s, i) => out.set(l[i], s)); }
+    return items.map(s => out.get(s) || body(s, x, y, mid));
   }
   const l = strokes.filter(s => s.m !== 'snap'); return { strokes: c.k === 'dots' ? mark(l, c.id.slice(5)) : c.k === 'mark' ? mark(l, 'h') : walk(l, 0, 0), n };
 }
 /** a drawing as tried before applying, with real widths, so whatever measures it leaves room for them */
-const tried = (c, w) => !w || thickK === 1 && dotK === 1 ? w : { ...w, strokes: sized(c, w.strokes, thickK, dotK).strokes };
-const outlined = l => l.some(s => s.m === 'shape' || (s.m === 'copy' && (s.mask || outlined(s.items))));
+const tried = (c, w) => !w || thickK === 1 && dotK === 1 ? w : (w = solid(w), { ...w, strokes: sized(c, w.strokes, thickK, dotK).strokes });
+/** the place of the marks, set by hand, keeps its distance from the ink when that grows from a to b */
+function spotsFollow(c, a, b) {
+  const p = gaps.anc[c.id], [A, B] = p ? [a, b].map(w => open(w.strokes, w.mask, w.simp || 0)) : []; if (!A?.length || !B.length) return; const from = boxAll(A), to = boxAll(B);
+  gaps.anc[c.id] = p.map((q, i) => { const e = (c.k === 'mark') === !!i ? 1 : 3; return q && [q[0], Math.round((q[1] + to[e] - from[e]) * 100) / 100]; });      // over a letter its top counts, and for a mark over it the foot of the mark
+}
 async function applyWidths(k, d, pen0 = inkSize) {
-  const pt = v => Math.round(v * 10) / 10, step = (q, f) => units?.[q] ? tr(`من ${pt(units[q])} إلى ${pt(units[q] * f)}`, `from ${pt(units[q])} to ${pt(units[q] * f)}`) : Math.round(f * 100) + '%', said = [k !== 1 && tr(`سُمك الحروف ${step('all', k)}`, `letters ${step('all', k)}`), d !== 1 && tr(`النقاط والتشكيل ${step('dots', d)}`, `dots and marks ${step('dots', d)}`)].filter(Boolean).join(comma), todo = [...DOTS, ...T.cells].filter(c => has(c.id)), old = new Map(); let lines = 0, shapes = 0;
+  const pt = v => Math.round(v * 10) / 10, step = (q, f) => units?.[q] ? tr(`من ${pt(units[q])} إلى ${pt(units[q] * f)}`, `from ${pt(units[q])} to ${pt(units[q] * f)}`) : Math.round(f * 100) + '%', said = [k !== 1 && tr(`سُمك الحروف ${step('all', k)}`, `letters ${step('all', k)}`), d !== 1 && tr(`النقاط والتشكيل ${step('dots', d)}`, `dots and marks ${step('dots', d)}`)].filter(Boolean).join(comma), todo = [...DOTS, ...T.cells].filter(c => has(c.id)), old = new Map(); let lines = 0;
   old.join = { ...join }; old.pen = pen0; old.ly = new Map(); thickK = dotK = 1;
   for (let i = 0; i < todo.length; i++) {
-    const c = todo[i], id = c.id, w = work.get(id), L = layers.get(id); if (!w) continue; const r = sized(c, w.strokes, k, d); let n = r.n; if (k !== 1 && (w.mask || outlined(w.strokes))) shapes++;
-    const list = L?.list.map((l, j) => { if (j === L.i || !l.w) return l; const q = sized(c, l.w.strokes, k, d); n += q.n; return { ...l, w: { ...l.w, strokes: q.strokes, redo: [] } }; }); if (!n) continue;
-    old.set(id, w); if (L) { old.ly.set(id, L); layers.set(id, { ...L, list }); } work.set(id, { ...w, strokes: r.strokes, redo: [] }); touched(id); lines += n; if (i % 8 === 7) { await new Promise(q => setTimeout(q)); }
+    const c = todo[i], id = c.id, w = work.get(id), L = layers.get(id); if (!w) continue; const r = sized(c, solid(w).strokes, k, d); let n = r.n;
+    const list = L?.list.map((l, j) => { if (j === L.i || !l.w) return l; const q = sized(c, solid(l.w).strokes, k, d); n += q.n; return { ...l, w: { ...l.w, strokes: q.strokes, mask: null, redo: [] } }; }); if (!n) continue;
+    old.set(id, w); if (L) { old.ly.set(id, L); layers.set(id, { ...L, list }); } work.set(id, { ...w, strokes: r.strokes, mask: null, redo: [] }); touched(id); if (r.strokes.some(s => s.dot != null)) dress(c); spotsFollow(c, w, work.get(id)); lines += n; if (i % 8 === 7) { await new Promise(q => setTimeout(q)); }
   }
-  if (k !== 1) { if (join.w) { join.w = Math.max(2, Math.min(16, Math.round(join.w * k * 10) / 10)); joinChanged(); } } accepted.clear(); widths.clear();
+  if (k !== 1) { if (join.w) { join.w = Math.max(2, Math.min(40, Math.round(join.w * k * 10) / 10)); joinChanged(); } for (const id of old.keys()) if (widths.has(id) && stale.has(id)) widths.set(id, widths.get(id).map(v => v * k)); } accepted.clear(); saveRoom();      // near enough until they are measured again
   before = old; old.n = ++editSeq; step1(); buttons(); shownJoin = 0; joinInfo(); redraw(); fit(); count(); measureSoon();
   const many = old.size === 1 ? 'شكل واحد' : old.size === 2 ? 'شكلين' : old.size < 11 ? old.size + ' أشكال' : old.size + ' شكلًا';
-  $('notetext').textContent = tr(`تغيّر ${many}: ${said}.${shapes ? ` ${shapes} منها فيها أشكال بلا سُمك بقيت كما هي.` : ''}`, `Changed ${old.size} glyph${old.size === 1 ? '' : 's'}: ${said}.${shapes ? ` ${shapes} of them hold outlines with no width, which stayed as they were.` : ''}`);
-  $('note').hidden = false; clearTimeout(noteTimer); noteTimer = setTimeout(() => { $('note').hidden = true; }, 30000); if (!lines) say1(tr('لا خطوط لها سُمك هنا: حروفك كلها أشكال.', 'No lines with a width here: your letters are all outlines.'));
+  $('notetext').textContent = tr(`تغيّر ${many}: ${said}.`, `Changed ${old.size} glyph${old.size === 1 ? '' : 's'}: ${said}.`);
+  $('note').hidden = false; clearTimeout(noteTimer); noteTimer = setTimeout(() => { $('note').hidden = true; }, 30000); if (!lines) say1(tr('لا حبر هنا يتغيّر سُمكه.', 'There is no ink here whose width can change.'));
 }
 let simpTimer = 0;
 on($('simpall'), 'click', () => {
@@ -722,7 +728,7 @@ if (!join.mine || typeof join.mine !== 'object') join.mine = {}; if (!join.over 
 const rawOf = c => c.id in join.mine ? !!join.mine[c.id] : !!join.raw;             // this letter's joins are kept exactly as drawn
 const capKey = () => join.cap === 'bevel' ? 'b' + join.cut : join.cap;
 const stale = new Set(), unmeasured = c => !widths.has(c.id) || stale.has(c.id);      // a letter being redrawn keeps its last width until it is measured again, or the automatic width would jump and every letter be worked out anew
-function measure(c) { if (unmeasured(c)) { stale.delete(c.id); const o = roomy(c, merged(c.id)); widths.set(c.id, joinWidths(o.T, o.c, o.a)); } return widths.get(c.id); }
+function measure(c) { if (unmeasured(c)) { stale.delete(c.id); const w = merged(c.id), o = roomy(c, w); widths.set(c.id, joinWidths(o.T, o.c, o.a, Math.max(16, widthOf(w) * 1.4))); } return widths.get(c.id); }
 let autoW = 0;                                              // the middle width of all joins; it stays put while that moves by less than a hair
 function joinWidth() {
   if (join.w) return Math.round(join.w * thickK * 10) / 10; const all = [...widths.values()].flat().sort((a, b) => a - b);
@@ -2717,7 +2723,7 @@ function reshaped(w, [cx, py, cy], f, deg) {                // a whole drawing m
 const smallCell = c => c.k === 'mark' || c.k === 'dots', widthNow = c => unitOf(smallCell(c), [c]);
 /** the lines of one glyph f times as wide. What was tied to another glyph is marked as changed here, or the next update from there would undo it */
 function widened(c, strokes, f) {
-  const l = strokes.filter(s => s.m !== 'snap'); return sized(c, l, f, smallCell(c) ? f : 1).strokes.flatMap((s, i) => s === l[i] || s.m !== 'copy' ? [s] : s.comp ? untied(s) : [{ ...s, edited: 1 }]);
+  const l = strokes.filter(s => s.m !== 'snap'); return sized(c, l, f, smallCell(c) ? f : 1).strokes.flatMap((s, i) => s === l[i] || s.m !== 'copy' || s.dot != null ? [s] : s.comp ? untied(s) : [{ ...s, edited: 1 }]);
 }
 const reshapeMany = (list, f, deg, wide) => bulk(async () => {      // wide: the width every glyph ends with, or null to leave it
   const moves = f !== 1 || deg; let n = 0, t = performance.now();
@@ -2727,11 +2733,11 @@ const reshapeMany = (list, f, deg, wide) => bulk(async () => {      // wide: the
     const small = smallCell(c), cy = (b[1] + b[3]) / 2, at = [(b[0] + b[2]) / 2, small ? cy : c.base, cy];      // letters keep standing on the line; marks and dots keep their middle
     const go = g => { const l = layers.get(c.id); if (l) layers.set(c.id, { ...l, list: l.list.map((q, j) => j === l.i || !q.w ? q : { ...q, w: g(q.w) }) }); work.set(c.id, g(work.get(c.id))); };
     if (moves) go(w => reshaped(w, at, f, deg)); const now = wide && widthNow(c), k = now ? wide / now : 1; if (!moves && Math.abs(k - 1) < .001) continue;
-    if (k !== 1) go(w => ({ ...w, strokes: widened(c, w.strokes, k), redo: [] }));
     const a = c.k === 'mark' && gaps.anc[c.id]; if (a) gaps.anc[c.id] = a.map(p => p && [at[0] + (p[0] - at[0]) * f, at[1] + (p[1] - at[1]) * f].map(v => Math.round(v * 100) / 100));
+    if (k !== 1) { const w0 = work.get(c.id); go(w => ({ ...w, strokes: widened(c, solid(w).strokes, k), mask: null, redo: [] })); spotsFollow(c, w0, work.get(c.id)); }
     touched(c.id); syncSoon(c.id); n++; if (performance.now() - t > 30) { await new Promise(r => setTimeout(r)); t = performance.now(); }
   }
-  if (!n) { if (!list.some(widthNow)) say1(tr('لا خطوط لها سُمك هنا: هذه المحارف كلها أشكال.', 'No lines with a width here: these glyphs are all outlines.')); return; } roomed(); redraw(); count(); say1(tr(`تغيّرت المحارف المحددة، وعددها ${n}.`, `Changed ${many(n, 'glyph')}.`));
+  if (!n) { if (!list.some(widthNow)) say1(tr('لا حبر هنا يتغيّر سُمكه.', 'There is no ink here whose width can change.')); return; } roomed(); redraw(); count(); say1(tr(`تغيّرت المحارف المحددة، وعددها ${n}.`, `Changed ${many(n, 'glyph')}.`));
 });
 on($('pickgo'), 'click', async () => {
   const f = readNum($('picksize').value), deg = readNum($('pickturn').value); if (f == null || deg == null || f < 10 || f > 500) { say1(tr('اكتب حجمًا بين 10 و500، وزاوية بالأرقام.', 'Type a size from 10 to 500, and an angle in digits.')); return; }
@@ -3022,7 +3028,7 @@ async function fresh() {
   try { if (!T.cells.some(ready) || !await build()) font = null; } catch (e) { console.error(e); } if (!font) $('result').hidden = true; grow(); liveText();
 }
 function liveText() {                                       // the letter at hand among neighbours, then words made of what has been drawn
-  const b = $('livebox'), t = $('livetry'); b.classList.toggle('off', !pen.preview); $('liveon').checked = pen.preview; $('livehint').hidden = !!font || !pen.preview; t.hidden = $('livebig').hidden = $('livegrip').hidden = !font || !pen.preview; liveSize(); if (t.hidden) return; t.style.fontFeatureSettings = cur.k === 'swash' ? '"swsh" 1' : 'normal'; if (t.dataset.own) { liveFit(); return; }
+  const b = $('livebox'), t = $('livetry'); b.classList.toggle('off', !pen.preview); $('liveon').checked = pen.preview; $('livehint').hidden = !!font || !pen.preview; t.hidden = $('livebig').hidden = $('livegrip').hidden = !font || !pen.preview; liveSize(); if (t.hidden) return; t.style.fontFeatureSettings = cur.k === 'swash' ? '"dlig" 1, "swsh" 1' : '"dlig" 1'; if (t.dataset.own) { liveFit(); return; }
   const near = f => { const l = T.cells.filter(c => c.k === 'letter' && c.f === f && c.t !== cur.t && ready(c)); return l[0]?.t || ''; }, here = !ready(cur) || cur.k === 'dots' ? '' : cur.k === 'mark' ? (near('iso') || 'ـ') + cur.t : cur.f === 'ini' ? cur.t + near('med') + near('fin') : cur.f === 'med' ? near('ini') + cur.t + near('fin') : cur.f === 'fin' ? near('ini') + near('med') + cur.t : cur.t;
   const w = WORDS.filter(q => [...q].every(usable)), with1 = w.filter(q => q.includes(cur.t)), l = [here, ...new Set([...with1, ...w])].filter(Boolean).slice(0, 5); t.value = l.length > 1 || here ? l.join(' ') : [...new Set(T.cells.filter(c => ready(c) && c.k !== 'mark' && c.k !== 'swash').map(c => c.t))].slice(0, 10).join(' '); liveFit();
 }
@@ -3062,7 +3068,7 @@ function neededForms(text) {                                // joined forms the 
 function grow() {
   const t = $('try'); if (!font || $('result').hidden) return;
   t.style.fontSize = $('fs').value + 'px'; t.style.lineHeight = $('lh').value;
-  t.style.fontFeatureSettings = `"liga" ${+$('liga').checked}, "swsh" ${+$('swsh').checked}`;
+  t.style.fontFeatureSettings = `"dlig" ${+$('liga').checked}, "swsh" ${+$('swsh').checked}`;
   proof(); t.style.height = 'auto'; t.style.height = t.scrollHeight + 4 + 'px';                     // proof() first: a hidden box has no height
   const miss = [...new Set(t.value)].filter(c => /\S/.test(c) && (!font.codes.has(c.codePointAt(0)) || font.missing.has(c)));
   const word = own.filter(o => [...o.t].length > 1 && t.value.includes(o.t) && has(o.id)).map(o => o.t).join(''), rest = miss.filter(ch => !word.includes(ch)); miss.splice(0, miss.length, ...rest); const known = miss.map(ch => T.cells.find(c => c.t === ch)).filter(Boolean), lack = miss.length ? [] : neededForms(t.value); $('miss').hidden = !miss.length && !lack.length;
@@ -3226,7 +3232,7 @@ function shapeMap(F, S) {                                   // what the font its
   const one = (t, feats) => { const r = S.run(t, feats); if (r.some(q => q.g === 0)) return null; const l = r.filter(q => F.subs(q.g).length), b = l.filter(q => !S.mark(q.g)); return b.length === 1 ? { g: b[0].g, ms: l.filter(q => S.mark(q.g)).map(q => [q.g, q.x - b[0].x, q.y - b[0].y]) } : null; };
   for (const d of DOTS) { const o = one(d.ch); if (o?.ms.length === 1) { const g = o.ms[0][0]; ids.set(d.id, g); fam[d.dn] = [[g, 0]]; famOf.set(g, [d.dn, 0]); } }      // the dots cells hold the font's own dot glyphs
   for (const c of T.cells) {
-    if (c.part || !['letter', 'lig', 'swash'].includes(c.k)) continue; const o = one(ctx(c), c.k === 'swash' ? ['swsh'] : []); if (!o) continue;
+    if (c.part || !['letter', 'lig', 'swash'].includes(c.k)) continue; const o = one(ctx(c), c.k === 'swash' ? ['swsh'] : c.k === 'lig' ? ['dlig'] : []); if (!o) continue;
     if (c.k === 'swash' && one(ctx(c))?.g === o.g) continue;      // no swash of its own
     ids.set(c.id, o.g); if (!o.ms.length) continue; marks[c.id] = o.ms; const P = places(c).slots;
     if (o.ms.length === 1 && P.length === 1 && !famOf.has(o.ms[0][0]) && fam[P[0].n]) { famOf.set(o.ms[0][0], [P[0].n, P[0].flip ? 1 : 0]); fam[P[0].n].push([o.ms[0][0], P[0].flip ? 1 : 0]); }      // another glyph of the same dots, below the line or turned
@@ -3295,8 +3301,8 @@ function subsOf(c, x0, k) {                                 // a cell's drawing 
 }
 const itemSubs = (items, fu) => (onlyShapes(items) ? open(items, null, 0) : toShapes(items, null, 0)).flatMap(s => s.m === 'shape' ? s.loops.map(l => nodeSubs(l.nodes?.length > 2 ? l.nodes : fitLoop(l.p, .12))) : []).filter(Boolean)
   .map(sp => ({ s: fu(sp.s), closed: 1, segs: sp.segs.map(q => ({ c1: q.c1 && fu(q.c1), c2: q.c2 && fu(q.c2), p: fu(q.p) })) }));      // drawn items -> outlines in units of the font
-function shapeText(text) {                                  // the text as the open font draws it, in reading order: which cell each glyph belongs to, so a press on it can open that cell
-  const S = font?.S || opened?.S; if (!S || !text) return []; const F = opened.F, u = 1000 / F.upm, r = S.run(text).filter(q => q.g), plain = S.run(text, ['-calt', '-rclt', '-cswh']).filter(q => !S.mark(q.g)) /* the letters before the font swaps them for their neighbours, for a glyph with no cell of its own */, ends = [...new Set(r.map(q => q.cl))].sort((a, b) => a - b), out = []; let base = null;
+function shapeText(text, { ligatures = true, swash = false } = {}) {                                  // the text as the open font draws it, in reading order: which cell each glyph belongs to, so a press on it can open that cell
+  const S = font?.S || opened?.S; if (!S || !text) return []; const F = opened.F, u = 1000 / F.upm, on = [...(ligatures ? ['dlig'] : []), ...(swash ? ['swsh'] : [])], r = S.run(text, on).filter(q => q.g), plain = S.run(text, [...on, '-calt', '-rclt', '-cswh']).filter(q => !S.mark(q.g)) /* the letters before the font swaps them for their neighbours, for a glyph with no cell of its own */, ends = [...new Set(r.map(q => q.cl))].sort((a, b) => a - b), out = []; let base = null;
   const rev = opened.rev ||= (() => { const m = new Map(); for (const [id, v] of Object.entries(opened.map)) { if (!m.has(v[0])) m.set(v[0], []); m.get(v[0]).push(id); } for (const [n, l] of Object.entries(opened.fam || {})) for (const [g] of l) if (!m.has(g)) m.set(g, ['dots:' + n]); return m; })();
   const cellOf = (g, t) => { const l = rev.get(g) || []; return l.find(id => byId.get(id)?.t === t) || l.find(id => byId.get(id)?.t === [...t][0]) || l[0]; };
   for (const q of [...r].sort((a, b) => a.cl - b.cl || S.mark(a.g) - S.mark(b.g))) {

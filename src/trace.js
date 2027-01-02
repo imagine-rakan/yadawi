@@ -30,7 +30,7 @@ function despeckle(a, W, H) {
 
 // Follow the joining stroke from its outer end towards the letter. Returns the runs [top, bottom] per column, and in pre the
 // uneven tip before them. A slanted reed, a taper or a split tip is no measure of the stroke: the width most of it has is.
-function followJoin(a, W, H, jy, side, from, limit) {
+function followJoin(a, W, H, jy, side, from, limit, most = 16 * Q) {      // most: thicker than this is the letter, not a join
   const dir = side === 'r' ? -1 : 1, band = 14 * Q, pre = [], none = { runs: [], pre: [] }; let runs = [], tip = null, cy = jy, miss = 0;
   const again = x => { if (runs.length > 2.5 * Q) return false; pre.push(...runs); runs = []; cy = jy; return Math.abs(x - tip) <= 4 * Q; };      // a short bit before a break belongs to the tip
   for (let x = from; x >= 0 && x < W && (limit - x) * dir >= 0; x += dir) {                                       // do not eat into the letter's own body
@@ -49,7 +49,7 @@ function followJoin(a, W, H, jy, side, from, limit) {
     let above = false;                                                              // the letter itself hangs over this column
     for (let y = best.t - 3; y >= Math.max(0, best.t - 30 * Q); y--) if (a[y * W + x] >= 128) { above = true; break; }
     const last = runs.at(-1), jump = last && (Math.abs(c - last.c) > 1.1 * Q || Math.abs(th - last.th) > 2.2 * Q);
-    if (th > 16 * Q || above || jump) { if (runs.length > 2.5 * Q) break; if (!again(x)) return none; pre.push(run); continue; }
+    if (th > most || above || jump) { if (runs.length > 2.5 * Q) break; if (!again(x)) return none; pre.push(run); continue; }
     runs.push(run); cy = c;
   }
   if (runs.length < 4) return none;
@@ -62,10 +62,10 @@ const START = (W, side) => side === 'r' ? W - 1 : 0;       // a tail may run wel
 const LIMIT = (side, edge) => edge + (side === 'r' ? -5 : 5) * Q;
 
 /** Width in points of the joining strokes a drawing has, one number per joined side. */
-export function joinWidths(T, cell, alpha) {
+export function joinWidths(T, cell, alpha, most = 16) {
   const W = Math.round(cell.w * Q), H = Math.round(T.h * Q), jy = (cell.base - T.join * T.S) * Q, out = [];
   for (const [side, j, e] of [['r', cell.jr, cell.r0], ['l', cell.jl, cell.l0]]) if (j != null) {
-    const { runs } = followJoin(alpha, W, H, jy, side, START(W, side), LIMIT(side, e * Q)); if (runs.length < 8) continue;
+    const { runs } = followJoin(alpha, W, H, jy, side, START(W, side), LIMIT(side, e * Q), most * Q); if (runs.length < 8) continue;
     const t = runs.map(r => r.th).sort((p, q) => p - q); out.push(t[t.length >> 1] / Q);
   }
   return out;
@@ -95,9 +95,9 @@ function paintPath(a, W, H, L, stop, out) {
   }
 }
 /** How thick the ink is across, at column x near height y: the vertical and the level run together give the true width of a slanted stroke. */
-function across(a, W, H, x, y) {
+function across(a, W, H, x, y, span = 14 * Q) {
   x = Math.max(0, Math.min(W - 1, Math.round(x))); let best = null;
-  for (let s = Math.max(0, Math.round(y - 14 * Q)); s <= Math.min(H - 1, y + 14 * Q); s++) { if (a[s * W + x] < 128) continue; let t = s, u = s; while (u < H - 1 && a[(u + 1) * W + x] >= 128) u++; const c = (t + u) / 2; if (!best || Math.abs(c - y) < Math.abs(best.c - y)) best = { t, u, c }; s = u; }
+  for (let s = Math.max(0, Math.round(y - span)); s <= Math.min(H - 1, y + span); s++) { if (a[s * W + x] < 128) continue; let t = s, u = s; while (u < H - 1 && a[(u + 1) * W + x] >= 128) u++; const c = (t + u) / 2; if (!best || Math.abs(c - y) < Math.abs(best.c - y)) best = { t, u, c }; s = u; }
   if (!best) return null; const r = Math.round(best.c); let l = x, R = x; while (l > 0 && a[r * W + l - 1] >= 128) l--; while (R < W - 1 && a[r * W + R + 1] >= 128) R++;
   const v = best.u - best.t + 1, h = R - l + 1; return { c: best.c + .5, w: v * h / Math.hypot(v, h), v };
 }
@@ -120,17 +120,21 @@ function tailEnd(a, W, H, jy, A, out) {
 }
 /** A tail that already runs level along the join line, however its end is cut: where it has its full width, a little way in from the tip. Returns [x, y, width] or null. */
 function levelTail(a, W, H, jy, tip, out, th) {
-  const col = []; for (let x = tip, n = 0; n < th * 2.5 && x >= 0 && x < W; x -= out, n++) col.push([x, across(a, W, H, x, jy)]);
+  const r = Math.max(14 * Q, th), col = []; let full = null;
+  for (let x = tip, n = 0; n < th * 2.5 && x >= 0 && x < W; x -= out, n++) {
+    const m = across(a, W, H, x, jy, r); if (full && m && m.v > full.v + Q / 2 && Math.abs(m.c - full.c) > (m.v - full.v) * .3) break;      // growing to one side only: a tooth of the letter, no longer its tail
+    if (m && m.v >= th * .96 && Math.abs(m.v - (col.at(-Q)?.[1]?.v ?? 0)) < Q / 4) full ||= m; col.push([x, m]);      // full once it stops widening, so a slanted cut is passed first
+  }
   const wide = Math.max(0, ...col.map(([, m]) => m?.v || 0)), i = col.findIndex(([, m]) => m && m.v >= wide * .96); if (i < 0) return null;
-  const [x, m] = col[i], n = across(a, W, H, x - out * th, jy);
+  const [x, m] = col[i], n = across(a, W, H, x - out * th, jy, r);
   return n && Math.abs(m.c - jy) < m.v * .3 && Math.abs(n.c - m.c) < m.v * .2 ? [x + .5, m.c, m.v] : null;
 }
 /** Makes one joined side of the drawing in a, and tells what was done. len: how far it reaches out of the letter. fix: {x, ax, ay} set by hand, in points,
  *  with eh the x of the outer handle and hx, hy the handle at the letter, both from their own end; left out, the curve is the usual one.
  *  The drawing itself is never wiped or reshaped: the join only adds, from the tip of the ink (or the point set by hand) out to its end. */
 function makeJoin(a, W, H, jy, side, edge, width, spare, len, fix) {
-  const out = side === 'r' ? 1 : -1, { runs } = followJoin(a, W, H, jy, side, START(W, side), LIMIT(side, edge)), mid = runs.length >= 4 && runs.map(r => r.th).sort((p, q) => p - q)[runs.length >> 1]; let th = width || mid || spare;
-  const thick = (x, y) => { let best = null; for (let k = 1; k <= 3; k++) { const m = across(a, W, H, x - out * k * Q, y); if (m && (!best || m.w > best.w)) best = m; } return best; };      // a pen that lifts thins out at the very end: look a little way in
+  const out = side === 'r' ? 1 : -1, { runs } = followJoin(a, W, H, jy, side, START(W, side), LIMIT(side, edge), Math.max(16 * Q, (width || spare) * 1.4)), mid = runs.length >= 4 && runs.map(r => r.th).sort((p, q) => p - q)[runs.length >> 1]; let th = width || mid || spare;
+  const thick = (x, y) => { let best = null; for (let k = 1; k <= 3 || (best && best.w < th * .97 && k * Q <= best.w / 2); k++) { const m = across(a, W, H, x - out * k * Q, y, Math.max(14 * Q, th)); if (m && (!best || m.w > best.w)) best = m; } return best; };      // a pen that lifts thins out at the very end: look a little way in, and past the whole round end of a thick one
   let A = null, bx, tip = null, off = 0, lean = 0;                                // A: where the join meets the letter [x, y, width there]
   if (fix) {
     const k = thick(fix.ax * Q + out * Q, fix.ay * Q); A = [fix.ax * Q, fix.ay * Q, k ? Math.min(th * 1.6, k.w) : th]; bx = Math.round(fix.x * Q); off = A[1] - jy;
@@ -147,7 +151,7 @@ function makeJoin(a, W, H, jy, side, edge, width, spare, len, fix) {
     }
   }
   const level = !fix && tip != null && levelTail(a, W, H, jy, tip, out, th);
-  if (level && (level[2] > th * 1.05 || Math.abs(level[1] - A[1]) > Q)) { A = [level[0], level[1], Math.min(level[2], th * 1.6)]; off = A[1] - jy; lean = 0; }      // carry on from the full width of the tail, thinning to the join's own
+  if (level && (level[2] > th * 1.05 || Math.abs(level[1] - A[1]) > Q || (A[0] - level[0]) * out > 2 * Q)) { A = [level[0], level[1], Math.min(level[2], th * 1.6)]; off = A[1] - jy; lean = 0; }      // carry on from the full width of the tail, thinning to the join's own
   let h = null; if (!fix && !level) { const E = tailEnd(a, W, H, jy, A, out), at = E || A; h = heading(a, W, H, at, out); if (h && E) { A = E; off = E[1] - jy; } }
   th = Math.min(th, A[2]);                                  // never thicker than the ink it carries on from
   const reach = Math.max(len, lean + 2 * Q, Math.min(16 * Q, Math.abs(off) * 1.5)); bx ??= Math.round((level ? tip + .5 : A[0]) + out * reach); bx = Math.max(Q + 1, Math.min(W - Q - 2, bx)); if ((bx - A[0]) * out < 2 * Q) bx = Math.round(A[0] + out * 2 * Q);
@@ -157,7 +161,7 @@ function makeJoin(a, W, H, jy, side, edge, width, spare, len, fix) {
   for (let i = 0; i <= n; i++) { const t = i / n, m = 1 - t, a1 = 3 * m * m * t, a2 = 3 * m * t * t, a3 = t * t * t; const x = m * m * m * sx + a1 * p1 + a2 * p2 + a3 * A[0], e = ease(level ? Math.max(0, Math.min(1, (x - sx) / (tip + .5 - sx))) : t);      // a level tail keeps its full width until its tip is passed
     L.push([x, level ? jy + (A[1] - jy) * e : (m * m * m + a1) * jy + a2 * q2 + a3 * A[1], th + (A[2] - th) * e]); }
   const bend = q2 - A[1], arm = Math.hypot(p2 - A[0], bend), back = bend ? [(p2 - A[0]) / arm, bend / arm] : [out, 0];      // the last bit runs back into the ink the way the curve leaves it
-  L.push([A[0] - back[0] * A[2] * .22, A[1] - back[1] * A[2] * .22, A[2]]); paintPath(a, W, H, L, bx + out * Q, out); mend(a, W, H, jy, bx, Math.min(th, A[2]) * .95); leftovers(a, W, H, jy, bx, out, th);
+  const in1 = Math.max(A[2] * .22, A[2] / 2 - 2 * Q); L.push([A[0] - back[0] * in1, A[1] - back[1] * in1, A[2]]); paintPath(a, W, H, L, bx + out * Q, out); mend(a, W, H, jy, bx, Math.min(th, A[2]) * .95); leftovers(a, W, H, jy, bx, out, th);
   return { side, out, end: bx, at: [A[0], A[1]], off: Math.abs(off) / Q, dy: -off / Q, th, c: [(p1 - sx) / Q, (p2 - A[0]) / Q, (q2 - A[1]) / Q] };
 }
 /** Ink of the old tail that still lies beyond the end goes: nothing is left floating there. Dots above and below stay. */

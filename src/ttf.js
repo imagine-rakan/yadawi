@@ -1,4 +1,4 @@
-// Minimal TrueType writer with Arabic shaping (GSUB init/medi/fina/rlig/liga/swsh, GPOS mark/mkmk).
+// Minimal TrueType writer with Arabic shaping (GSUB init/medi/fina/rlig/liga/dlig/swsh, GPOS mark/mkmk).
 import { revision } from './info.js';
 class Buf {
   constructor() { this.b = []; }

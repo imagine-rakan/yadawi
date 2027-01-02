@@ -59,8 +59,21 @@ function outline(items, level, cut) {                       // -> shapes, or nul
   const l = items.map(box), b = [Math.min(...l.map(q => q[0])) - 1, Math.min(...l.map(q => q[1])) - 1, Math.max(...l.map(q => q[2])) + 1, Math.max(...l.map(q => q[3])) + 1], x = Math.floor(b[0] * R), y = Math.floor(b[1] * R), w = cv.width = Math.ceil(b[2] * R) - x, h = cv.height = Math.ceil(b[3] * R) - y;
   const read = () => { const d = g.getImageData(0, 0, w, h).data, a = new Uint8ClampedArray(w * h); let n = 0; for (let i = 0; i < a.length; i++) { a[i] = d[i * 4 + 3]; n += a[i]; } return [a, n / 255]; };
   g.setTransform(R, 0, 0, R, -x, -y); paint(g, items, null, level); let [a, n] = read();
-  if (cut) { g.setTransform(R, 0, 0, R, -x, -y); paint(g, [cut], null, 0); const was = n; [a, n] = read(); if (was - n < R * R * .12) return null; }
+  if (cut) { g.setTransform(R, 0, 0, R, -x, -y); paint(g, [].concat(cut), null, 0); const was = n; [a, n] = read(); if (was - n < R * R * .12) return null; }
   return shapesOf(loopsFrom(a, w, h, x, y, R).map(s => { const N = fitLoop(s.p, .1); return N ? { closed: 1, nodes: N, nl: level, p: curve(N, true) } : s; }));
+}
+/** How thick the line is that an outline goes around: the strip whose area, edge and number of holes are those of the shape. A dot has its diameter. */
+export function thickness(s) {
+  const l = shapesOf(s.loops).flatMap(q => q.loops.map((o, i) => [o.p, i ? -1 : 1])); let A = 0, P = 0, n = 0;
+  for (const [p, k] of l) { A += k * Math.abs(area(p)); n += k; for (let i = 0, j = p.length - 3; i < p.length; j = i, i += 3) P += Math.hypot(p[i] - p[j], p[i + 1] - p[j + 1]); }
+  return P ? 4 * A / (P + Math.sqrt(Math.max(0, P * P - 4 * Math.PI * n * A))) : 0;
+}
+const thicker = new WeakMap();                              // the last answer for a shape: the board asks again with every picture
+/** An outline with its line `by` points wider, half on either side; below 0 thinner. What would vanish stays as it is. */
+export function thicken(s, by, level = 0) {
+  const o = thicker.get(s); if (o?.by === by && o.level === level) return o.l; if (Math.abs(by) < .02) return s;
+  const edge = s.loops.map(q => ({ m: by > 0 ? 'pen' : 'erase', w: Math.abs(by), p: [...q.p, ...q.p.slice(0, 3)].map((v, i) => i % 3 === 2 ? 1 : v) })), r = outline(by > 0 ? [s, ...edge] : [s], level, by > 0 ? null : edge);
+  const l = r?.length ? { ...s, loops: r.flatMap(q => q.loops), ...(s.w && { w: +Math.max(.3, s.w + by).toFixed(2) }) } : s; thicker.set(s, { by, level, l }); return l;
 }
 /** Takes an eraser stroke out of the items. What it does not touch stays as it is; a stroke it cuts becomes an outline. */
 export function erase(items, cut, level = 0) {
